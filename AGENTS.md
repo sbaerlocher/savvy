@@ -365,7 +365,7 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
 
 **Core Tables (initSchema):**
 
-1. `users` - Users with Auth + `password_changed_at`
+1. `users` - Users with Auth + `password_changed_at` + `oauth_subject`/`oauth_issuer` (unique together)
 2. `merchants` - Merchants (central for all types)
 3. `cards` + `card_shares` - Customer Cards + Sharing
 4. `vouchers` + `voucher_shares` - Vouchers + Sharing (read-only)
@@ -376,7 +376,7 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
 6. `user_favorites` - **Polymorphic** Favorites (Cards, Vouchers, Gift Cards)
 7. `audit_logs` - Audit trail for all deletions
 8. `notifications` - **In-App Notifications** for Shares/Transfers/Reminders
-9. `user_totps` - **2FA/TOTP** config (encrypted secrets, hashed backup codes)
+9. `user_totps` - **2FA/TOTP** config (encrypted secrets, hashed backup codes, `last_used_step` replay guard)
 10. `email_tokens` - **Email Verification** & Password Reset tokens
 11. `push_subscriptions` - **Web Push** API subscriptions (VAPID)
 12. `expiry_reminder_sents` - Tracks sent **Expiry Reminders** (prevents duplicates)
@@ -423,7 +423,12 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
 - ✅ Bcrypt Password Hashing (DefaultCost)
 - ✅ CSRF Protection (Echo Middleware + SvelteKit Integration)
 - ✅ OAuth/OIDC Support (Provider-agnostic)
+  - Users are keyed on issuer + subject (`iss`, `sub`), never on email; a bound account is never rebound
+  - Linking a local account or granting admin via `OAUTH_ADMIN_EMAILS` requires `email_verified=true`
+  - A user with TOTP enabled is sent to `/login/2fa` after the provider login
 - ✅ Two-Factor Authentication (TOTP with AES-256-GCM encrypted secrets)
+  - A TOTP code is accepted for one login only; the claim is a conditional UPDATE, so it holds across replicas
+  - Failed codes count on the user's login lockout (5 failures, 15 minutes)
 - ✅ Email Verification (token-based, SHA-256 hashed tokens)
 - ✅ Password Reset (secure token flow with expiration)
 - ✅ SQL Injection Prevention (GORM Parameterized Queries)
