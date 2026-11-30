@@ -1,8 +1,10 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -82,7 +84,7 @@ func TestOAuthCreateOrUpdateUser_UnverifiedEmailDoesNotLinkLocalAccount(t *testi
 	local := &models.User{Email: "admin@example.com", Role: roleAdmin, AuthProvider: "local"}
 	userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(nil, services.ErrUserNotFound)
 	userService.EXPECT().GetUserByEmail(mock.Anything, "admin@example.com").Return(local, nil)
-	// No UpdateUser expectation: the mock fails the test if the account is touched.
+	// No UpdateOAuthProfile expectation: the mock fails the test if the account is touched.
 
 	h := NewOAuthHandler(userService, nil, &config.Config{})
 	c, rec := newOAuthCallbackContext()
@@ -104,7 +106,7 @@ func TestOAuthCreateOrUpdateUser_VerifiedEmailLinksLocalAccount(t *testing.T) {
 	local := &models.User{Email: "user@example.com", Role: roleUser, AuthProvider: "local"}
 	userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(nil, services.ErrUserNotFound)
 	userService.EXPECT().GetUserByEmail(mock.Anything, "user@example.com").Return(local, nil)
-	userService.EXPECT().UpdateUser(mock.Anything, local).Return(nil)
+	userService.EXPECT().UpdateOAuthProfile(mock.Anything, local).Return(nil)
 
 	h := NewOAuthHandler(userService, nil, &config.Config{})
 	c, _ := newOAuthCallbackContext()
@@ -128,7 +130,7 @@ func TestOAuthCreateOrUpdateUser_SubjectWinsOverChangedEmail(t *testing.T) {
 	}
 	userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(bound, nil)
 	userService.EXPECT().GetUserByEmail(mock.Anything, "new@example.com").Return(nil, services.ErrUserNotFound)
-	userService.EXPECT().UpdateUser(mock.Anything, bound).Return(nil)
+	userService.EXPECT().UpdateOAuthProfile(mock.Anything, bound).Return(nil)
 
 	h := NewOAuthHandler(userService, nil, &config.Config{})
 	c, _ := newOAuthCallbackContext()
@@ -152,7 +154,7 @@ func TestOAuthCreateOrUpdateUser_SubjectKeepsEmailWhenClaimUnusable(t *testing.T
 			OAuthSubject: strPtr(testSubject), OAuthIssuer: strPtr(testIssuer),
 		}
 		userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(bound, nil)
-		// No GetUserByEmail and no UpdateUser expectation: nothing may change.
+		// No GetUserByEmail and no UpdateOAuthProfile expectation: nothing may change.
 
 		c, _ := newOAuthCallbackContext()
 		user, err := NewOAuthHandler(userService, nil, cfg).createOrUpdateUser(c, testIdentity("admin@example.com", false))
@@ -190,7 +192,7 @@ func TestOAuthCreateOrUpdateUser_UnboundOAuthAccountIsBoundWithUnverifiedEmail(t
 	existing := &models.User{Email: "user@example.com", Role: roleUser, AuthProvider: "oauth"}
 	userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(nil, services.ErrUserNotFound)
 	userService.EXPECT().GetUserByEmail(mock.Anything, "user@example.com").Return(existing, nil)
-	userService.EXPECT().UpdateUser(mock.Anything, mock.MatchedBy(func(u *models.User) bool {
+	userService.EXPECT().UpdateOAuthProfile(mock.Anything, mock.MatchedBy(func(u *models.User) bool {
 		return u == existing && u.OAuthSubject != nil && *u.OAuthSubject == testSubject &&
 			u.OAuthIssuer != nil && *u.OAuthIssuer == testIssuer
 	})).Return(nil)
@@ -210,7 +212,7 @@ func TestOAuthCreateOrUpdateUser_BindingThatCannotBeStoredIsRefused(t *testing.T
 	existing := &models.User{Email: "user@example.com", Role: roleUser, AuthProvider: "oauth"}
 	userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(nil, services.ErrUserNotFound)
 	userService.EXPECT().GetUserByEmail(mock.Anything, "user@example.com").Return(existing, nil)
-	userService.EXPECT().UpdateUser(mock.Anything, existing).Return(errors.New("unique violation"))
+	userService.EXPECT().UpdateOAuthProfile(mock.Anything, existing).Return(errors.New("unique violation"))
 
 	h := NewOAuthHandler(userService, nil, &config.Config{})
 	c, rec := newOAuthCallbackContext()
@@ -232,7 +234,7 @@ func TestOAuthCreateOrUpdateUser_AccountBoundToAnotherSubjectIsRefused(t *testin
 	}
 	userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(nil, services.ErrUserNotFound)
 	userService.EXPECT().GetUserByEmail(mock.Anything, "user@example.com").Return(bound, nil)
-	// No UpdateUser expectation: the mock fails the test if the account is touched.
+	// No UpdateOAuthProfile expectation: the mock fails the test if the account is touched.
 
 	h := NewOAuthHandler(userService, nil, &config.Config{})
 	c, rec := newOAuthCallbackContext()
@@ -243,6 +245,105 @@ func TestOAuthCreateOrUpdateUser_AccountBoundToAnotherSubjectIsRefused(t *testin
 	assert.Nil(t, user)
 	assert.Equal(t, "/login?error=account_conflict", rec.Header().Get("Location"))
 	assert.Equal(t, "subject-of-previous-owner", *bound.OAuthSubject)
+}
+
+// A changed issuer string locks every bound user out. It is never rebound
+// automatically, but the log must name both issuers and the way out.
+func TestOAuthCreateOrUpdateUser_ChangedIssuerIsRefusedAndLogged(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+
+	const storedIssuer = "https://old.example.com/application/o/savvy/"
+	userService := mocks.NewMockUserServiceInterface(t)
+	bound := &models.User{
+		Email: "user@example.com", Role: roleUser, AuthProvider: "oauth",
+		OAuthSubject: strPtr(testSubject), OAuthIssuer: strPtr(storedIssuer),
+	}
+	userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(nil, services.ErrUserNotFound)
+	userService.EXPECT().GetUserByEmail(mock.Anything, "user@example.com").Return(bound, nil)
+	// No UpdateOAuthProfile expectation: the binding must stay as it is.
+
+	h := NewOAuthHandler(userService, nil, &config.Config{})
+	c, rec := newOAuthCallbackContext()
+
+	user, err := h.createOrUpdateUser(c, testIdentity("user@example.com", true))
+
+	require.ErrorIs(t, err, errRedirected)
+	assert.Nil(t, user)
+	assert.Equal(t, "/login?error=account_conflict", rec.Header().Get("Location"))
+	assert.Equal(t, storedIssuer, *bound.OAuthIssuer)
+	assert.Contains(t, logs.String(), "level=ERROR")
+	assert.Contains(t, logs.String(), "stored_issuer="+storedIssuer)
+	assert.Contains(t, logs.String(), "presented_issuer="+testIssuer)
+	assert.NotContains(t, logs.String(), "user@example.com", "the email is logged masked only")
+}
+
+// Providers that omit email_verified (Entra ID) or send false (Authentik's
+// default) must not cost an OAUTH_ADMIN_EMAILS admin the role on every login.
+func TestOAuthCreateOrUpdateUser_UnverifiedEmailKeepsListedAdmin(t *testing.T) {
+	newBound := func(email, role string) *models.User {
+		return &models.User{
+			Email: email, Role: role, AuthProvider: "oauth",
+			OAuthSubject: strPtr(testSubject), OAuthIssuer: strPtr(testIssuer),
+		}
+	}
+
+	t.Run("listed admin keeps the role", func(t *testing.T) {
+		userService := mocks.NewMockUserServiceInterface(t)
+		bound := newBound("admin@example.com", roleAdmin)
+		userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(bound, nil)
+		// No UpdateOAuthProfile expectation: nothing changes.
+
+		cfg := &config.Config{OAuthAdminEmails: []string{"admin@example.com"}}
+		c, _ := newOAuthCallbackContext()
+		user, err := NewOAuthHandler(userService, nil, cfg).createOrUpdateUser(c, testIdentity("admin@example.com", false))
+
+		require.NoError(t, err)
+		assert.Equal(t, roleAdmin, user.Role)
+	})
+
+	t.Run("listed user is not promoted", func(t *testing.T) {
+		userService := mocks.NewMockUserServiceInterface(t)
+		bound := newBound("admin@example.com", roleUser)
+		userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(bound, nil)
+
+		cfg := &config.Config{OAuthAdminEmails: []string{"admin@example.com"}}
+		c, _ := newOAuthCallbackContext()
+		user, err := NewOAuthHandler(userService, nil, cfg).createOrUpdateUser(c, testIdentity("admin@example.com", false))
+
+		require.NoError(t, err)
+		assert.Equal(t, roleUser, user.Role)
+	})
+
+	t.Run("admin removed from the list is demoted", func(t *testing.T) {
+		userService := mocks.NewMockUserServiceInterface(t)
+		bound := newBound("admin@example.com", roleAdmin)
+		userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(bound, nil)
+		userService.EXPECT().UpdateOAuthProfile(mock.Anything, bound).Return(nil)
+
+		cfg := &config.Config{OAuthAdminEmails: []string{"someone-else@example.com"}}
+		c, _ := newOAuthCallbackContext()
+		user, err := NewOAuthHandler(userService, nil, cfg).createOrUpdateUser(c, testIdentity("admin@example.com", false))
+
+		require.NoError(t, err)
+		assert.Equal(t, roleUser, user.Role)
+	})
+
+	t.Run("group admin who left the group is demoted", func(t *testing.T) {
+		userService := mocks.NewMockUserServiceInterface(t)
+		bound := newBound("member@example.com", roleAdmin)
+		userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(bound, nil)
+		userService.EXPECT().UpdateOAuthProfile(mock.Anything, bound).Return(nil)
+
+		cfg := &config.Config{OAuthAdminEmails: []string{"admin@example.com"}, OAuthAdminGroup: "savvy-admins"}
+		c, _ := newOAuthCallbackContext()
+		user, err := NewOAuthHandler(userService, nil, cfg).createOrUpdateUser(c, testIdentity("member@example.com", false))
+
+		require.NoError(t, err)
+		assert.Equal(t, roleUser, user.Role)
+	})
 }
 
 func TestOAuthCreateOrUpdateUser_NewUserIsCreatedWithSubject(t *testing.T) {

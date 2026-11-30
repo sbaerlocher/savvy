@@ -22,9 +22,18 @@ type UserServiceInterface interface {
 	GetUserByOAuthSubject(ctx context.Context, issuer, subject string) (*models.User, error)
 	CreateUser(ctx context.Context, user *models.User) error
 	UpdateUser(ctx context.Context, user *models.User) error
+	// UpdateOAuthProfile stores what an OAuth login changed on the user (email,
+	// names, role, auth provider, subject binding) without writing any other
+	// column.
+	UpdateOAuthProfile(ctx context.Context, user *models.User) error
 	// RecordFailedLogin counts one failed authentication attempt for the user
-	// without writing any other user column.
-	RecordFailedLogin(ctx context.Context, userID uuid.UUID) error
+	// without writing any other user column. It reports whether the attempt
+	// was counted; false without an error means the account is locked. Callers
+	// reserve the attempt with it before verifying a credential.
+	RecordFailedLogin(ctx context.Context, userID uuid.UUID) (bool, error)
+	// ReleaseFailedLogin gives a reserved attempt back when it turned out not
+	// to be a failure but the counter must not be reset yet.
+	ReleaseFailedLogin(ctx context.Context, userID uuid.UUID) error
 	// ResetFailedLogins clears the failed attempt counter and any lock.
 	ResetFailedLogins(ctx context.Context, userID uuid.UUID) error
 }
@@ -40,9 +49,14 @@ func NewUserService(repo repository.UserRepository) UserServiceInterface {
 }
 
 // GetUserByID retrieves a user by ID.
+// Returns an error matching ErrUserNotFound if the user doesn't exist.
 func (s *UserService) GetUserByID(ctx context.Context, id uuid.UUID) (*models.User, error) {
 	user, err := s.repo.GetByID(ctx, id)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			// Both errors stay matchable: handlers test for ErrUserNotFound.
+			return nil, fmt.Errorf("get user %s: %w: %w", id, ErrUserNotFound, err)
+		}
 		return nil, fmt.Errorf("get user %s: %w", id, err)
 	}
 	return user, nil
@@ -101,11 +115,29 @@ func (s *UserService) UpdateUser(ctx context.Context, user *models.User) error {
 	return nil
 }
 
+// UpdateOAuthProfile stores the columns an OAuth login owns.
+func (s *UserService) UpdateOAuthProfile(ctx context.Context, user *models.User) error {
+	if err := s.repo.UpdateOAuthProfile(ctx, user); err != nil {
+		return fmt.Errorf("update oauth profile of user %s: %w", user.ID, err)
+	}
+	return nil
+}
+
 // RecordFailedLogin counts one failed authentication attempt (password or
-// second factor) atomically in the database.
-func (s *UserService) RecordFailedLogin(ctx context.Context, userID uuid.UUID) error {
-	if err := s.repo.RecordFailedLogin(ctx, userID, time.Now()); err != nil {
-		return fmt.Errorf("record failed login for user %s: %w", userID, err)
+// second factor) atomically in the database. It reports whether the attempt
+// was counted; a currently locked account refuses it.
+func (s *UserService) RecordFailedLogin(ctx context.Context, userID uuid.UUID) (bool, error) {
+	counted, err := s.repo.RecordFailedLogin(ctx, userID, time.Now())
+	if err != nil {
+		return false, fmt.Errorf("record failed login for user %s: %w", userID, err)
+	}
+	return counted, nil
+}
+
+// ReleaseFailedLogin gives one counted attempt back.
+func (s *UserService) ReleaseFailedLogin(ctx context.Context, userID uuid.UUID) error {
+	if err := s.repo.ReleaseFailedLogin(ctx, userID); err != nil {
+		return fmt.Errorf("release failed login for user %s: %w", userID, err)
 	}
 	return nil
 }

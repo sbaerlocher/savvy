@@ -53,8 +53,17 @@ func (m *MockUserRepository) Update(ctx context.Context, user *models.User) erro
 	return args.Error(0)
 }
 
-func (m *MockUserRepository) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) error {
-	return m.Called(ctx, id, now).Error(0)
+func (m *MockUserRepository) UpdateOAuthProfile(ctx context.Context, user *models.User) error {
+	return m.Called(ctx, user).Error(0)
+}
+
+func (m *MockUserRepository) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) (bool, error) {
+	args := m.Called(ctx, id, now)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockUserRepository) ReleaseFailedLogin(ctx context.Context, id uuid.UUID) error {
+	return m.Called(ctx, id).Error(0)
 }
 
 func (m *MockUserRepository) ResetFailedLogins(ctx context.Context, id uuid.UUID) error {
@@ -123,6 +132,8 @@ func TestUserService_GetUserByID_NotFound(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	// Handlers tell a deleted user from a storage failure by this error.
+	assert.ErrorIs(t, err, ErrUserNotFound)
 	assert.Nil(t, user)
 	mockRepo.AssertExpectations(t)
 }
@@ -324,6 +335,31 @@ func TestUserService_UpdateUser_Error(t *testing.T) {
 	assert.Error(t, err)
 	assert.ErrorIs(t, err, updateError)
 	mockRepo.AssertExpectations(t)
+}
+
+// The OAuth login must go through the column-scoped repository write, never
+// through the full-row Update.
+func TestUserService_UpdateOAuthProfile(t *testing.T) {
+	ctx := context.Background()
+	user := &models.User{ID: uuid.New(), Email: "test@example.com", Role: "user"}
+
+	t.Run("success", func(t *testing.T) {
+		mockRepo := new(MockUserRepository)
+		mockRepo.On("UpdateOAuthProfile", ctx, user).Return(nil)
+
+		assert.NoError(t, NewUserService(mockRepo).UpdateOAuthProfile(ctx, user))
+
+		mockRepo.AssertExpectations(t)
+		mockRepo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+	})
+
+	t.Run("error is propagated", func(t *testing.T) {
+		mockRepo := new(MockUserRepository)
+		updateError := errors.New("update failed")
+		mockRepo.On("UpdateOAuthProfile", ctx, user).Return(updateError)
+
+		assert.ErrorIs(t, NewUserService(mockRepo).UpdateOAuthProfile(ctx, user), updateError)
+	})
 }
 
 // TestUserService_ErrUserNotFound tests the custom error constant

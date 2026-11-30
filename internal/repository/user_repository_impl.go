@@ -62,14 +62,46 @@ func (r *GormUserRepository) Update(ctx context.Context, user *models.User) erro
 	return r.db.WithContext(ctx).Save(user).Error
 }
 
+// UpdateOAuthProfile updates the columns an OAuth login owns and nothing else:
+// a full-row Save would write back the lockout and password columns as they
+// were read at the start of the callback.
+func (r *GormUserRepository) UpdateOAuthProfile(ctx context.Context, user *models.User) error {
+	now := time.Now()
+	result := r.db.WithContext(ctx).Model(&models.User{}).
+		Where("id = ?", user.ID).
+		UpdateColumns(map[string]any{
+			"email":         user.Email,
+			"first_name":    user.FirstName,
+			"last_name":     user.LastName,
+			"role":          user.Role,
+			"auth_provider": user.AuthProvider,
+			"oauth_subject": user.OAuthSubject,
+			"oauth_issuer":  user.OAuthIssuer,
+			"updated_at":    now,
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	user.UpdatedAt = now
+	return nil
+}
+
 // RecordFailedLogin mirrors models.User.RecordFailedLogin in a single UPDATE,
 // so concurrent failures each count and no other column is written back. Both
 // SET expressions read the row as it was before the statement; an expired lock
 // (the only non-NULL locked_until the WHERE clause lets through) starts a
 // fresh count.
-func (r *GormUserRepository) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) error {
+//
+// The returned bool tells callers that reserve an attempt before verifying a
+// credential whether they may proceed: the row is updated exactly when the
+// account was not locked, so concurrent requests cannot all pass a lock check
+// made on a stale copy.
+func (r *GormUserRepository) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) (bool, error) {
 	const attempts = "CASE WHEN locked_until IS NULL THEN failed_login_attempts + 1 ELSE 1 END"
-	return r.db.WithContext(ctx).Model(&models.User{}).
+	result := r.db.WithContext(ctx).Model(&models.User{}).
 		Where("id = ? AND (locked_until IS NULL OR locked_until <= ?)", id, now).
 		UpdateColumns(map[string]any{
 			"failed_login_attempts": gorm.Expr(attempts),
@@ -77,6 +109,34 @@ func (r *GormUserRepository) RecordFailedLogin(ctx context.Context, id uuid.UUID
 				"CASE WHEN "+attempts+" >= ? THEN ?::timestamptz ELSE NULL END",
 				models.MaxFailedLoginAttempts, now.Add(models.AccountLockDuration),
 			),
+		})
+	if result.Error != nil {
+		return false, result.Error
+	}
+	if result.RowsAffected > 0 {
+		return true, nil
+	}
+
+	// No row matched: the account is locked or does not exist. A missing user
+	// must not look like a locked one.
+	var count int64
+	if err := r.db.WithContext(ctx).Model(&models.User{}).Where("id = ?", id).Count(&count).Error; err != nil {
+		return false, err
+	}
+	if count == 0 {
+		return false, gorm.ErrRecordNotFound
+	}
+	return false, nil
+}
+
+// ReleaseFailedLogin undoes one counted attempt. The counter is below the
+// limit afterwards, so a lock set by the released attempt is lifted with it.
+func (r *GormUserRepository) ReleaseFailedLogin(ctx context.Context, id uuid.UUID) error {
+	return r.db.WithContext(ctx).Model(&models.User{}).
+		Where("id = ?", id).
+		UpdateColumns(map[string]any{
+			"failed_login_attempts": gorm.Expr("GREATEST(failed_login_attempts - 1, 0)"),
+			"locked_until":          nil,
 		}).Error
 }
 

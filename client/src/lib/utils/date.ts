@@ -11,7 +11,15 @@ export function formatDisplayDate(iso: string, locale: string): string {
 	return new Date(iso.split('T')[0]).toLocaleDateString(locale);
 }
 
-/** Today as a `YYYY-MM-DD` string for `<input type="date">` values/max. */
+/**
+ * Today as a `YYYY-MM-DD` string for `<input type="date">` values/max.
+ *
+ * Built from the local date parts: `toISOString()` is UTC and yields
+ * yesterday shortly after local midnight east of UTC.
+ */
 export function todayInputValue(): string {
-	return new Date().toISOString().split('T')[0];
+	const now = new Date();
+	const month = String(now.getMonth() + 1).padStart(2, '0');
+	const day = String(now.getDate()).padStart(2, '0');
+	return `${now.getFullYear()}-${month}-${day}`;
 }

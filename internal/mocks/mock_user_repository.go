@@ -369,21 +369,31 @@ func (_c *MockUserRepository_GetByOAuthSubject_Call) RunAndReturn(run func(conte
 }
 
 // RecordFailedLogin provides a mock function with given fields: ctx, id, now
-func (_m *MockUserRepository) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) error {
+func (_m *MockUserRepository) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) (bool, error) {
 	ret := _m.Called(ctx, id, now)
 
 	if len(ret) == 0 {
 		panic("no return value specified for RecordFailedLogin")
 	}
 
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID, time.Time) error); ok {
+	var r0 bool
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID, time.Time) (bool, error)); ok {
+		return rf(ctx, id, now)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID, time.Time) bool); ok {
 		r0 = rf(ctx, id, now)
 	} else {
-		r0 = ret.Error(0)
+		r0 = ret.Get(0).(bool)
 	}
 
-	return r0
+	if rf, ok := ret.Get(1).(func(context.Context, uuid.UUID, time.Time) error); ok {
+		r1 = rf(ctx, id, now)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
 }
 
 // MockUserRepository_RecordFailedLogin_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordFailedLogin'
@@ -406,12 +416,59 @@ func (_c *MockUserRepository_RecordFailedLogin_Call) Run(run func(ctx context.Co
 	return _c
 }
 
-func (_c *MockUserRepository_RecordFailedLogin_Call) Return(_a0 error) *MockUserRepository_RecordFailedLogin_Call {
+func (_c *MockUserRepository_RecordFailedLogin_Call) Return(_a0 bool, _a1 error) *MockUserRepository_RecordFailedLogin_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockUserRepository_RecordFailedLogin_Call) RunAndReturn(run func(context.Context, uuid.UUID, time.Time) (bool, error)) *MockUserRepository_RecordFailedLogin_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReleaseFailedLogin provides a mock function with given fields: ctx, id
+func (_m *MockUserRepository) ReleaseFailedLogin(ctx context.Context, id uuid.UUID) error {
+	ret := _m.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReleaseFailedLogin")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = rf(ctx, id)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockUserRepository_ReleaseFailedLogin_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReleaseFailedLogin'
+type MockUserRepository_ReleaseFailedLogin_Call struct {
+	*mock.Call
+}
+
+// ReleaseFailedLogin is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+func (_e *MockUserRepository_Expecter) ReleaseFailedLogin(ctx interface{}, id interface{}) *MockUserRepository_ReleaseFailedLogin_Call {
+	return &MockUserRepository_ReleaseFailedLogin_Call{Call: _e.mock.On("ReleaseFailedLogin", ctx, id)}
+}
+
+func (_c *MockUserRepository_ReleaseFailedLogin_Call) Run(run func(ctx context.Context, id uuid.UUID)) *MockUserRepository_ReleaseFailedLogin_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(uuid.UUID))
+	})
+	return _c
+}
+
+func (_c *MockUserRepository_ReleaseFailedLogin_Call) Return(_a0 error) *MockUserRepository_ReleaseFailedLogin_Call {
 	_c.Call.Return(_a0)
 	return _c
 }
 
-func (_c *MockUserRepository_RecordFailedLogin_Call) RunAndReturn(run func(context.Context, uuid.UUID, time.Time) error) *MockUserRepository_RecordFailedLogin_Call {
+func (_c *MockUserRepository_ReleaseFailedLogin_Call) RunAndReturn(run func(context.Context, uuid.UUID) error) *MockUserRepository_ReleaseFailedLogin_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -566,6 +623,53 @@ func (_c *MockUserRepository_Update_Call) Return(_a0 error) *MockUserRepository_
 }
 
 func (_c *MockUserRepository_Update_Call) RunAndReturn(run func(context.Context, *models.User) error) *MockUserRepository_Update_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateOAuthProfile provides a mock function with given fields: ctx, user
+func (_m *MockUserRepository) UpdateOAuthProfile(ctx context.Context, user *models.User) error {
+	ret := _m.Called(ctx, user)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateOAuthProfile")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, *models.User) error); ok {
+		r0 = rf(ctx, user)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockUserRepository_UpdateOAuthProfile_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateOAuthProfile'
+type MockUserRepository_UpdateOAuthProfile_Call struct {
+	*mock.Call
+}
+
+// UpdateOAuthProfile is a helper method to define mock.On call
+//   - ctx context.Context
+//   - user *models.User
+func (_e *MockUserRepository_Expecter) UpdateOAuthProfile(ctx interface{}, user interface{}) *MockUserRepository_UpdateOAuthProfile_Call {
+	return &MockUserRepository_UpdateOAuthProfile_Call{Call: _e.mock.On("UpdateOAuthProfile", ctx, user)}
+}
+
+func (_c *MockUserRepository_UpdateOAuthProfile_Call) Run(run func(ctx context.Context, user *models.User)) *MockUserRepository_UpdateOAuthProfile_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(*models.User))
+	})
+	return _c
+}
+
+func (_c *MockUserRepository_UpdateOAuthProfile_Call) Return(_a0 error) *MockUserRepository_UpdateOAuthProfile_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockUserRepository_UpdateOAuthProfile_Call) RunAndReturn(run func(context.Context, *models.User) error) *MockUserRepository_UpdateOAuthProfile_Call {
 	_c.Call.Return(run)
 	return _c
 }

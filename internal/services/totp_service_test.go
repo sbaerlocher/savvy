@@ -243,6 +243,7 @@ func TestTOTPService_VerifyAndEnable_Success(t *testing.T) {
 	validCode := generateValidCode(t, secret)
 
 	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
+	mockRepo.On("ClaimStep", ctx, userID, mock.AnythingOfType("int64")).Return(true, nil)
 	mockRepo.On("Update", ctx, mock.MatchedBy(func(m *models.UserTOTP) bool {
 		return m.Enabled && m.Verified && m.EnabledAt != nil
 	})).Return(nil)
@@ -313,6 +314,7 @@ func TestTOTPService_VerifyAndEnable_UpdateFails(t *testing.T) {
 	validCode := generateValidCode(t, secret)
 
 	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
+	mockRepo.On("ClaimStep", ctx, userID, mock.AnythingOfType("int64")).Return(true, nil)
 	mockRepo.On("Update", ctx, mock.Anything).Return(gorm.ErrInvalidDB)
 
 	err := service.VerifyAndEnable(ctx, userID, validCode)
@@ -373,6 +375,46 @@ func TestTOTPService_Verify_RejectsReplayedCode(t *testing.T) {
 	assert.NoError(t, err)
 	assert.False(t, valid, "the same code must not be accepted twice")
 	mockRepo.AssertExpectations(t)
+}
+
+// RFC 6238 section 5.2: a code is accepted once, whichever entry point took
+// it. Enable, disable and regenerate must lose a step that is already claimed
+// (for example by a login) and must not change anything then.
+func TestTOTPService_CodeEntryPointsRejectReplayedCode(t *testing.T) {
+	setup := func(t *testing.T, enabled bool) (*TOTPService, *MockTOTPRepository, uuid.UUID, string) {
+		t.Helper()
+		mockRepo := new(MockTOTPRepository)
+		service := newTestTOTPService(mockRepo)
+		userID := uuid.New()
+		secret, userTOTP := generateTestTOTPKey(t, service, userID, enabled)
+		mockRepo.On("GetByUserID", mock.Anything, userID).Return(userTOTP, nil)
+		mockRepo.On("ClaimStep", mock.Anything, userID, mock.AnythingOfType("int64")).Return(false, nil)
+		return service, mockRepo, userID, generateValidCode(t, secret)
+	}
+	ctx := context.Background()
+
+	t.Run("VerifyAndEnable", func(t *testing.T) {
+		service, mockRepo, userID, code := setup(t, false)
+		assert.ErrorIs(t, service.VerifyAndEnable(ctx, userID, code), ErrTOTPInvalidCode)
+		mockRepo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("Disable", func(t *testing.T) {
+		service, mockRepo, userID, code := setup(t, true)
+		assert.ErrorIs(t, service.Disable(ctx, userID, code), ErrTOTPInvalidCode)
+		mockRepo.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("RegenerateBackupCodes", func(t *testing.T) {
+		service, mockRepo, userID, code := setup(t, true)
+		codes, err := service.RegenerateBackupCodes(ctx, userID, code)
+		assert.ErrorIs(t, err, ErrTOTPInvalidCode)
+		assert.Nil(t, codes)
+		mockRepo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+		mockRepo.AssertExpectations(t)
+	})
 }
 
 // A storage error while claiming the time step must not let the login through.
@@ -651,6 +693,7 @@ func TestTOTPService_Disable_Success(t *testing.T) {
 	validCode := generateValidCode(t, secret)
 
 	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
+	mockRepo.On("ClaimStep", ctx, userID, mock.AnythingOfType("int64")).Return(true, nil)
 	mockRepo.On("Delete", ctx, userID).Return(nil)
 
 	err := service.Disable(ctx, userID, validCode)
@@ -717,6 +760,7 @@ func TestTOTPService_Disable_DeleteFails(t *testing.T) {
 	validCode := generateValidCode(t, secret)
 
 	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
+	mockRepo.On("ClaimStep", ctx, userID, mock.AnythingOfType("int64")).Return(true, nil)
 	mockRepo.On("Delete", ctx, userID).Return(gorm.ErrInvalidDB)
 
 	err := service.Disable(ctx, userID, validCode)
@@ -809,6 +853,7 @@ func TestTOTPService_RegenerateBackupCodes_Success(t *testing.T) {
 	validCode := generateValidCode(t, secret)
 
 	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
+	mockRepo.On("ClaimStep", ctx, userID, mock.AnythingOfType("int64")).Return(true, nil)
 	mockRepo.On("Update", ctx, mock.MatchedBy(func(m *models.UserTOTP) bool {
 		// Verify backup codes were updated (should be a valid JSON array)
 		var hashed []string
@@ -899,6 +944,7 @@ func TestTOTPService_RegenerateBackupCodes_UpdateFails(t *testing.T) {
 	validCode := generateValidCode(t, secret)
 
 	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
+	mockRepo.On("ClaimStep", ctx, userID, mock.AnythingOfType("int64")).Return(true, nil)
 	mockRepo.On("Update", ctx, mock.Anything).Return(gorm.ErrInvalidDB)
 
 	codes, err := service.RegenerateBackupCodes(ctx, userID, validCode)

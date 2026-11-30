@@ -67,14 +67,21 @@ export const giftCardsApi = {
 					// Non-paginated: replace all (sync with server). The list carries
 					// no transactions, so keep the ones get() embedded for offline
 					// use; replacing them away would empty the offline detail view.
-					const cachedTransactions = new Map(
-						cached.map((gc) => [gc.id, gc.transactions] as const)
-					);
+					// Only while the balances still match, though: a changed
+					// balance means the cached history no longer adds up to it.
+					const cachedById = new Map(cached.map((gc) => [gc.id, gc] as const));
 					await offlineDB.replaceAllGiftCards(
 						result.gift_cards.map((gc) => {
-							const transactions =
-								gc.transactions ?? cachedTransactions.get(gc.id);
-							return transactions ? { ...gc, transactions } : gc;
+							if (gc.transactions) return gc;
+							const previous = cachedById.get(gc.id);
+							if (
+								!previous?.transactions ||
+								previous.current_balance !== gc.current_balance ||
+								previous.initial_balance !== gc.initial_balance
+							) {
+								return gc;
+							}
+							return { ...gc, transactions: previous.transactions };
 						})
 					);
 				} else {

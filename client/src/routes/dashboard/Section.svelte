@@ -104,13 +104,15 @@
 			return;
 		}
 
-		void loadBalances();
 		await loadDashboard();
 	});
 
 	async function loadDashboard() {
 		isLoading = true;
 		error = null;
+		// Not awaited: the tile fills in on its own. Started here so the retry
+		// button reloads the balances as well.
+		void loadBalances();
 		try {
 			// Phase 1: Show cached data immediately
 			const cached = await dashboardApi.getCached();

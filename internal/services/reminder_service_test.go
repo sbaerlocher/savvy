@@ -305,7 +305,6 @@ func TestReminderService_CheckAndSendReminders_Vouchers(t *testing.T) {
 	voucherRepo.On("GetExpiringVouchers", ctx, 1).Return([]models.Voucher{}, nil)
 	giftCardRepo.On("GetExpiringGiftCards", ctx, 1).Return([]models.GiftCard{}, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", voucherID, 3).Return(false, nil)
 	var created *models.Notification
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil).Run(func(args mock.Arguments) {
 		created = args.Get(1).(*models.Notification)
@@ -360,7 +359,6 @@ func TestReminderService_CheckAndSendReminders_GiftCards(t *testing.T) {
 	voucherRepo.On("GetExpiringVouchers", ctx, 1).Return([]models.Voucher{}, nil)
 	giftCardRepo.On("GetExpiringGiftCards", ctx, 1).Return([]models.GiftCard{expiringGC}, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, userID, "gift_card", giftCardID, 1).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil)
 	pushSvc.On("SendPushToUser", ctx, userID, mock.AnythingOfType("string"), mock.AnythingOfType("string"), "/gift-cards").Return(nil)
 	emailSvc.On("SendExpiryReminder", ctx, "test@example.com", "Test", mock.AnythingOfType("email.ExpiryReminderData"), "", "de").Return(nil)
@@ -399,14 +397,16 @@ func TestReminderService_CheckAndSendReminders_AlreadySent(t *testing.T) {
 	}
 
 	// Already sent → should skip
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", voucherID, 3).Return(true, nil)
+	reminderRepo.On("MarkSent", ctx, mock.MatchedBy(func(r *models.ExpiryReminderSent) bool {
+		return r.UserID == userID && r.ResourceType == "voucher" && r.ResourceID == voucherID && r.DaysBefore == 3
+	})).Return(repository.ErrReminderAlreadySent)
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{}, nil)
 
 	err := svc.CheckAndSendReminders(ctx)
 
 	assert.NoError(t, err)
-	// Notification should NOT have been created
-	reminderRepo.AssertNotCalled(t, "MarkSent")
+	// Notification is NOT created: the notification mock has no Create expectation
+	reminderRepo.AssertExpectations(t)
 }
 
 func TestReminderService_CheckAndSendReminders_NilUserID(t *testing.T) {
@@ -478,7 +478,6 @@ func TestReminderService_NilPushService(t *testing.T) {
 
 	voucherRepo.On("GetExpiringVouchers", ctx, 3).Return([]models.Voucher{expiringVoucher}, nil)
 	giftCardRepo.On("GetExpiringGiftCards", ctx, 3).Return([]models.GiftCard{}, nil)
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", voucherID, 3).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil)
 	emailSvc.On("SendExpiryReminder", ctx, "test@example.com", "Test", mock.AnythingOfType("email.ExpiryReminderData"), "", "en").Return(nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
@@ -517,7 +516,6 @@ func TestReminderService_NilEmailService(t *testing.T) {
 
 	voucherRepo.On("GetExpiringVouchers", ctx, 3).Return([]models.Voucher{expiringVoucher}, nil)
 	giftCardRepo.On("GetExpiringGiftCards", ctx, 3).Return([]models.GiftCard{}, nil)
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", voucherID, 3).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil)
 	pushSvc.On("SendPushToUser", ctx, userID, mock.AnythingOfType("string"), mock.AnythingOfType("string"), "/vouchers").Return(nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
@@ -637,9 +635,8 @@ func TestReminderService_NoDuplicateReminders(t *testing.T) {
 
 	giftCardRepo.On("GetExpiringGiftCards", mock.Anything, mock.Anything).Return([]models.GiftCard{}, nil)
 
-	// HasBeenSent should only be called ONCE (for daysBefore=3)
+	// MarkSent should only be called ONCE (for daysBefore=3)
 	// because daysBefore=7 is skipped (daysLeft=3 != daysBefore=7)
-	reminderRepo.On("HasBeenSent", mock.Anything, userID, "voucher", voucherID, 3).Return(false, nil)
 	reminderRepo.On("MarkSent", mock.Anything, mock.MatchedBy(func(r *models.ExpiryReminderSent) bool {
 		return r.UserID == userID && r.ResourceID == voucherID && r.DaysBefore == 3
 	})).Return(nil)
@@ -690,7 +687,6 @@ func TestReminderService_ValidityStart_HappyPath(t *testing.T) {
 
 	// Validity start: one voucher starting tomorrow
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{startingVoucher}, nil)
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher_start", voucherID, 1).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.MatchedBy(func(n *models.Notification) bool {
 		return n.UserID == userID &&
 			n.Type == models.NotificationTypeValidityStart &&
@@ -739,13 +735,15 @@ func TestReminderService_ValidityStart_AlreadySent(t *testing.T) {
 	}
 
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{startingVoucher}, nil)
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher_start", voucherID, 1).Return(true, nil)
+	reminderRepo.On("MarkSent", ctx, mock.MatchedBy(func(r *models.ExpiryReminderSent) bool {
+		return r.UserID == userID && r.ResourceType == "voucher_start" && r.ResourceID == voucherID && r.DaysBefore == 1
+	})).Return(repository.ErrReminderAlreadySent)
 
 	err := svc.CheckAndSendReminders(ctx)
 
 	assert.NoError(t, err)
-	// MarkSent should NOT be called for validity start (already sent)
-	reminderRepo.AssertNotCalled(t, "MarkSent")
+	// Already sent: the claim is refused and nothing is created (no Create expectation)
+	reminderRepo.AssertExpectations(t)
 }
 
 func TestReminderService_ValidityStart_OptedOut(t *testing.T) {
@@ -772,7 +770,6 @@ func TestReminderService_ValidityStart_OptedOut(t *testing.T) {
 	}
 
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{startingVoucher}, nil)
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher_start", voucherID, 1).Return(false, nil)
 	// In-app notification is always created
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
@@ -814,7 +811,6 @@ func TestReminderService_PushDisabled(t *testing.T) {
 	}
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{}, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", voucherID, 3).Return(false, nil)
 	var created *models.Notification
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil).Run(func(args mock.Arguments) {
 		created = args.Get(1).(*models.Notification)
@@ -859,7 +855,6 @@ func TestReminderService_EmailDisabled(t *testing.T) {
 	}
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{}, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", voucherID, 3).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil)
 	pushSvc.On("SendPushToUser", ctx, userID, mock.AnythingOfType("string"), mock.AnythingOfType("string"), "/vouchers").Return(nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
@@ -900,7 +895,6 @@ func TestReminderService_BothChannelsDisabled(t *testing.T) {
 	}
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{}, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", voucherID, 3).Return(false, nil)
 	// In-app notification is ALWAYS created
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
@@ -1334,8 +1328,8 @@ func TestReminderService_CheckVouchers_NilUserID(t *testing.T) {
 
 	err := svc.CheckAndSendReminders(ctx)
 	assert.NoError(t, err)
-	// HasBeenSent should NOT be called because nil UserID vouchers are skipped
-	reminderRepo.AssertNotCalled(t, "HasBeenSent")
+	// MarkSent should NOT be called because nil UserID vouchers are skipped
+	reminderRepo.AssertNotCalled(t, "MarkSent", mock.Anything, mock.Anything)
 }
 
 func TestReminderService_CheckVouchers_NilMerchant(t *testing.T) {
@@ -1363,7 +1357,6 @@ func TestReminderService_CheckVouchers_NilMerchant(t *testing.T) {
 	giftCardRepo.On("GetExpiringGiftCards", ctx, 3).Return([]models.GiftCard{}, nil)
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{}, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", voucherID, 3).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.MatchedBy(func(n *models.Notification) bool {
 		return n.Metadata["merchant_name"] == "Unknown"
 	})).Return(nil)
@@ -1417,8 +1410,8 @@ func TestReminderService_CheckGiftCards_NilUserID(t *testing.T) {
 
 	err := svc.CheckAndSendReminders(ctx)
 	assert.NoError(t, err)
-	// HasBeenSent should NOT be called because nil UserID gift cards are skipped
-	reminderRepo.AssertNotCalled(t, "HasBeenSent")
+	// MarkSent should NOT be called because nil UserID gift cards are skipped
+	reminderRepo.AssertNotCalled(t, "MarkSent", mock.Anything, mock.Anything)
 }
 
 func TestReminderService_CheckGiftCards_NilExpiresAt(t *testing.T) {
@@ -1444,7 +1437,7 @@ func TestReminderService_CheckGiftCards_NilExpiresAt(t *testing.T) {
 
 	err := svc.CheckAndSendReminders(ctx)
 	assert.NoError(t, err)
-	reminderRepo.AssertNotCalled(t, "HasBeenSent")
+	reminderRepo.AssertNotCalled(t, "MarkSent", mock.Anything, mock.Anything)
 }
 
 func TestReminderService_CheckGiftCards_NilMerchant(t *testing.T) {
@@ -1473,7 +1466,6 @@ func TestReminderService_CheckGiftCards_NilMerchant(t *testing.T) {
 	giftCardRepo.On("GetExpiringGiftCards", ctx, 3).Return([]models.GiftCard{gcNoMerchant}, nil)
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{}, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, userID, "gift_card", gcID, 3).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.MatchedBy(func(n *models.Notification) bool {
 		return n.Metadata["merchant_name"] == "Unknown"
 	})).Return(nil)
@@ -1572,7 +1564,7 @@ func TestReminderService_SendPush_Error(t *testing.T) {
 
 // ==================== sendReminderToUser Tests ====================
 
-func TestReminderService_SendReminderToUser_HasBeenSentError(t *testing.T) {
+func TestReminderService_SendReminderToUser_MarkSentError(t *testing.T) {
 	reminderRepo := new(MockReminderRepo)
 	notifRepo := new(mockNotifRepoForReminder)
 
@@ -1581,12 +1573,13 @@ func TestReminderService_SendReminderToUser_HasBeenSentError(t *testing.T) {
 	userID := uuid.New()
 	resourceID := uuid.New()
 
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", resourceID, 3).Return(false, fmt.Errorf("db error"))
+	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(fmt.Errorf("db error"))
 
 	result := svc.sendReminderToUser(ctx, userID, nil, "voucher", resourceID, 3, 3, "IKEA", email.ExpiryReminderData{})
 	assert.False(t, result)
 	// Notification should NOT be created
-	notifRepo.AssertNotCalled(t, "Create")
+	notifRepo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+	reminderRepo.AssertExpectations(t)
 }
 
 func TestReminderService_SendReminderToUser_NotifCreateError(t *testing.T) {
@@ -1598,7 +1591,6 @@ func TestReminderService_SendReminderToUser_NotifCreateError(t *testing.T) {
 	userID := uuid.New()
 	resourceID := uuid.New()
 
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", resourceID, 3).Return(false, nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(fmt.Errorf("db error"))
 	// Nothing was delivered, so the claim is given back for the next check.
@@ -1611,8 +1603,8 @@ func TestReminderService_SendReminderToUser_NotifCreateError(t *testing.T) {
 	reminderRepo.AssertExpectations(t)
 }
 
-// Two replicas pass the HasBeenSent check at the same time; the one that loses
-// the insert must not notify.
+// The claim insert is the only "already sent?" check: whoever loses it, a
+// second replica or a later run, must not notify and must not read first.
 func TestReminderService_SendReminderToUser_LostClaimSendsNothing(t *testing.T) {
 	reminderRepo := new(MockReminderRepo)
 	notifRepo := new(mockNotifRepoForReminder)
@@ -1623,17 +1615,18 @@ func TestReminderService_SendReminderToUser_LostClaimSendsNothing(t *testing.T) 
 	userID := uuid.New()
 	resourceID := uuid.New()
 
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", resourceID, 3).Return(false, nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(repository.ErrReminderAlreadySent)
 
 	assert.False(t, svc.sendReminderToUser(ctx, userID, nil, "voucher", resourceID, 3, 3, "IKEA", email.ExpiryReminderData{}))
 	notifRepo.AssertNotCalled(t, "Create")
 	pushSvc.AssertNotCalled(t, "SendPushToUser")
 
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher_start", resourceID, 1).Return(false, nil)
 	assert.False(t, svc.sendValidityStartToUser(ctx, userID, nil, resourceID, "IKEA", email.ValidityStartData{}))
 	notifRepo.AssertNotCalled(t, "Create")
 	pushSvc.AssertNotCalled(t, "SendPushToUser")
+
+	reminderRepo.AssertNumberOfCalls(t, "MarkSent", 2)
+	reminderRepo.AssertNotCalled(t, "HasBeenSent", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
 func TestReminderService_SendReminderToUser_NilUser(t *testing.T) {
@@ -1647,7 +1640,6 @@ func TestReminderService_SendReminderToUser_NilUser(t *testing.T) {
 	userID := uuid.New()
 	resourceID := uuid.New()
 
-	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", resourceID, 3).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil)
 	// When user is nil, push and email are still sent (nil user falls through the preference check)
 	pushSvc.On("SendPushToUser", ctx, userID, mock.AnythingOfType("string"), mock.AnythingOfType("string"), "/vouchers").Return(nil)
@@ -1706,8 +1698,8 @@ func TestReminderService_CheckVoucherValidityStart_NilUserID(t *testing.T) {
 
 	err := svc.CheckAndSendReminders(ctx)
 	assert.NoError(t, err)
-	// HasBeenSent should NOT be called
-	reminderRepo.AssertNotCalled(t, "HasBeenSent")
+	// MarkSent should NOT be called
+	reminderRepo.AssertNotCalled(t, "MarkSent", mock.Anything, mock.Anything)
 }
 
 // ==================== Share Recipient Reminder Tests ====================
@@ -1744,7 +1736,6 @@ func TestReminderService_VoucherShareRecipients(t *testing.T) {
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{}, nil)
 
 	// Owner reminder
-	reminderRepo.On("HasBeenSent", ctx, ownerID, "voucher", voucherID, 3).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.MatchedBy(func(n *models.Notification) bool {
 		return n.UserID == ownerID
 	})).Return(nil)
@@ -1764,7 +1755,6 @@ func TestReminderService_VoucherShareRecipients(t *testing.T) {
 	}
 	voucherShareRepo.On("GetByVoucherID", ctx, voucherID).Return(shares, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, sharedWithID, "voucher", voucherID, 3).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.MatchedBy(func(n *models.Notification) bool {
 		return n.UserID == sharedWithID
 	})).Return(nil)
@@ -1814,7 +1804,6 @@ func TestReminderService_GiftCardShareRecipients(t *testing.T) {
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{}, nil)
 
 	// Owner reminder
-	reminderRepo.On("HasBeenSent", ctx, ownerID, "gift_card", gcID, 1).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.MatchedBy(func(n *models.Notification) bool {
 		return n.UserID == ownerID
 	})).Return(nil)
@@ -1834,7 +1823,6 @@ func TestReminderService_GiftCardShareRecipients(t *testing.T) {
 	}
 	giftCardShareRepo.On("GetByGiftCardID", ctx, gcID).Return(shares, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, sharedWithID, "gift_card", gcID, 1).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.MatchedBy(func(n *models.Notification) bool {
 		return n.UserID == sharedWithID
 	})).Return(nil)
@@ -1895,7 +1883,6 @@ func TestReminderService_ValidityStart_ShareRecipients(t *testing.T) {
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{startingVoucher}, nil)
 
 	// Owner
-	reminderRepo.On("HasBeenSent", ctx, ownerID, "voucher_start", voucherID, 1).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.MatchedBy(func(n *models.Notification) bool {
 		return n.UserID == ownerID && n.Type == models.NotificationTypeValidityStart
 	})).Return(nil)
@@ -1913,7 +1900,6 @@ func TestReminderService_ValidityStart_ShareRecipients(t *testing.T) {
 	}
 	voucherShareRepo.On("GetByVoucherID", ctx, voucherID).Return(shares, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, sharedWithID, "voucher_start", voucherID, 1).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.MatchedBy(func(n *models.Notification) bool {
 		return n.UserID == sharedWithID && n.Type == models.NotificationTypeValidityStart
 	})).Return(nil)
@@ -1956,7 +1942,6 @@ func TestReminderService_ValidityStart_ShareRepoError(t *testing.T) {
 	giftCardRepo.On("GetExpiringGiftCards", ctx, 3).Return([]models.GiftCard{}, nil)
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{startingVoucher}, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, ownerID, "voucher_start", voucherID, 1).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
 
@@ -1997,7 +1982,6 @@ func TestReminderService_VoucherShareRepoError(t *testing.T) {
 	giftCardRepo.On("GetExpiringGiftCards", ctx, 3).Return([]models.GiftCard{}, nil)
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{}, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, ownerID, "voucher", voucherID, 3).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
 
@@ -2037,7 +2021,6 @@ func TestReminderService_GiftCardShareRepoError(t *testing.T) {
 	giftCardRepo.On("GetExpiringGiftCards", ctx, 1).Return([]models.GiftCard{expiringGC}, nil)
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{}, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, ownerID, "gift_card", gcID, 1).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
 
@@ -2078,7 +2061,6 @@ func TestReminderService_VoucherShare_NilSharedWithUser(t *testing.T) {
 	giftCardRepo.On("GetExpiringGiftCards", ctx, 3).Return([]models.GiftCard{}, nil)
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{}, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, ownerID, "voucher", voucherID, 3).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
 
@@ -2126,7 +2108,6 @@ func TestReminderService_GiftCardShare_NilSharedWithUser(t *testing.T) {
 	giftCardRepo.On("GetExpiringGiftCards", ctx, 1).Return([]models.GiftCard{expiringGC}, nil)
 	voucherRepo.On("GetVouchersStartingTomorrow", ctx).Return([]models.Voucher{}, nil)
 
-	reminderRepo.On("HasBeenSent", ctx, ownerID, "gift_card", gcID, 1).Return(false, nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
 

@@ -26,10 +26,24 @@ type UserRepository interface {
 	// Update updates a user
 	Update(ctx context.Context, user *models.User) error
 
+	// UpdateOAuthProfile writes only the columns an OAuth login may change
+	// (email, names, role, auth provider, subject binding), so it cannot undo
+	// a lockout or password change made concurrently. An unknown id returns
+	// gorm.ErrRecordNotFound.
+	UpdateOAuthProfile(ctx context.Context, user *models.User) error
+
 	// RecordFailedLogin atomically counts one failed authentication attempt and
 	// locks the account once the limit is reached. Only the lockout columns are
 	// written. An attempt against a currently locked account is not counted.
-	RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) error
+	// It reports whether the attempt was counted (the attempt that sets the
+	// lock still counts); false without an error means the account is locked.
+	// An unknown id returns gorm.ErrRecordNotFound.
+	RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) (bool, error)
+
+	// ReleaseFailedLogin gives one counted attempt back (a reserved attempt
+	// that turned out not to be a failure) and lifts the lock it may have set.
+	// The counter never drops below zero.
+	ReleaseFailedLogin(ctx context.Context, id uuid.UUID) error
 
 	// ResetFailedLogins clears the failed attempt counter and any lock, writing
 	// only the lockout columns

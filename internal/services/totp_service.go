@@ -175,8 +175,13 @@ func (s *TOTPService) VerifyAndEnable(ctx context.Context, userID uuid.UUID, cod
 		return fmt.Errorf("failed to decrypt TOTP secret: %w", err)
 	}
 
-	// Validate the code
-	valid := totp.Validate(code, secret)
+	// Validate the code and claim its time step: the code that enables 2FA
+	// must not be accepted again at login. The claim works on the not yet
+	// enabled row created by GenerateSetup.
+	valid, err := s.consumeCode(ctx, userID, code, secret)
+	if err != nil {
+		return err
+	}
 	if !valid {
 		return ErrTOTPInvalidCode
 	}
@@ -215,6 +220,13 @@ func (s *TOTPService) Verify(ctx context.Context, userID uuid.UUID, code string)
 		return false, fmt.Errorf("failed to decrypt TOTP secret: %w", err)
 	}
 
+	return s.consumeCode(ctx, userID, code, secret)
+}
+
+// consumeCode reports whether code is valid for secret and has not been
+// accepted before (RFC 6238 section 5.2). Every entry point that takes a TOTP
+// code goes through it, so a code used for one of them is spent for all.
+func (s *TOTPService) consumeCode(ctx context.Context, userID uuid.UUID, code, secret string) (bool, error) {
 	step, ok := matchTOTPStep(code, secret, time.Now())
 	if !ok {
 		return false, nil
@@ -316,7 +328,11 @@ func (s *TOTPService) Disable(ctx context.Context, userID uuid.UUID, code string
 		return fmt.Errorf("failed to decrypt TOTP secret: %w", err)
 	}
 
-	if !totp.Validate(code, secret) {
+	valid, err := s.consumeCode(ctx, userID, code, secret)
+	if err != nil {
+		return err
+	}
+	if !valid {
 		return ErrTOTPInvalidCode
 	}
 
@@ -361,7 +377,11 @@ func (s *TOTPService) RegenerateBackupCodes(ctx context.Context, userID uuid.UUI
 		return nil, fmt.Errorf("failed to decrypt TOTP secret: %w", err)
 	}
 
-	if !totp.Validate(code, secret) {
+	valid, err := s.consumeCode(ctx, userID, code, secret)
+	if err != nil {
+		return nil, err
+	}
+	if !valid {
 		return nil, ErrTOTPInvalidCode
 	}
 

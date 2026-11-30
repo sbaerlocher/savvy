@@ -239,13 +239,20 @@ func TestUserRepository_RecordFailedLogin(t *testing.T) {
 		return u
 	}
 
+	// record asserts the call succeeded and returns whether the attempt counted.
+	record := func(id uuid.UUID, at time.Time) bool {
+		counted, err := repo.RecordFailedLogin(ctx, id, at)
+		assert.NoError(t, err)
+		return counted
+	}
+
 	t.Run("each call counts and leaves other columns alone", func(t *testing.T) {
 		id := createTestUser(t, db)
 		// A password reset lands after the login handlers loaded the user.
 		assert.NoError(t, db.Model(&models.User{}).Where("id = ?", id).Update("password_hash", "new-hash").Error)
 
-		assert.NoError(t, repo.RecordFailedLogin(ctx, id, now))
-		assert.NoError(t, repo.RecordFailedLogin(ctx, id, now))
+		assert.True(t, record(id, now))
+		assert.True(t, record(id, now))
 
 		got := load(id)
 		assert.Equal(t, 2, got.FailedLoginAttempts)
@@ -255,8 +262,10 @@ func TestUserRepository_RecordFailedLogin(t *testing.T) {
 
 	t.Run("locks at the limit and does not count during the lock", func(t *testing.T) {
 		id := createTestUser(t, db)
+		// Every attempt up to and including the one that sets the lock is
+		// counted: callers reserve with it and may still verify that attempt.
 		for range models.MaxFailedLoginAttempts {
-			assert.NoError(t, repo.RecordFailedLogin(ctx, id, now))
+			assert.True(t, record(id, now))
 		}
 
 		got := load(id)
@@ -266,8 +275,8 @@ func TestUserRepository_RecordFailedLogin(t *testing.T) {
 		}
 		assert.True(t, got.IsLocked(now))
 
-		// Attempts during the lock neither count nor extend it.
-		assert.NoError(t, repo.RecordFailedLogin(ctx, id, now.Add(time.Minute)))
+		// Attempts during the lock are refused: they neither count nor extend it.
+		assert.False(t, record(id, now.Add(time.Minute)))
 		during := load(id)
 		assert.Equal(t, models.MaxFailedLoginAttempts, during.FailedLoginAttempts)
 		if assert.NotNil(t, during.LockedUntil) && got.LockedUntil != nil {
@@ -282,11 +291,58 @@ func TestUserRepository_RecordFailedLogin(t *testing.T) {
 			"locked_until":          now.Add(-time.Minute),
 		}).Error)
 
-		assert.NoError(t, repo.RecordFailedLogin(ctx, id, now))
+		assert.True(t, record(id, now))
 
 		got := load(id)
 		assert.Equal(t, 1, got.FailedLoginAttempts)
 		assert.Nil(t, got.LockedUntil)
+	})
+
+	t.Run("unknown user is an error, not a refusal", func(t *testing.T) {
+		counted, err := repo.RecordFailedLogin(ctx, uuid.New(), now)
+		assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+		assert.False(t, counted)
+	})
+}
+
+func TestUserRepository_ReleaseFailedLogin(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewUserRepository(db)
+	ctx := context.Background()
+	now := time.Now()
+
+	load := func(id uuid.UUID) models.User {
+		var u models.User
+		assert.NoError(t, db.First(&u, "id = ?", id).Error)
+		return u
+	}
+
+	t.Run("gives back the attempt that set the lock", func(t *testing.T) {
+		id := createTestUser(t, db)
+		assert.NoError(t, db.Model(&models.User{}).Where("id = ?", id).Updates(map[string]any{
+			"failed_login_attempts": models.MaxFailedLoginAttempts - 1,
+			"password_hash":         "new-hash",
+		}).Error)
+		counted, err := repo.RecordFailedLogin(ctx, id, now)
+		assert.NoError(t, err)
+		assert.True(t, counted)
+		locked := load(id)
+		assert.True(t, locked.IsLocked(now))
+
+		assert.NoError(t, repo.ReleaseFailedLogin(ctx, id))
+
+		got := load(id)
+		assert.Equal(t, models.MaxFailedLoginAttempts-1, got.FailedLoginAttempts)
+		assert.Nil(t, got.LockedUntil)
+		assert.Equal(t, "new-hash", got.PasswordHash)
+	})
+
+	t.Run("does not drop below zero", func(t *testing.T) {
+		id := createTestUser(t, db)
+
+		assert.NoError(t, repo.ReleaseFailedLogin(ctx, id))
+
+		assert.Equal(t, 0, load(id).FailedLoginAttempts)
 	})
 }
 
@@ -309,4 +365,64 @@ func TestUserRepository_ResetFailedLogins(t *testing.T) {
 	assert.Equal(t, 0, got.FailedLoginAttempts)
 	assert.Nil(t, got.LockedUntil)
 	assert.Equal(t, "new-hash", got.PasswordHash)
+}
+
+// The OAuth callback loads the user, then writes the profile. A lock or a
+// password change that lands in between must survive that write.
+func TestUserRepository_UpdateOAuthProfile(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewUserRepository(db)
+	ctx := context.Background()
+
+	t.Run("keeps a concurrent lock and password change", func(t *testing.T) {
+		id := createTestUser(t, db)
+		stale, err := repo.GetByID(ctx, id)
+		assert.NoError(t, err)
+
+		// Concurrent writers after the callback read the row.
+		now := time.Now()
+		for i := 0; i < models.MaxFailedLoginAttempts; i++ {
+			counted, recordErr := repo.RecordFailedLogin(ctx, id, now)
+			assert.NoError(t, recordErr)
+			assert.True(t, counted)
+		}
+		changedAt := now.Truncate(time.Microsecond)
+		assert.NoError(t, db.Model(&models.User{}).Where("id = ?", id).UpdateColumns(map[string]any{
+			"password_hash":       "new-hash",
+			"password_changed_at": changedAt,
+		}).Error)
+
+		subject, issuer := "subject-1", "https://auth.example.com/"
+		stale.Email = "renamed-" + id.String()[:8] + "@example.com"
+		stale.FirstName = "New"
+		stale.LastName = "Name"
+		stale.Role = "admin"
+		stale.AuthProvider = "oauth"
+		stale.OAuthSubject = &subject
+		stale.OAuthIssuer = &issuer
+		assert.NoError(t, repo.UpdateOAuthProfile(ctx, stale))
+
+		var got models.User
+		assert.NoError(t, db.First(&got, "id = ?", id).Error)
+		assert.Equal(t, stale.Email, got.Email)
+		assert.Equal(t, "New", got.FirstName)
+		assert.Equal(t, "Name", got.LastName)
+		assert.Equal(t, "admin", got.Role)
+		assert.Equal(t, "oauth", got.AuthProvider)
+		if assert.NotNil(t, got.OAuthSubject) && assert.NotNil(t, got.OAuthIssuer) {
+			assert.Equal(t, subject, *got.OAuthSubject)
+			assert.Equal(t, issuer, *got.OAuthIssuer)
+		}
+		assert.Equal(t, models.MaxFailedLoginAttempts, got.FailedLoginAttempts)
+		assert.True(t, got.IsLocked(now), "the concurrent lock must survive the profile update")
+		assert.Equal(t, "new-hash", got.PasswordHash)
+		if assert.NotNil(t, got.PasswordChangedAt) {
+			assert.True(t, got.PasswordChangedAt.Equal(changedAt))
+		}
+	})
+
+	t.Run("unknown user", func(t *testing.T) {
+		err := repo.UpdateOAuthProfile(ctx, &models.User{ID: uuid.New(), Email: "nobody@example.com"})
+		assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	})
 }

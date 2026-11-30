@@ -10,6 +10,7 @@
 	import { offlineDB } from '#lib/stores/offline-db.js';
 	import { toastStore } from '#lib/stores/toast.js';
 	import { logger } from '#lib/utils/logger.js';
+	import { todayInputValue } from '#lib/utils/date.js';
 	import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
 	import PageShell from '#lib/components/layout/PageShell.svelte';
 	import VoucherForm from '#lib/components/vouchers/VoucherForm.svelte';
@@ -168,7 +169,7 @@
 		try {
 			// valid_from is mandatory on the server; an emptied field falls back to
 			// today, as on the create page.
-			const today = new Date().toISOString().split('T')[0];
+			const today = todayInputValue();
 
 			const response = await vouchersApi.update(voucherId, {
 				// Empty values are sent on purpose: the API keeps a field that is

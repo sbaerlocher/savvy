@@ -92,8 +92,9 @@ func TestSetCurrentUserWithService_ValidSession(t *testing.T) {
 	mockUserService.AssertExpectations(t)
 }
 
-// A session stamped in the same second as the password change (the session
-// that changed the password) must stay valid; an older one must not.
+// The session that changed the password is stamped with the change time and
+// must stay valid; any session stamped earlier must not, even within the same
+// second, and neither must a legacy whole-second stamp of that second.
 func TestSetCurrentUserWithService_PasswordChangedSameSecond(t *testing.T) {
 	setupTestAuth()
 
@@ -122,8 +123,10 @@ func TestSetCurrentUserWithService_PasswordChangedSameSecond(t *testing.T) {
 		return c.Get("current_user")
 	}
 
-	assert.Equal(t, testUser, run(changedAt.Unix()), "session from the second of the change must stay valid")
-	assert.Nil(t, run(changedAt.Unix()-1), "session older than the change must be invalidated")
+	assert.Equal(t, testUser, run(changedAt.UnixNano()), "session stamped with the change time must stay valid")
+	assert.Equal(t, testUser, run(changedAt.UnixNano()+1), "session created after the change must stay valid")
+	assert.Nil(t, run(changedAt.UnixNano()-1), "session created just before the change must be invalidated")
+	assert.Nil(t, run(changedAt.Unix()), "legacy whole-second stamp of the same second must be invalidated")
 }
 
 func TestSetCurrentUserWithService_NoSession(t *testing.T) {

@@ -83,6 +83,32 @@ func TestTOTPRepository_Update_KeepsClaimedStep(t *testing.T) {
 	assert.False(t, claimed, "a stale save must not reopen the claimed step")
 }
 
+// The code that enables 2FA is claimed on the pending setup row, and the save
+// that enables the row must keep the claim so the code cannot log in afterwards.
+func TestTOTPRepository_ClaimStep_PendingSetupRow(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewTOTPRepository(db)
+	ctx := context.Background()
+	userID := createTestUser(t, db)
+	require.NoError(t, repo.Create(ctx, &models.UserTOTP{UserID: userID, Secret: "encrypted", BackupCodes: `[]`}))
+
+	pending, err := repo.GetByUserID(ctx, userID)
+	require.NoError(t, err)
+	require.False(t, pending.Enabled)
+
+	claimed, err := repo.ClaimStep(ctx, userID, 100)
+	require.NoError(t, err)
+	assert.True(t, claimed, "a setup that is not enabled yet must be claimable")
+
+	pending.Enabled = true
+	pending.Verified = true
+	require.NoError(t, repo.Update(ctx, pending))
+
+	claimed, err = repo.ClaimStep(ctx, userID, 100)
+	require.NoError(t, err)
+	assert.False(t, claimed, "the enabling code must stay spent")
+}
+
 func TestTOTPRepository_ReplaceBackupCodes(t *testing.T) {
 	db := setupTestDB(t)
 	repo := NewTOTPRepository(db)

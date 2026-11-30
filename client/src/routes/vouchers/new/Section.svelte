@@ -8,6 +8,7 @@
 
 	import type { DuplicateWarning } from '#lib/types/api.js';
 	import { extractDuplicate } from '#lib/utils/api-errors.js';
+	import { todayInputValue } from '#lib/utils/date.js';
 	import VoucherForm from '#lib/components/vouchers/VoucherForm.svelte';
 	import SharedInfoBox from '#lib/components/SharedInfoBox.svelte';
 	import EmailAutocomplete from '#lib/components/EmailAutocomplete.svelte';
@@ -73,7 +74,7 @@
 
 		try {
 			// Use today for validFrom if not provided
-			const today = new Date().toISOString().split('T')[0];
+			const today = todayInputValue();
 
 			const response = await vouchersApi.create({
 				code,

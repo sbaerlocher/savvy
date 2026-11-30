@@ -425,10 +425,17 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
 - ✅ OAuth/OIDC Support (Provider-agnostic)
   - Users are keyed on issuer + subject (`iss`, `sub`), never on email; a bound account is never rebound
   - Linking a local account or granting admin via `OAUTH_ADMIN_EMAILS` requires `email_verified=true`
+  - Without a verified email the list is not evaluated: it grants nothing, and an existing admin keeps the
+    role only while the stored email is still on the list
+  - A changed issuer URL answers `account_conflict` and logs both issuers. Recovery: restore `OAUTH_ISSUER`,
+    or set `oauth_subject` and `oauth_issuer` to NULL for the affected users; they are bound again by
+    email on their next login
   - A user with TOTP enabled is sent to `/login/2fa` after the provider login
 - ✅ Two-Factor Authentication (TOTP with AES-256-GCM encrypted secrets)
-  - A TOTP code is accepted for one login only; the claim is a conditional UPDATE, so it holds across replicas
-  - Failed codes count on the user's login lockout (5 failures, 15 minutes)
+  - A TOTP code is accepted once (login, enable, disable, backup code regeneration); the claim is a
+    conditional UPDATE, so it holds across replicas
+  - Login attempts are reserved with an atomic UPDATE before the password or code is checked; failed
+    ones count on the user's lockout (5 failures, 15 minutes)
 - ✅ Email Verification (token-based, SHA-256 hashed tokens)
 - ✅ Password Reset (secure token flow with expiration)
 - ✅ SQL Injection Prevention (GORM Parameterized Queries)

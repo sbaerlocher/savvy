@@ -239,7 +239,7 @@ func (h *ProfileHandler) ChangePassword(c *echo.Context) error {
 	// Update session timestamp so the current session remains valid
 	session, sessionErr := middleware.GetSession(c)
 	if sessionErr == nil {
-		session.Values[middleware.SessionKeySessionCreatedAt] = now.Unix()
+		middleware.StampSessionCreatedAt(session, now)
 		_ = middleware.SaveSession(c, session)
 	}
 

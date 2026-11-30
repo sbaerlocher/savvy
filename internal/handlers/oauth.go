@@ -257,6 +257,20 @@ func (h *OAuthHandler) extractUserInfo(c *echo.Context, userInfo *oauth.UserInfo
 	return email, firstName, lastName, nil
 }
 
+// isAdminEmail reports whether email is listed in OAUTH_ADMIN_EMAILS.
+func (h *OAuthHandler) isAdminEmail(email string) bool {
+	if h.cfg == nil {
+		return false
+	}
+	normalizedEmail := strings.ToLower(strings.TrimSpace(email))
+	for _, adminEmail := range h.cfg.OAuthAdminEmails {
+		if strings.ToLower(strings.TrimSpace(adminEmail)) == normalizedEmail {
+			return true
+		}
+	}
+	return false
+}
+
 // shouldBeAdmin checks if a user should have admin privileges based on email or group membership.
 // The email list only counts when the provider vouches for the address: an
 // unverified email claim is user-controlled at many providers, so matching it
@@ -266,13 +280,8 @@ func (h *OAuthHandler) shouldBeAdmin(email string, groups []string, emailVerifie
 		return false
 	}
 
-	if emailVerified {
-		normalizedEmail := strings.ToLower(strings.TrimSpace(email))
-		for _, adminEmail := range h.cfg.OAuthAdminEmails {
-			if strings.ToLower(strings.TrimSpace(adminEmail)) == normalizedEmail {
-				return true
-			}
-		}
+	if emailVerified && h.isAdminEmail(email) {
+		return true
 	}
 
 	if h.cfg.OAuthAdminGroup != "" {
@@ -340,6 +349,18 @@ func (h *OAuthHandler) createOrUpdateUser(c *echo.Context, id oauthIdentity) (*m
 	// The account already belongs to another identity. Whoever presents this
 	// email now is someone else at the provider; never rebind.
 	if user.OAuthSubject != nil {
+		// A changed issuer string (host migration, trailing slash, renamed
+		// provider application) lands here for every user. It is not rebound
+		// automatically: another issuer may give the same subject to someone else.
+		if user.OAuthIssuer != nil && *user.OAuthIssuer != id.issuer {
+			slog.Error("OAuth login rejected: account is bound to a different issuer. "+
+				"If the provider's issuer URL changed, either restore the previous OAUTH_ISSUER, "+
+				"or set oauth_subject and oauth_issuer to NULL for the users bound to the stored issuer "+
+				"so that they are bound again on their next login",
+				"stored_issuer", *user.OAuthIssuer,
+				"presented_issuer", id.issuer,
+				"email", maskEmail(id.email))
+		}
 		slog.Warn("OAuth login rejected: email belongs to an account bound to another subject", "email", maskEmail(id.email))
 		_ = c.Redirect(http.StatusSeeOther, "/login?error=account_conflict")
 		return nil, errRedirected
@@ -439,6 +460,14 @@ func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.Use
 	emailVerified := id.emailVerified && strings.EqualFold(user.Email, id.email)
 
 	isAdmin := h.shouldBeAdmin(user.Email, groups, emailVerified)
+	// Without a verified claim the email list is not evaluated at all: it must
+	// not grant admin, and it must not revoke it either (Entra ID never sends
+	// email_verified, Authentik sends false by default). The role is kept only
+	// while the stored email is still listed, so removing an address from
+	// OAUTH_ADMIN_EMAILS demotes the user on the next login.
+	if !isAdmin && !emailVerified && user.Role == roleAdmin && h.isAdminEmail(user.Email) {
+		isAdmin = true
+	}
 	slog.Debug("Admin check result", "is_admin", isAdmin)
 
 	expectedRole := roleUser
@@ -475,7 +504,9 @@ func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.Use
 	}
 
 	if updated {
-		if err := h.userService.UpdateUser(c.Request().Context(), user); err != nil {
+		// Column-scoped write: a full-row save would put back the lockout and
+		// password columns as read at the start of the callback.
+		if err := h.userService.UpdateOAuthProfile(c.Request().Context(), user); err != nil {
 			// Fail closed: the update may carry the subject binding, a role
 			// change or a new email, and none of them may be skipped silently.
 			slog.Error("Failed to update user profile", "error", err)

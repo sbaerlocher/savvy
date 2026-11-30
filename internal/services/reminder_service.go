@@ -265,17 +265,9 @@ func (s *ReminderService) sendReminderToUser(
 	merchantName string,
 	emailData email.ExpiryReminderData,
 ) bool {
-	already, err := s.reminderRepo.HasBeenSent(ctx, userID, resourceType, resourceID, daysBefore)
-	if err != nil {
-		slog.WarnContext(ctx, "Failed to check reminder status", "user_id", userID, "resource_type", resourceType, "resource_id", resourceID, "error", err)
-		return false
-	}
-	if already {
-		return false
-	}
-
 	// Claim the reminder before anything is sent: the insert is the arbiter
 	// between replicas running the same check, so only the winner notifies.
+	// It also answers "already sent?", so there is no read before it.
 	reminder := &models.ExpiryReminderSent{
 		UserID:       userID,
 		ResourceType: resourceType,
@@ -501,16 +493,7 @@ func (s *ReminderService) sendValidityStartToUser(
 	merchantName string,
 	emailData email.ValidityStartData,
 ) bool {
-	// Dedup via expiry_reminder_sents with resource_type="voucher_start"
-	already, err := s.reminderRepo.HasBeenSent(ctx, userID, "voucher_start", voucherID, 1)
-	if err != nil {
-		slog.WarnContext(ctx, "Failed to check validity start reminder status", "user_id", userID, "voucher_id", voucherID, "error", err)
-		return false
-	}
-	if already {
-		return false
-	}
-
+	// Dedup via expiry_reminder_sents with resource_type="voucher_start".
 	// Claim first, send only as the winner (see sendReminderToUser).
 	reminder := &models.ExpiryReminderSent{
 		UserID:       userID,
