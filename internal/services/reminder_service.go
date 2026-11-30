@@ -3,6 +3,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"savvy/internal/email"
@@ -273,6 +274,21 @@ func (s *ReminderService) sendReminderToUser(
 		return false
 	}
 
+	// Claim the reminder before anything is sent: the insert is the arbiter
+	// between replicas running the same check, so only the winner notifies.
+	reminder := &models.ExpiryReminderSent{
+		UserID:       userID,
+		ResourceType: resourceType,
+		ResourceID:   resourceID,
+		DaysBefore:   daysBefore,
+	}
+	if err := s.reminderRepo.MarkSent(ctx, reminder); err != nil {
+		if !errors.Is(err, repository.ErrReminderAlreadySent) {
+			slog.WarnContext(ctx, "Failed to mark reminder as sent", "user_id", userID, "resource_type", resourceType, "resource_id", resourceID, "error", err)
+		}
+		return false
+	}
+
 	// Create in-app notification (always). The row also carries the email
 	// delivery state: code, value and resource_url are stored because the
 	// dispatcher builds the mail from metadata alone, and without them the
@@ -307,17 +323,6 @@ func (s *ReminderService) sendReminderToUser(
 	// Push stays inline and best-effort; only email moved to the outbox.
 	if user == nil || (user.PushRemindersEnabled && user.PushNotificationsEnabled) {
 		s.sendPush(ctx, userID, merchantName, resourceType, daysLeft, lang)
-	}
-
-	// Mark reminder as sent
-	reminder := &models.ExpiryReminderSent{
-		UserID:       userID,
-		ResourceType: resourceType,
-		ResourceID:   resourceID,
-		DaysBefore:   daysBefore,
-	}
-	if err := s.reminderRepo.MarkSent(ctx, reminder); err != nil {
-		slog.WarnContext(ctx, "Failed to mark reminder as sent", "user_id", userID, "resource_type", resourceType, "resource_id", resourceID, "error", err)
 	}
 
 	return true
@@ -496,6 +501,20 @@ func (s *ReminderService) sendValidityStartToUser(
 		return false
 	}
 
+	// Claim first, send only as the winner (see sendReminderToUser).
+	reminder := &models.ExpiryReminderSent{
+		UserID:       userID,
+		ResourceType: "voucher_start",
+		ResourceID:   voucherID,
+		DaysBefore:   1,
+	}
+	if err := s.reminderRepo.MarkSent(ctx, reminder); err != nil {
+		if !errors.Is(err, repository.ErrReminderAlreadySent) {
+			slog.WarnContext(ctx, "Failed to mark validity start reminder as sent", "user_id", userID, "voucher_id", voucherID, "error", err)
+		}
+		return false
+	}
+
 	// Create in-app notification (always). See sendReminderToUser: the row also
 	// carries the queued email, so the fields the template needs must be stored.
 	notification := &models.Notification{
@@ -527,17 +546,6 @@ func (s *ReminderService) sendValidityStartToUser(
 	// Push stays inline and best-effort; only email moved to the outbox.
 	if user == nil || (user.PushRemindersEnabled && user.PushNotificationsEnabled) {
 		s.sendValidityStartPush(ctx, userID, merchantName, lang)
-	}
-
-	// Mark as sent
-	reminder := &models.ExpiryReminderSent{
-		UserID:       userID,
-		ResourceType: "voucher_start",
-		ResourceID:   voucherID,
-		DaysBefore:   1,
-	}
-	if err := s.reminderRepo.MarkSent(ctx, reminder); err != nil {
-		slog.WarnContext(ctx, "Failed to mark validity start reminder as sent", "user_id", userID, "voucher_id", voucherID, "error", err)
 	}
 
 	return true

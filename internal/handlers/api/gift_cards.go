@@ -6,6 +6,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"savvy/internal/audit"
@@ -428,7 +429,7 @@ func (h *GiftCardsHandler) Update(c *echo.Context) error {
 	}
 
 	// Apply updates
-	if err := h.applyGiftCardUpdates(c, giftCard, &req); err != nil {
+	if err := h.applyGiftCardUpdates(c, giftCard, &req, perms.CanEditTransactions); err != nil {
 		return err
 	}
 
@@ -652,14 +653,28 @@ func (h *GiftCardsHandler) Restore(c *echo.Context) error {
 }
 
 // applyGiftCardUpdates applies partial update fields from the request to the gift card model.
-func (h *GiftCardsHandler) applyGiftCardUpdates(c *echo.Context, giftCard *models.GiftCard, req *GiftCardUpdateRequest) error {
+// canChangeBalance is the caller's CanEditTransactions permission: changing
+// initial_balance moves current_balance exactly like a transaction would.
+func (h *GiftCardsHandler) applyGiftCardUpdates(c *echo.Context, giftCard *models.GiftCard, req *GiftCardUpdateRequest, canChangeBalance bool) error {
 	if req.InitialBalance != nil {
 		if err := validation.ValidateMonetaryAmount(*req.InitialBalance, "initial_balance"); err != nil {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_amount", Message: err.Error()})
 		}
+		// Clients resend the unchanged value on every edit, so only a real change is gated.
 		if *req.InitialBalance != giftCard.InitialBalance {
+			if !canChangeBalance {
+				// c.JSON returns nil on success; the caller only stops on a non-nil error.
+				_ = c.JSON(http.StatusForbidden, ErrorResponse{
+					Error:   "forbidden",
+					Message: "You don't have permission to change the balance of this gift card",
+				})
+				return errors.New("forbidden: initial_balance")
+			}
 			// Adjust current_balance by the same delta (current = initial - SUM(transactions))
 			delta := *req.InitialBalance - giftCard.InitialBalance
+			if giftCard.CurrentBalance+delta < 0 {
+				return writeBadRequest(c, "invalid_amount", "initial_balance cannot be lower than the amount already spent")
+			}
 			giftCard.InitialBalance = *req.InitialBalance
 			giftCard.CurrentBalance += delta
 		}
@@ -688,7 +703,10 @@ func (h *GiftCardsHandler) applyGiftCardUpdates(c *echo.Context, giftCard *model
 	if req.PIN != nil {
 		giftCard.PIN = *req.PIN
 	}
-	if req.ExpiresAt != nil {
+	if req.ExpiresAt != nil && *req.ExpiresAt == "" {
+		// An empty string removes the expiry date.
+		giftCard.ExpiresAt = nil
+	} else if req.ExpiresAt != nil {
 		expTime, err := time.Parse(time.RFC3339, *req.ExpiresAt)
 		if err != nil {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{

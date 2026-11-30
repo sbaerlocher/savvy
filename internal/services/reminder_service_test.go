@@ -1595,12 +1595,36 @@ func TestReminderService_SendReminderToUser_NotifCreateError(t *testing.T) {
 	resourceID := uuid.New()
 
 	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", resourceID, 3).Return(false, nil)
+	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(fmt.Errorf("db error"))
 
 	result := svc.sendReminderToUser(ctx, userID, nil, "voucher", resourceID, 3, 3, "IKEA", email.ExpiryReminderData{})
 	assert.False(t, result)
-	// MarkSent should NOT be called
-	reminderRepo.AssertNotCalled(t, "MarkSent")
+}
+
+// Two replicas pass the HasBeenSent check at the same time; the one that loses
+// the insert must not notify.
+func TestReminderService_SendReminderToUser_LostClaimSendsNothing(t *testing.T) {
+	reminderRepo := new(MockReminderRepo)
+	notifRepo := new(mockNotifRepoForReminder)
+	pushSvc := new(mockPushSvcForReminder)
+
+	svc := newTestReminderService(reminderRepo, nil, nil, nil, nil, notifRepo, pushSvc, nil, time.UTC, "")
+	ctx := context.Background()
+	userID := uuid.New()
+	resourceID := uuid.New()
+
+	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", resourceID, 3).Return(false, nil)
+	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(repository.ErrReminderAlreadySent)
+
+	assert.False(t, svc.sendReminderToUser(ctx, userID, nil, "voucher", resourceID, 3, 3, "IKEA", email.ExpiryReminderData{}))
+	notifRepo.AssertNotCalled(t, "Create")
+	pushSvc.AssertNotCalled(t, "SendPushToUser")
+
+	reminderRepo.On("HasBeenSent", ctx, userID, "voucher_start", resourceID, 1).Return(false, nil)
+	assert.False(t, svc.sendValidityStartToUser(ctx, userID, nil, resourceID, "IKEA", email.ValidityStartData{}))
+	notifRepo.AssertNotCalled(t, "Create")
+	pushSvc.AssertNotCalled(t, "SendPushToUser")
 }
 
 func TestReminderService_SendReminderToUser_NilUser(t *testing.T) {

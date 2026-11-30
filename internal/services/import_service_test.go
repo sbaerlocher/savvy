@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -119,6 +120,9 @@ var _ VoucherServiceInterface = (*mockImportVoucherService)(nil)
 // mockImportGiftCardService implements GiftCardServiceInterface for import tests.
 type mockImportGiftCardService struct {
 	mock.Mock
+	transactions   []models.GiftCardTransaction // recorded CreateTransaction calls
+	transactionErr error
+	deleted        []uuid.UUID // recorded DeleteGiftCard calls
 }
 
 func (m *mockImportGiftCardService) CreateGiftCard(ctx context.Context, giftCard *models.GiftCard) error {
@@ -141,7 +145,8 @@ func (m *mockImportGiftCardService) UpdateGiftCard(_ context.Context, _ *models.
 	return nil
 }
 
-func (m *mockImportGiftCardService) DeleteGiftCard(_ context.Context, _ uuid.UUID) error {
+func (m *mockImportGiftCardService) DeleteGiftCard(_ context.Context, id uuid.UUID) error {
+	m.deleted = append(m.deleted, id)
 	return nil
 }
 
@@ -164,7 +169,11 @@ func (m *mockImportGiftCardService) CanUserAccessGiftCard(_ context.Context, _, 
 	return false, nil
 }
 
-func (m *mockImportGiftCardService) CreateTransaction(_ context.Context, _ *models.GiftCardTransaction) error {
+func (m *mockImportGiftCardService) CreateTransaction(_ context.Context, tx *models.GiftCardTransaction) error {
+	if m.transactionErr != nil {
+		return m.transactionErr
+	}
+	m.transactions = append(m.transactions, *tx)
 	return nil
 }
 
@@ -619,6 +628,118 @@ func TestImportService_ImportJSON_GiftCardCreateFailure(t *testing.T) {
 	assert.Equal(t, 1, result.Skipped)
 	assert.Len(t, result.Errors, 1)
 	assert.Contains(t, result.Errors[0].Message, "gift card error")
+}
+
+// The export carries the transactions; dropping them on import would restore
+// the gift card with its full initial balance.
+func TestImportService_ImportJSON_GiftCardTransactionsRestored(t *testing.T) {
+	s := newImportTestSetup()
+	ctx := context.Background()
+	userID := uuid.New()
+	giftCardID := uuid.New()
+
+	s.setupMerchantFound("Manor", uuid.New())
+	s.giftCardService.On("CreateGiftCard", ctx, mock.AnythingOfType("*models.GiftCard")).
+		Run(func(args mock.Arguments) { args.Get(1).(*models.GiftCard).ID = giftCardID }).
+		Return(nil)
+
+	data := &ExportData{
+		GiftCards: []ExportGiftCard{{
+			CardNumber: "GC-TX", MerchantName: "Manor", InitialBalance: 100, CurrentBalance: 20,
+			Transactions: []ExportGiftCardTransaction{
+				{Amount: 50, Description: "Shoes", TransactionDate: "2026-03-01T10:00:00Z"},
+				{Amount: 30, TransactionDate: "2026-04-01T10:00:00Z"},
+			},
+		}},
+	}
+
+	result, err := s.service.ImportJSON(ctx, userID, data)
+
+	assert.NoError(t, err)
+	assert.Equal(t, 1, result.GiftCardsImported)
+	assert.Empty(t, result.Errors)
+	if assert.Len(t, s.giftCardService.transactions, 2) {
+		first := s.giftCardService.transactions[0]
+		assert.Equal(t, giftCardID, first.GiftCardID)
+		assert.Equal(t, 50.0, first.Amount)
+		assert.Equal(t, "Shoes", first.Description)
+		assert.Equal(t, 2026, first.TransactionDate.Year())
+		assert.Equal(t, &userID, first.CreatedByUserID)
+		assert.Equal(t, 30.0, s.giftCardService.transactions[1].Amount)
+	}
+}
+
+func TestImportService_ImportJSON_GiftCardTransactionsExceedBalance(t *testing.T) {
+	s := newImportTestSetup()
+	ctx := context.Background()
+
+	data := &ExportData{
+		GiftCards: []ExportGiftCard{{
+			CardNumber: "GC-OVER", MerchantName: "Manor", InitialBalance: 100,
+			Transactions: []ExportGiftCardTransaction{{Amount: 150}},
+		}},
+	}
+
+	result, err := s.service.ImportJSON(ctx, uuid.New(), data)
+
+	assert.NoError(t, err)
+	assert.Equal(t, 0, result.GiftCardsImported)
+	assert.Equal(t, 1, result.Skipped)
+	s.giftCardService.AssertNotCalled(t, "CreateGiftCard", mock.Anything, mock.Anything)
+}
+
+func TestImportService_ImportJSON_GiftCardRemovedWhenTransactionFails(t *testing.T) {
+	s := newImportTestSetup()
+	ctx := context.Background()
+	giftCardID := uuid.New()
+
+	s.setupMerchantFound("Manor", uuid.New())
+	s.giftCardService.transactionErr = errors.New("write failed")
+	s.giftCardService.On("CreateGiftCard", ctx, mock.AnythingOfType("*models.GiftCard")).
+		Run(func(args mock.Arguments) { args.Get(1).(*models.GiftCard).ID = giftCardID }).
+		Return(nil)
+
+	data := &ExportData{
+		GiftCards: []ExportGiftCard{{
+			CardNumber: "GC-TXFAIL", MerchantName: "Manor", InitialBalance: 100,
+			Transactions: []ExportGiftCardTransaction{{Amount: 80}},
+		}},
+	}
+
+	result, err := s.service.ImportJSON(ctx, uuid.New(), data)
+
+	assert.NoError(t, err)
+	assert.Equal(t, 0, result.GiftCardsImported)
+	assert.Equal(t, 1, result.Skipped)
+	assert.Equal(t, []uuid.UUID{giftCardID}, s.giftCardService.deleted)
+}
+
+func TestImportService_ImportCSV_RowLimit(t *testing.T) {
+	s := newImportTestSetup()
+	ctx := context.Background()
+	userID := uuid.New()
+
+	var cards, vouchers, giftCards strings.Builder
+	cards.WriteString("merchant_name,card_number\n")
+	vouchers.WriteString("merchant_name,code\n")
+	giftCards.WriteString("merchant_name,card_number,initial_balance\n")
+	for i := 0; i <= maxCSVImportRows; i++ {
+		fmt.Fprintf(&cards, "Merchant %d,C-%d\n", i, i)
+		fmt.Fprintf(&vouchers, "Merchant %d,V-%d\n", i, i)
+		fmt.Fprintf(&giftCards, "Merchant %d,G-%d,10\n", i, i)
+	}
+
+	_, err := s.service.ImportCardsCSV(ctx, userID, strings.NewReader(cards.String()))
+	assert.ErrorContains(t, err, "exceeds maximum")
+	_, err = s.service.ImportVouchersCSV(ctx, userID, strings.NewReader(vouchers.String()))
+	assert.ErrorContains(t, err, "exceeds maximum")
+	_, err = s.service.ImportGiftCardsCSV(ctx, userID, strings.NewReader(giftCards.String()))
+	assert.ErrorContains(t, err, "exceeds maximum")
+
+	// Nothing may be written, in particular no merchants.
+	s.merchantService.AssertNotCalled(t, "GetOrCreateByName", mock.Anything, mock.Anything)
+	s.merchantService.AssertNotCalled(t, "GetMerchantByName", mock.Anything, mock.Anything)
+	s.merchantService.AssertNotCalled(t, "CreateMerchant", mock.Anything, mock.Anything)
 }
 
 func TestImportService_ImportJSON_PartialSuccess(t *testing.T) {

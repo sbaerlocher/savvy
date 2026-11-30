@@ -3,18 +3,26 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"savvy/internal/models"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+// ErrReminderAlreadySent is returned by MarkSent when another caller (for
+// example a second replica running the same check) already claimed the reminder.
+var ErrReminderAlreadySent = errors.New("reminder already sent")
 
 // ReminderRepository defines the interface for expiry reminder tracking.
 type ReminderRepository interface {
 	// HasBeenSent checks if a reminder has already been sent for a resource
 	HasBeenSent(ctx context.Context, userID uuid.UUID, resourceType string, resourceID uuid.UUID, daysBefore int) (bool, error)
 
-	// MarkSent records that a reminder has been sent
+	// MarkSent claims a reminder. It returns ErrReminderAlreadySent when the
+	// row already exists, so callers must call it before sending and send only
+	// when it returns nil.
 	MarkSent(ctx context.Context, reminder *models.ExpiryReminderSent) error
 }
 
@@ -39,7 +47,18 @@ func (r *reminderRepository) HasBeenSent(ctx context.Context, userID uuid.UUID, 
 	return count > 0, err
 }
 
-// MarkSent records that a reminder has been sent.
+// MarkSent claims a reminder. The unique constraint expiry_reminders_sent_unique
+// (user_id, resource_type, resource_id, days_before) decides which of several
+// concurrent callers wins; the losers get ErrReminderAlreadySent.
 func (r *reminderRepository) MarkSent(ctx context.Context, reminder *models.ExpiryReminderSent) error {
-	return r.db.WithContext(ctx).Create(reminder).Error
+	result := r.db.WithContext(ctx).
+		Clauses(clause.OnConflict{DoNothing: true}).
+		Create(reminder)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrReminderAlreadySent
+	}
+	return nil
 }

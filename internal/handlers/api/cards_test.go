@@ -538,6 +538,37 @@ func TestCardsHandler_Update_Success(t *testing.T) {
 	mockShareService.AssertExpectations(t)
 }
 
+func TestCardsHandler_Update_ClearsOptionalFields(t *testing.T) {
+	handler, mockCardService, mockAuthzService, _, _, mockFavoriteService, mockShareService, _, _ := setupCardsTest()
+	card := createTestCard()
+	card.Merchant = &models.Merchant{ID: *card.MerchantID, Name: card.MerchantName}
+	card.Program = "Gold"
+	card.Notes = "old notes"
+	body := `{"merchant_id":"","program":"","notes":""}`
+	c, rec := createTestContext(http.MethodPut, "/api/v1/cards/:id", body)
+	user := createTestUser()
+	c.Set("current_user", user)
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: card.ID.String()}})
+
+	perms := &services.ResourcePermissions{CanView: true, CanEdit: true, CanDelete: true, IsOwner: true}
+
+	mockAuthzService.On("CheckCardAccess", mock.Anything, user.ID, card.ID).Return(perms, nil)
+	mockCardService.On("GetCard", mock.Anything, card.ID).Return(card, nil).Twice()
+	// The preloaded relation must be dropped, otherwise GORM restores MerchantID on Save().
+	mockCardService.On("UpdateCard", mock.Anything, mock.MatchedBy(func(updated *models.Card) bool {
+		return updated.MerchantID == nil && updated.Merchant == nil && updated.MerchantName == "" &&
+			updated.Program == "" && updated.Notes == ""
+	})).Return(nil)
+	mockFavoriteService.On("IsFavorite", mock.Anything, user.ID, "card", card.ID).Return(false, nil)
+	mockShareService.On("GetCardShares", mock.Anything, card.ID).Return([]models.CardShare{}, nil)
+
+	err := handler.Update(c)
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, rec.Code)
+	mockCardService.AssertExpectations(t)
+}
+
 func TestCardsHandler_Update_LostAndBlockedStatus(t *testing.T) {
 	for _, status := range []string{"lost", "blocked"} {
 		t.Run(status, func(t *testing.T) {

@@ -488,11 +488,9 @@ func (h *CardsHandler) Update(c *echo.Context) error {
 		}
 		card.MerchantID = mid
 		card.MerchantName = name
-		if mid != nil {
-			// CRITICAL: Clear the Merchant relation to prevent GORM from overwriting MerchantID
-			// from the old preloaded relation during Save()
-			card.Merchant = nil
-		}
+		// CRITICAL: Clear the Merchant relation to prevent GORM from overwriting MerchantID
+		// from the old preloaded relation during Save() (also when the merchant is removed)
+		card.Merchant = nil
 	}
 	if req.Program != nil {
 		card.Program = *req.Program

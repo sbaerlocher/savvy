@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -420,6 +421,36 @@ func TestGiftCardsHandler_Update_Success(t *testing.T) {
 	mockShareService.AssertExpectations(t)
 }
 
+func TestGiftCardsHandler_Update_ClearsOptionalFields(t *testing.T) {
+	handler, mockGiftCardService, mockAuthzService, _, _, mockFavoriteService, mockShareService, _ := setupGiftCardsTest()
+	giftCard := createTestGiftCard()
+	expiresAt := time.Now().Add(24 * time.Hour)
+	giftCard.ExpiresAt = &expiresAt
+	giftCard.PIN = "1234"
+	giftCard.Notes = "old notes"
+	body := `{"pin":"","notes":"","expires_at":""}`
+	c, rec := createTestContext(http.MethodPut, "/api/v1/gift-cards/:id", body)
+	user := createTestUser()
+	c.Set("current_user", user)
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: giftCard.ID.String()}})
+
+	perms := &services.ResourcePermissions{CanView: true, CanEdit: true, CanDelete: true, CanEditTransactions: true, IsOwner: true}
+
+	mockAuthzService.On("CheckGiftCardAccess", mock.Anything, user.ID, giftCard.ID).Return(perms, nil)
+	mockGiftCardService.On("GetGiftCard", mock.Anything, giftCard.ID).Return(giftCard, nil).Twice()
+	mockGiftCardService.On("UpdateGiftCard", mock.Anything, mock.MatchedBy(func(updated *models.GiftCard) bool {
+		return updated.ExpiresAt == nil && updated.PIN == "" && updated.Notes == ""
+	})).Return(nil)
+	mockFavoriteService.On("IsFavorite", mock.Anything, user.ID, "gift_card", giftCard.ID).Return(false, nil)
+	mockShareService.On("GetGiftCardShares", mock.Anything, giftCard.ID).Return([]models.GiftCardShare{}, nil)
+
+	err := handler.Update(c)
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, rec.Code)
+	mockGiftCardService.AssertExpectations(t)
+}
+
 func TestGiftCardsHandler_Update_Forbidden(t *testing.T) {
 	handler, _, mockAuthzService, _, _, _, _, _ := setupGiftCardsTest()
 	giftCardID := uuid.New()
@@ -436,6 +467,29 @@ func TestGiftCardsHandler_Update_Forbidden(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 	mockAuthzService.AssertExpectations(t)
+}
+
+// A share with can_edit but without can_edit_transactions must not be able to
+// move the balance through initial_balance.
+func TestGiftCardsHandler_Update_BalanceChangeNeedsTransactionPermission(t *testing.T) {
+	handler, mockGiftCardService, mockAuthzService, _, _, _, _, _ := setupGiftCardsTest()
+	giftCard := createTestGiftCard()
+	body := fmt.Sprintf(`{"initial_balance":%f}`, giftCard.InitialBalance+450)
+	c, rec := createTestContext(http.MethodPut, "/api/v1/gift-cards/:id", body)
+	user := createTestUser()
+	c.Set("current_user", user)
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: giftCard.ID.String()}})
+
+	perms := &services.ResourcePermissions{CanView: true, CanEdit: true, CanEditTransactions: false}
+	mockAuthzService.On("CheckGiftCardAccess", mock.Anything, user.ID, giftCard.ID).Return(perms, nil)
+	mockGiftCardService.On("GetGiftCard", mock.Anything, giftCard.ID).Return(giftCard, nil).Once()
+
+	// The response is already written; the non-nil error only stops the handler.
+	err := handler.Update(c)
+
+	assert.Error(t, err)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	mockGiftCardService.AssertNotCalled(t, "UpdateGiftCard", mock.Anything, mock.Anything)
 }
 
 // ==================== Delete Tests ====================
