@@ -426,7 +426,9 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
   - Users are keyed on issuer + subject (`iss`, `sub`), never on email; a bound account is never rebound
   - Linking a local account or granting admin via `OAUTH_ADMIN_EMAILS` requires `email_verified=true`
   - Without a verified email the list is not evaluated: it grants nothing, and an existing admin keeps the
-    role only while the stored email is still on the list
+    role only while the stored email is still on the list and the account was bound before that login.
+    The login that first binds an account by an unverified email drops a list-based admin role, so such
+    setups need `OAUTH_ADMIN_GROUP` or a provider that sends `email_verified=true`
   - A changed issuer URL answers `account_conflict` and logs both issuers. Recovery: restore `OAUTH_ISSUER`,
     or set `oauth_subject` and `oauth_issuer` to NULL for the affected users; they are bound again by
     email on their next login

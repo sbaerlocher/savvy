@@ -465,8 +465,18 @@ func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.Use
 	// email_verified, Authentik sends false by default). The role is kept only
 	// while the stored email is still listed, so removing an address from
 	// OAUTH_ADMIN_EMAILS demotes the user on the next login.
+	//
+	// Only an account whose subject was bound before this login qualifies. The
+	// login that first binds a subject by an unverified email match proves no
+	// ownership of the address and must not carry the admin role over.
 	if !isAdmin && !emailVerified && user.Role == roleAdmin && h.isAdminEmail(user.Email) {
-		isAdmin = true
+		if user.OAuthSubject != nil {
+			isAdmin = true
+		} else {
+			slog.Warn("Admin role not kept: account is bound for the first time and the provider did not verify the email. "+
+				"Use OAUTH_ADMIN_GROUP or make the provider send email_verified=true",
+				"email", maskEmail(user.Email))
+		}
 	}
 	slog.Debug("Admin check result", "is_admin", isAdmin)
 

@@ -344,6 +344,25 @@ func TestOAuthCreateOrUpdateUser_UnverifiedEmailKeepsListedAdmin(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, roleUser, user.Role)
 	})
+
+	// The first binding by an unverified email match proves no ownership of
+	// the address, so it must not carry the admin role over.
+	t.Run("listed admin bound for the first time is demoted", func(t *testing.T) {
+		userService := mocks.NewMockUserServiceInterface(t)
+		unbound := &models.User{Email: "admin@example.com", Role: roleAdmin, AuthProvider: "oauth"}
+		userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(nil, services.ErrUserNotFound)
+		userService.EXPECT().GetUserByEmail(mock.Anything, "admin@example.com").Return(unbound, nil)
+		userService.EXPECT().UpdateOAuthProfile(mock.Anything, unbound).Return(nil)
+
+		cfg := &config.Config{OAuthAdminEmails: []string{"admin@example.com"}}
+		c, _ := newOAuthCallbackContext()
+		user, err := NewOAuthHandler(userService, nil, cfg).createOrUpdateUser(c, testIdentity("admin@example.com", false))
+
+		require.NoError(t, err)
+		assert.Equal(t, roleUser, user.Role)
+		require.NotNil(t, user.OAuthSubject)
+		assert.Equal(t, testSubject, *user.OAuthSubject)
+	})
 }
 
 func TestOAuthCreateOrUpdateUser_NewUserIsCreatedWithSubject(t *testing.T) {
