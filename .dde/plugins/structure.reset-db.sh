@@ -3,24 +3,27 @@
 # @description Drop, recreate and re-seed the dev database for a clean structural run
 set -euo pipefail
 
-DB_NAME=savvy
-
-plugin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-project_root="$(cd "$plugin_dir/../.." && pwd)"
+plugin_dir="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+project_root="$(CDPATH='' cd -- "$plugin_dir/../.." && pwd)"
+cd "$project_root"
 
 # shellcheck source=.dde/lib/postgres.sh
 . "$plugin_dir/../lib/postgres.sh"
+# Drop only the database this checkout's api uses: dde rewrites it per worktree
+# (savvy vs savvy_<suffix>). No fallback name: guessing here drops someone
+# else's data.
+DB_NAME=$(dde_app_db_name structure:reset-db) || exit 1
 postgres_container=$(dde_postgres structure:reset-db) || exit 1
 
 # `db:migrate-reset` prompts for confirmation and dies on EOF, so it cannot be
 # used non-interactively. DROP ... WITH (FORCE) needs PG 13+; dde ships 18.x.
-docker exec "$postgres_container" psql -U postgres -v ON_ERROR_STOP=1 \
-	-c "DROP DATABASE IF EXISTS ${DB_NAME} WITH (FORCE);" \
-	-c "CREATE DATABASE ${DB_NAME} OWNER postgres;" >/dev/null
+docker exec -i "$postgres_container" psql -U postgres -v ON_ERROR_STOP=1 -v name="$DB_NAME" >/dev/null <<'SQL'
+DROP DATABASE IF EXISTS :"name" WITH (FORCE);
+CREATE DATABASE :"name" OWNER postgres;
+SQL
 
 # The api container auto-migrates on boot (AUTO_MIGRATE=true); restarting it is
 # the cheapest way to rebuild the schema the seed then fills.
-cd "$project_root"
 docker compose restart api >/dev/null
 
 for i in $(seq 1 30); do
