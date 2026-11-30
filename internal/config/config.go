@@ -165,6 +165,13 @@ func (c *Config) IsProduction() bool {
 	return c.Environment == "production"
 }
 
+// IsDevelopment returns true only if the environment is explicitly
+// development. Use it to gate behaviour that is unsafe anywhere else; an
+// unknown environment name is not development.
+func (c *Config) IsDevelopment() bool {
+	return c.Environment == "development"
+}
+
 // IsOAuthEnabled returns true if OAuth is configured
 func (c *Config) IsOAuthEnabled() bool {
 	return c.OAuthClientID != "" && c.OAuthClientSecret != "" && c.OAuthIssuer != ""

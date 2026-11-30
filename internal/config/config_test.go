@@ -497,3 +497,14 @@ func TestValidateTOTPKeyLength(t *testing.T) {
 		}
 	})
 }
+
+// IsDevelopment gates development-only behaviour, so an unknown or misspelled
+// environment must not count as development.
+func TestIsDevelopment(t *testing.T) {
+	for env, want := range map[string]bool{"development": true, "production": false, "staging": false, "prod": false, "": false} {
+		c := &Config{Environment: env}
+		if got := c.IsDevelopment(); got != want {
+			t.Errorf("IsDevelopment() with Environment=%q = %v, want %v", env, got, want)
+		}
+	}
+}

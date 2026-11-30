@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"savvy/internal/audit"
 	"savvy/internal/email"
 	"savvy/internal/models"
 
@@ -46,8 +47,10 @@ func (s *AccountService) DeleteAccount(ctx context.Context, userID uuid.UUID) er
 	userName := user.FirstName
 	userLanguage := user.Language
 
-	// Run all deletions in a single transaction
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	// Run all deletions in a single transaction. The audit hook must not
+	// snapshot the purged rows (card numbers, codes, gift card PINs) into
+	// audit_logs; the account_deleted entry below is the audit record.
+	err = s.db.WithContext(audit.WithoutDeletionSnapshots(ctx)).Transaction(func(tx *gorm.DB) error {
 		// Stage 1: Delete incoming shares (shared WITH this user)
 		if err := tx.Unscoped().Where("shared_with_id = ?", userID).Delete(&models.CardShare{}).Error; err != nil {
 			return fmt.Errorf("delete card shares (incoming): %w", err)
@@ -146,6 +149,15 @@ func (s *AccountService) DeleteAccount(ctx context.Context, userID uuid.UUID) er
 		}
 		if err := tx.Create(auditLog).Error; err != nil {
 			return fmt.Errorf("create audit log: %w", err)
+		}
+
+		// Stage 6a: Empty the snapshots that earlier, ordinary deletions took of
+		// this user's own resources. The rows keep the audit trail (who, what,
+		// when); the copied data would otherwise outlive the account.
+		if err := tx.Model(&models.AuditLog{}).
+			Where("resource_data->>'user_id' = ?", userID.String()).
+			Update("resource_data", "{}").Error; err != nil {
+			return fmt.Errorf("scrub audit log snapshots: %w", err)
 		}
 
 		// Stage 7: Nullify user references in audit logs (preserve audit trail)

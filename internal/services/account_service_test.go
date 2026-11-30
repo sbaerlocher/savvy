@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"savvy/internal/audit"
 	"savvy/internal/models"
 	"savvy/internal/repository"
 )
@@ -160,4 +161,31 @@ func TestAccountService_DeleteAccount_Idempotent(t *testing.T) {
 	// no panic, no partial side effects.
 	err := svc.DeleteAccount(context.Background(), ids.owner)
 	assert.Error(t, err, "re-running delete on an already-deleted account must error, not succeed")
+}
+
+// TestAccountService_DeleteAccount_LeavesNoSnapshots runs the purge with the
+// audit delete hook installed, as in production. Neither the purge itself nor
+// an earlier ordinary deletion may leave the user's card data in audit_logs.
+func TestAccountService_DeleteAccount_LeavesNoSnapshots(t *testing.T) {
+	db := setupDirectTestDB(t)
+	require.NoError(t, audit.SetupAuditHooks(db))
+	svc := newAccountServiceForTest(db)
+	ids := seedUserWithData(t, db)
+
+	// An ordinary (soft) deletion before the account is deleted: this one is
+	// snapshotted, including the owner's user_id.
+	old := &models.GiftCard{UserID: &ids.owner, CardNumber: "OLD-GC", MerchantName: "M", InitialBalance: 5, CurrentBalance: 5, Currency: "CHF"}
+	require.NoError(t, db.Create(old).Error)
+	require.NoError(t, db.Delete(&models.GiftCard{}, "id = ?", old.ID).Error)
+	require.Equal(t, int64(1), countWhere(t, db, &models.AuditLog{}, "resource_id = ?", old.ID), "ordinary deletion is audited")
+
+	require.NoError(t, svc.DeleteAccount(context.Background(), ids.owner))
+
+	for _, secret := range []string{"DEL-CARD", "DEL-VOUCHER", "DEL-GC", "OLD-GC", ids.owner.String()} {
+		assert.Zero(t, countWhere(t, db, &models.AuditLog{}, "resource_data::text LIKE ?", "%"+secret+"%"),
+			"audit_logs must not contain %q after account deletion", secret)
+	}
+	// The trail itself stays: the old row and the account_deleted entry.
+	assert.Equal(t, int64(1), countWhere(t, db, &models.AuditLog{}, "resource_id = ?", old.ID), "earlier audit row is kept, emptied")
+	assert.Equal(t, int64(1), countWhere(t, db, &models.AuditLog{}, "action = ?", "account_deleted"))
 }

@@ -743,3 +743,84 @@ func TestBeforeDeleteHook_WithoutContext(t *testing.T) {
 	assert.Nil(t, auditLog.UserID)
 	assert.Equal(t, "cards", auditLog.ResourceType)
 }
+
+// newHookGiftCard seeds a gift card with a PIN owned by a fresh user.
+func newHookGiftCard(t *testing.T, db *gorm.DB, email, cardNumber string) (*models.User, *models.GiftCard) {
+	t.Helper()
+	user := &models.User{Email: email, PasswordHash: "h", FirstName: "P", LastName: "N"}
+	require.NoError(t, db.Create(user).Error)
+	giftCard := &models.GiftCard{
+		UserID:         &user.ID,
+		MerchantName:   "PIN Merchant",
+		CardNumber:     cardNumber,
+		PIN:            "4711",
+		BarcodeType:    "CODE128",
+		Status:         "active",
+		Currency:       "CHF",
+		InitialBalance: 50,
+	}
+	require.NoError(t, db.Create(giftCard).Error)
+	return user, giftCard
+}
+
+// TestBeforeDeleteHook_RolledBackTransaction guards the audit INSERT running on
+// the transaction's own connection. Written through the raw pool, the audit row
+// would be committed although the delete it describes never happened.
+func TestBeforeDeleteHook_RolledBackTransaction(t *testing.T) {
+	db := testutil.NewTestDBDirect(t)
+	require.NoError(t, SetupAuditHooks(db))
+	user, giftCard := newHookGiftCard(t, db, "rollback@example.com", "RB-1")
+
+	ctx := AddAuditContextToContext(context.Background(), user.ID, "10.0.0.1", "TestAgent")
+	rollback := assert.AnError
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Delete(&models.GiftCard{}, "id = ?", giftCard.ID).Error; err != nil {
+			return err
+		}
+		return rollback
+	})
+	require.ErrorIs(t, err, rollback)
+
+	var remaining int64
+	require.NoError(t, db.Model(&models.GiftCard{}).Where("id = ?", giftCard.ID).Count(&remaining).Error)
+	require.Equal(t, int64(1), remaining, "delete was rolled back")
+
+	var auditRows int64
+	require.NoError(t, db.Model(&models.AuditLog{}).Where("resource_id = ?", giftCard.ID).Count(&auditRows).Error)
+	assert.Zero(t, auditRows, "audit row must roll back with the delete")
+}
+
+// TestBeforeDeleteHook_RedactsPIN: the snapshot of an ordinary deletion keeps
+// the row for the audit trail but never the gift card PIN.
+func TestBeforeDeleteHook_RedactsPIN(t *testing.T) {
+	db := testutil.NewTestDBDirect(t)
+	require.NoError(t, SetupAuditHooks(db))
+	user, giftCard := newHookGiftCard(t, db, "pin@example.com", "PIN-1")
+
+	ctx := AddAuditContextToContext(context.Background(), user.ID, "10.0.0.1", "TestAgent")
+	require.NoError(t, db.WithContext(ctx).Delete(&models.GiftCard{}, "id = ?", giftCard.ID).Error)
+
+	var auditLog models.AuditLog
+	require.NoError(t, db.Where("resource_type = ? AND resource_id = ?", "gift_cards", giftCard.ID).First(&auditLog).Error)
+	assert.NotContains(t, auditLog.ResourceData, "4711")
+
+	var parsed map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(auditLog.ResourceData), &parsed))
+	assert.Equal(t, "[redacted]", parsed["pin"])
+	assert.Equal(t, "PIN-1", parsed["card_number"], "the rest of the snapshot is kept")
+}
+
+// TestBeforeDeleteHook_WithoutDeletionSnapshots: a context marked for the
+// account-deletion purge produces no audit rows at all.
+func TestBeforeDeleteHook_WithoutDeletionSnapshots(t *testing.T) {
+	db := testutil.NewTestDBDirect(t)
+	require.NoError(t, SetupAuditHooks(db))
+	_, giftCard := newHookGiftCard(t, db, "purge@example.com", "PURGE-1")
+
+	ctx := WithoutDeletionSnapshots(context.Background())
+	require.NoError(t, db.WithContext(ctx).Unscoped().Delete(&models.GiftCard{}, "id = ?", giftCard.ID).Error)
+
+	var auditRows int64
+	require.NoError(t, db.Model(&models.AuditLog{}).Where("resource_id = ?", giftCard.ID).Count(&auditRows).Error)
+	assert.Zero(t, auditRows)
+}

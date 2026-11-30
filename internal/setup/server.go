@@ -70,16 +70,18 @@ func configureMiddleware(e *echo.Echo, sc *ServerConfig) {
 		e.Use(middleware.OTelLogger()) // Add trace IDs to logs
 	}
 
-	// Request logging
+	// Request logging. Only the path is logged: the query string carries
+	// one-time secrets (password reset, email verification and unsubscribe
+	// tokens, the OAuth authorization code).
 	e.Use(echomiddleware.RequestLoggerWithConfig(echomiddleware.RequestLoggerConfig{
 		LogStatus:   true,
-		LogURI:      true,
+		LogURIPath:  true,
 		LogMethod:   true,
 		LogLatency:  true,
 		HandleError: true,
 		LogValuesFunc: func(_ *echo.Context, v echomiddleware.RequestLoggerValues) error {
 			attrs := []any{
-				"uri", v.URI,
+				"uri", v.URIPath,
 				"method", v.Method,
 				"status", v.Status,
 				"latency", v.Latency,

@@ -103,7 +103,7 @@ func (h *OAuthHandler) Callback(c *echo.Context) error {
 	}
 
 	// Create or update user
-	user, err := h.createOrUpdateUser(c, email, firstName, lastName, userInfo.Groups)
+	user, err := h.createOrUpdateUser(c, email, firstName, lastName, userInfo.Groups, userInfo.EmailVerified)
 	if err != nil {
 		return err // Already redirected in helper
 	}
@@ -226,15 +226,20 @@ func (h *OAuthHandler) extractUserInfo(c *echo.Context, userInfo *oauth.UserInfo
 }
 
 // shouldBeAdmin checks if a user should have admin privileges based on email or group membership.
-func (h *OAuthHandler) shouldBeAdmin(email string, groups []string) bool {
+// The email list only counts when the provider vouches for the address: an
+// unverified email claim is user-controlled at many providers, so matching it
+// against OAUTH_ADMIN_EMAILS would let anyone claim an admin address.
+func (h *OAuthHandler) shouldBeAdmin(email string, groups []string, emailVerified bool) bool {
 	if h.cfg == nil {
 		return false
 	}
 
-	normalizedEmail := strings.ToLower(strings.TrimSpace(email))
-	for _, adminEmail := range h.cfg.OAuthAdminEmails {
-		if strings.ToLower(strings.TrimSpace(adminEmail)) == normalizedEmail {
-			return true
+	if emailVerified {
+		normalizedEmail := strings.ToLower(strings.TrimSpace(email))
+		for _, adminEmail := range h.cfg.OAuthAdminEmails {
+			if strings.ToLower(strings.TrimSpace(adminEmail)) == normalizedEmail {
+				return true
+			}
 		}
 	}
 
@@ -268,19 +273,28 @@ func (h *OAuthHandler) shouldBeAdmin(email string, groups []string) bool {
 }
 
 // createOrUpdateUser creates a new user or updates an existing one
-func (h *OAuthHandler) createOrUpdateUser(c *echo.Context, email, firstName, lastName string, groups []string) (*models.User, error) {
+func (h *OAuthHandler) createOrUpdateUser(c *echo.Context, email, firstName, lastName string, groups []string, emailVerified bool) (*models.User, error) {
 	user, err := h.userService.GetUserByEmail(c.Request().Context(), email)
 	if err != nil {
 		// Create new user
-		return h.createNewOAuthUser(c, email, firstName, lastName, groups)
+		return h.createNewOAuthUser(c, email, firstName, lastName, groups, emailVerified)
+	}
+
+	// An unverified (or absent) email_verified claim proves nothing about who
+	// controls the address, so it must not take over an account that was not
+	// created through OAuth.
+	if !emailVerified && user.AuthProvider != "oauth" {
+		slog.Warn("OAuth login rejected: unverified email matches an existing local account", "email", maskEmail(email))
+		_ = c.Redirect(http.StatusSeeOther, "/login?error=email_not_verified")
+		return nil, errRedirected
 	}
 
 	// Update existing user
-	return h.updateExistingOAuthUser(c, user, firstName, lastName, groups)
+	return h.updateExistingOAuthUser(c, user, firstName, lastName, groups, emailVerified)
 }
 
 // createNewOAuthUser creates a new user from OAuth login
-func (h *OAuthHandler) createNewOAuthUser(c *echo.Context, email, firstName, lastName string, groups []string) (*models.User, error) {
+func (h *OAuthHandler) createNewOAuthUser(c *echo.Context, email, firstName, lastName string, groups []string, emailVerified bool) (*models.User, error) {
 	slog.Info("Creating new user from OAuth", "email", maskEmail(email))
 
 	randomPassword, err := generateRandomString(32)
@@ -298,7 +312,7 @@ func (h *OAuthHandler) createNewOAuthUser(c *echo.Context, email, firstName, las
 		return nil, errRedirected
 	}
 
-	isAdmin := h.shouldBeAdmin(email, groups)
+	isAdmin := h.shouldBeAdmin(email, groups, emailVerified)
 	role := roleUser
 	if isAdmin {
 		role = roleAdmin
@@ -327,11 +341,11 @@ func (h *OAuthHandler) createNewOAuthUser(c *echo.Context, email, firstName, las
 }
 
 // updateExistingOAuthUser updates an existing user with OAuth data
-func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.User, firstName, lastName string, groups []string) (*models.User, error) {
+func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.User, firstName, lastName string, groups []string, emailVerified bool) (*models.User, error) {
 	slog.Info("OAuth login for existing user", "email", maskEmail(user.Email))
 	slog.Debug("Checking admin status", "groups_count", len(groups))
 
-	isAdmin := h.shouldBeAdmin(user.Email, groups)
+	isAdmin := h.shouldBeAdmin(user.Email, groups, emailVerified)
 	slog.Debug("Admin check result", "is_admin", isAdmin)
 
 	expectedRole := roleUser

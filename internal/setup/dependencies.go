@@ -203,7 +203,7 @@ func InitEmailService(cfg *config.Config) email.ServiceInterface {
 		svc, err := email.NewSMTPEmailService(smtpCfg)
 		if err != nil {
 			slog.Warn("Failed to initialize SMTP email service, falling back to log-based", "error", err)
-			return email.NewLogEmailService()
+			return newLogEmailService(cfg)
 		}
 
 		slog.Info("SMTP email service initialized", "host", cfg.SMTPHost, "port", cfg.SMTPPort)
@@ -211,7 +211,15 @@ func InitEmailService(cfg *config.Config) email.ServiceInterface {
 	}
 
 	slog.Info("SMTP not configured (set SMTP_HOST, SMTP_FROM_EMAIL to enable)")
-	return email.NewLogEmailService()
+	return newLogEmailService(cfg)
+}
+
+// newLogEmailService returns the log-based fallback. Token-bearing links are
+// only written to the log in development.
+func newLogEmailService(cfg *config.Config) email.ServiceInterface {
+	svc := email.NewLogEmailService()
+	svc.LogLinks = cfg.IsDevelopment()
+	return svc
 }
 
 // InitAllDependencies initializes all application dependencies in the correct order.
