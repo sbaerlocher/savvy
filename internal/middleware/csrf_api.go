@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
+	"github.com/gorilla/sessions"
 	"github.com/labstack/echo/v5"
 )
 
@@ -38,17 +40,7 @@ func CSRFApiMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 			})
 		}
 
-		// Set CSRF cookie (non-HttpOnly so JavaScript can read it)
-		cookie := &http.Cookie{ //nolint:gosec // cookie must be JS-readable (double-submit), Secure set per request
-			Name:     CSRFCookieName,
-			Value:    token,
-			Path:     "/",
-			HttpOnly: false, // Important: JS must be able to read this
-			Secure:   c.Request().TLS != nil || c.Request().Header.Get("X-Forwarded-Proto") == "https",
-			SameSite: http.SameSiteLaxMode, // Lax for OAuth compatibility
-			MaxAge:   86400,                // 24 hours
-		}
-		c.SetCookie(cookie)
+		setCSRFCookie(c, token)
 
 		// For mutations (POST, PUT, PATCH, DELETE), validate CSRF token
 		method := c.Request().Method
@@ -69,6 +61,46 @@ func CSRFApiMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 
 		return next(c)
 	}
+}
+
+// setCSRFCookie mirrors the session's CSRF token in a non-HttpOnly cookie so the SPA can read it.
+func setCSRFCookie(c *echo.Context, token string) {
+	cookie := &http.Cookie{ //nolint:gosec // cookie must be JS-readable (double-submit), Secure set per request
+		Name:     CSRFCookieName,
+		Value:    token,
+		Path:     "/",
+		HttpOnly: false, // Important: JS must be able to read this
+		Secure:   c.Request().TLS != nil || c.Request().Header.Get("X-Forwarded-Proto") == "https",
+		SameSite: http.SameSiteLaxMode, // Lax for OAuth compatibility
+		MaxAge:   86400,                // 24 hours
+	}
+	c.SetCookie(cookie)
+}
+
+// rotateCSRFToken stores a fresh CSRF token in a newly created session and
+// replaces the CSRF cookie of the current response with it. The caller saves
+// the session.
+func rotateCSRFToken(c *echo.Context, sess *sessions.Session) error {
+	token, err := generateCSRFToken()
+	if err != nil {
+		return err
+	}
+	sess.Values[csrfSessionKey] = token
+
+	// Drop the cookie the middleware set for the old session, so the response
+	// carries exactly one CSRF cookie.
+	header := c.Response().Header()
+	setCookies := header.Values("Set-Cookie")
+	kept := make([]string, 0, len(setCookies))
+	for _, v := range setCookies {
+		if !strings.HasPrefix(v, CSRFCookieName+"=") {
+			kept = append(kept, v)
+		}
+	}
+	header["Set-Cookie"] = kept
+
+	setCSRFCookie(c, token)
+	return nil
 }
 
 // getOrGenerateSessionCSRFToken retrieves the CSRF token from the session or generates a new one.

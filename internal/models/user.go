@@ -51,6 +51,44 @@ func (u *User) IsAdmin() bool {
 	return u.Role == "admin"
 }
 
+const (
+	// maxFailedLoginAttempts is the number of failed attempts that locks the account.
+	maxFailedLoginAttempts = 5
+	// accountLockDuration is how long the account stays locked.
+	accountLockDuration = 15 * time.Minute
+)
+
+// IsLocked reports whether the account is locked at the given time.
+func (u *User) IsLocked(now time.Time) bool {
+	return u.LockedUntil != nil && u.LockedUntil.After(now)
+}
+
+// RecordFailedLogin counts a failed authentication attempt (password or second
+// factor) and locks the account once the limit is reached. An expired lock
+// starts a fresh count, so a single failure cannot re-lock the account.
+func (u *User) RecordFailedLogin(now time.Time) {
+	if u.LockedUntil != nil && !u.LockedUntil.After(now) {
+		u.FailedLoginAttempts = 0
+		u.LockedUntil = nil
+	}
+	u.FailedLoginAttempts++
+	if u.FailedLoginAttempts >= maxFailedLoginAttempts {
+		lockUntil := now.Add(accountLockDuration)
+		u.LockedUntil = &lockUntil
+	}
+}
+
+// ResetFailedLogins clears the failed attempt counter and any lock.
+// It reports whether anything changed and the user needs saving.
+func (u *User) ResetFailedLogins() bool {
+	if u.FailedLoginAttempts == 0 && u.LockedUntil == nil {
+		return false
+	}
+	u.FailedLoginAttempts = 0
+	u.LockedUntil = nil
+	return true
+}
+
 // IsOAuthUser returns true if the user authenticated via OAuth
 func (u *User) IsOAuthUser() bool {
 	return u.AuthProvider == "oauth"

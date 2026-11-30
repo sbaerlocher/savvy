@@ -206,7 +206,9 @@ func TestRegenerateSession_DeletesOldSession(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Old session values should not exist in new session
-	assert.Empty(t, newSession.Values)
+	// (the new session only carries its own fresh CSRF token)
+	assert.NotContains(t, newSession.Values, "data")
+	assert.Len(t, newSession.Values, 1)
 }
 
 func TestRegenerateSession_SessionFixationPrevention(t *testing.T) {

@@ -95,5 +95,12 @@ func RegenerateSession(c *echo.Context) (*sessions.Session, error) {
 	}
 	newSession.IsNew = true
 
+	// The CSRF middleware already ran for this request and set the cookie to
+	// the old session's token. Give the new session its own token and replace
+	// the cookie, otherwise the client's next mutation is rejected.
+	if err := rotateCSRFToken(c, newSession); err != nil {
+		return nil, err
+	}
+
 	return newSession, nil
 }

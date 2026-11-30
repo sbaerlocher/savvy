@@ -301,7 +301,7 @@ func registerAPIRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *servi
 
 	var totpAPIHandler *api.TOTPHandler
 	if serviceContainer.TOTPService != nil {
-		totpAPIHandler = api.NewTOTPHandler(serviceContainer.TOTPService)
+		totpAPIHandler = api.NewTOTPHandler(serviceContainer.TOTPService, serviceContainer.UserService)
 		authAPIHandler.SetTOTPService(serviceContainer.TOTPService)
 	}
 

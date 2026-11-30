@@ -17,11 +17,13 @@ import (
 // TOTPHandler handles TOTP 2FA API endpoints.
 type TOTPHandler struct {
 	totpService services.TOTPServiceInterface
+	userService services.UserServiceInterface
 }
 
 // NewTOTPHandler creates a new TOTP API handler.
-func NewTOTPHandler(totpService services.TOTPServiceInterface) *TOTPHandler {
-	return &TOTPHandler{totpService: totpService}
+// The user service holds the per-user failed attempt counter for the login challenge.
+func NewTOTPHandler(totpService services.TOTPServiceInterface, userService services.UserServiceInterface) *TOTPHandler {
+	return &TOTPHandler{totpService: totpService, userService: userService}
 }
 
 // Setup initiates TOTP setup for the authenticated user.
@@ -206,6 +208,25 @@ func (h *TOTPHandler) Challenge(c *echo.Context) error {
 		})
 	}
 
+	// The per-session counter above is reset by every new login, so the limit
+	// that actually bounds guessing is the per-user counter shared with the
+	// password check. Fail closed if the user cannot be loaded.
+	user, err := h.userService.GetUserByID(c.Request().Context(), userID)
+	if err != nil || user == nil {
+		slog.Error("Failed to load user for 2FA challenge", "user_id", userID, "error", err)
+		return c.JSON(http.StatusInternalServerError, ErrorResponse{
+			Error:   "server_error",
+			Message: "Failed to verify code",
+		})
+	}
+	if user.IsLocked(time.Now()) {
+		destroy2FAPendingSession(c)
+		return c.JSON(http.StatusTooManyRequests, ErrorResponse{
+			Error:   "too_many_attempts",
+			Message: "Too many failed attempts, please log in again",
+		})
+	}
+
 	var valid bool
 	if req.Code != "" {
 		valid, err = h.totpService.Verify(c.Request().Context(), userID, req.Code)
@@ -222,6 +243,18 @@ func (h *TOTPHandler) Challenge(c *echo.Context) error {
 	}
 
 	if !valid {
+		// Count the failure on the user; if it cannot be stored, drop the
+		// pending session so the guess is not free.
+		user.RecordFailedLogin(time.Now())
+		if updateErr := h.userService.UpdateUser(c.Request().Context(), user); updateErr != nil {
+			slog.Error("Failed to record failed 2FA attempt", "user_id", userID, "error", updateErr)
+			destroy2FAPendingSession(c)
+			return c.JSON(http.StatusInternalServerError, ErrorResponse{
+				Error:   "server_error",
+				Message: "Failed to verify code",
+			})
+		}
+
 		// Increment per-session failure counter
 		current := middleware.GetSession2FAFailedAttempts(session)
 		session.Values[middleware.SessionKey2FAFailedAttempts] = current + 1
@@ -232,6 +265,12 @@ func (h *TOTPHandler) Challenge(c *echo.Context) error {
 			Error:   "invalid_code",
 			Message: "Invalid verification code",
 		})
+	}
+
+	if user.ResetFailedLogins() {
+		if updateErr := h.userService.UpdateUser(c.Request().Context(), user); updateErr != nil {
+			slog.Error("Failed to reset login attempts after 2FA", "user_id", userID, "error", updateErr)
+		}
 	}
 
 	// 2FA verified - create authenticated session (regenerates to prevent session fixation)

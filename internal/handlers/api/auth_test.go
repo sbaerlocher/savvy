@@ -153,11 +153,36 @@ func TestAuthHandler_Login_AccountLocked(t *testing.T) {
 	err := handler.Login(c)
 
 	assert.NoError(t, err)
-	assert.Equal(t, http.StatusForbidden, rec.Code)
+	// Same response as wrong credentials, and no UpdateUser call: attempts
+	// during a lock must not extend it.
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 
 	var response ErrorResponse
 	_ = json.Unmarshal(rec.Body.Bytes(), &response)
-	assert.Equal(t, "account_locked", response.Error)
+	assert.Equal(t, "invalid_credentials", response.Error)
+	mockUserService.AssertExpectations(t)
+	mockUserService.AssertNotCalled(t, "UpdateUser", mock.Anything, mock.Anything)
+}
+
+// One failed login after an expired lock must start a new count, not re-lock.
+func TestAuthHandler_Login_ExpiredLockDoesNotRelockOnSingleFailure(t *testing.T) {
+	handler, mockUserService := setupAuthTest()
+	user := createTestUserWithPassword()
+	expired := time.Now().Add(-time.Minute)
+	user.LockedUntil = &expired
+	user.FailedLoginAttempts = 5
+	body := `{"email":"test@example.com","password":"wrongpassword"}`
+	c, rec := createTestContext(http.MethodPost, "/api/v1/auth/login", body)
+
+	mockUserService.On("GetUserByEmail", mock.Anything, "test@example.com").Return(user, nil)
+	mockUserService.On("UpdateUser", mock.Anything, mock.MatchedBy(func(u *models.User) bool {
+		return u.FailedLoginAttempts == 1 && u.LockedUntil == nil
+	})).Return(nil)
+
+	err := handler.Login(c)
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 	mockUserService.AssertExpectations(t)
 }
 

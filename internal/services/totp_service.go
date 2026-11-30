@@ -12,12 +12,14 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"sync"
 	"time"
 
 	"savvy/internal/models"
 	"savvy/internal/repository"
 
 	"github.com/google/uuid"
+	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -70,6 +72,13 @@ type TOTPService struct {
 	totpRepo      repository.TOTPRepository
 	encryptionKey []byte // 32 bytes for AES-256
 	issuer        string
+
+	// usedSteps holds the last accepted TOTP time step per user so a login
+	// code cannot be replayed within its validity window. It lives in process
+	// memory only: it does not survive a restart and is not shared between
+	// replicas.
+	usedStepsMu sync.Mutex
+	usedSteps   map[uuid.UUID]int64
 }
 
 // NewTOTPService creates a new TOTP service.
@@ -214,7 +223,47 @@ func (s *TOTPService) Verify(ctx context.Context, userID uuid.UUID, code string)
 		return false, fmt.Errorf("failed to decrypt TOTP secret: %w", err)
 	}
 
-	return totp.Validate(code, secret), nil
+	step, ok := matchTOTPStep(code, secret, time.Now())
+	if !ok {
+		return false, nil
+	}
+	if !s.claimStep(userID, step) {
+		slog.Warn("Rejected replayed TOTP code", "user_id", userID)
+		return false, nil
+	}
+	return true, nil
+}
+
+// totpPeriod is the TOTP time step in seconds (the library default).
+const totpPeriod = 30
+
+// matchTOTPStep returns the time step the code is valid for, checking the
+// current step and one step either side like totp.Validate does.
+func matchTOTPStep(code, secret string, now time.Time) (int64, bool) {
+	current := now.Unix() / totpPeriod
+	opts := totp.ValidateOpts{Period: totpPeriod, Skew: 0, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1}
+	for _, step := range []int64{current, current - 1, current + 1} {
+		valid, err := totp.ValidateCustom(code, secret, time.Unix(step*totpPeriod, 0), opts)
+		if err == nil && valid {
+			return step, true
+		}
+	}
+	return 0, false
+}
+
+// claimStep records an accepted time step and reports false when this step or
+// a later one was already accepted for the user (code replay).
+func (s *TOTPService) claimStep(userID uuid.UUID, step int64) bool {
+	s.usedStepsMu.Lock()
+	defer s.usedStepsMu.Unlock()
+	if last, seen := s.usedSteps[userID]; seen && step <= last {
+		return false
+	}
+	if s.usedSteps == nil {
+		s.usedSteps = make(map[uuid.UUID]int64)
+	}
+	s.usedSteps[userID] = step
+	return true
 }
 
 // VerifyBackupCode verifies and consumes a backup code.

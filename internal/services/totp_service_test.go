@@ -334,6 +334,27 @@ func TestTOTPService_Verify_Success(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
+// A login code must be accepted only once within its validity window.
+func TestTOTPService_Verify_RejectsReplayedCode(t *testing.T) {
+	mockRepo := new(MockTOTPRepository)
+	service := newTestTOTPService(mockRepo)
+	ctx := context.Background()
+	userID := uuid.New()
+
+	secret, userTOTP := generateTestTOTPKey(t, service, userID, true)
+	validCode := generateValidCode(t, secret)
+
+	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
+
+	valid, err := service.Verify(ctx, userID, validCode)
+	assert.NoError(t, err)
+	assert.True(t, valid)
+
+	valid, err = service.Verify(ctx, userID, validCode)
+	assert.NoError(t, err)
+	assert.False(t, valid, "the same code must not be accepted twice")
+}
+
 func TestTOTPService_Verify_NotEnabled(t *testing.T) {
 	mockRepo := new(MockTOTPRepository)
 	service := newTestTOTPService(mockRepo)

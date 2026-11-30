@@ -60,7 +60,12 @@ func SetCurrentUserWithService(userService UserService) echo.MiddlewareFunc {
 			// Check if session was created before last password change (invalidate stale sessions)
 			if user.PasswordChangedAt != nil {
 				sessionCreatedAt := GetSessionCreatedAt(session)
-				if sessionCreatedAt == 0 || time.Unix(sessionCreatedAt, 0).Before(*user.PasswordChangedAt) {
+				// session_created_at has whole-second precision, so compare against the
+				// password change truncated to seconds. Otherwise a session created in
+				// the same second as the change (the session that changed the password,
+				// or a login right after a reset) would count as older.
+				passwordChangedAt := user.PasswordChangedAt.Truncate(time.Second)
+				if sessionCreatedAt == 0 || time.Unix(sessionCreatedAt, 0).Before(passwordChangedAt) {
 					// Session predates password change — invalidate it
 					session.Options.MaxAge = -1
 					_ = SaveSession(c, session)

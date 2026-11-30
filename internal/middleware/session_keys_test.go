@@ -199,6 +199,8 @@ func TestCreateImpersonationSession_SetsAllKeys(t *testing.T) {
 	assert.Equal(t, "target-user", GetSessionUserID(sess))
 	assert.Equal(t, "admin-user", GetSessionOriginalUserID(sess))
 	assert.Equal(t, "admin-user", GetSessionImpersonatedBy(sess))
+	// Needed by the stale-session check for users with PasswordChangedAt set
+	assert.NotZero(t, GetSessionCreatedAt(sess))
 }
 
 func TestStopImpersonationSession_RestoresAdmin(t *testing.T) {
@@ -215,6 +217,7 @@ func TestStopImpersonationSession_RestoresAdmin(t *testing.T) {
 	assert.Equal(t, "admin-user", GetSessionUserID(sess))
 	assert.Equal(t, "", GetSessionOriginalUserID(sess))
 	assert.Equal(t, "", GetSessionImpersonatedBy(sess))
+	assert.NotZero(t, GetSessionCreatedAt(sess))
 }
 
 // currentUnix returns the current Unix timestamp for time-window assertions.

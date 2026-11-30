@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"savvy/internal/models"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/sessions"
@@ -89,6 +90,40 @@ func TestSetCurrentUserWithService_ValidSession(t *testing.T) {
 	assert.Equal(t, testUser, ctxUser)
 
 	mockUserService.AssertExpectations(t)
+}
+
+// A session stamped in the same second as the password change (the session
+// that changed the password) must stay valid; an older one must not.
+func TestSetCurrentUserWithService_PasswordChangedSameSecond(t *testing.T) {
+	setupTestAuth()
+
+	changedAt := time.Unix(1700000000, 400_000_000) // 0.4s into the second
+	testUserID := uuid.New()
+	testUser := &models.User{ID: testUserID, PasswordChangedAt: &changedAt}
+
+	mockUserService := new(MockUserService)
+	mockUserService.On("GetUserByID", mock.Anything, testUserID).Return(testUser, nil)
+
+	run := func(sessionCreatedAt int64) any {
+		e := echo.New()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		rec := httptest.NewRecorder()
+		c := e.NewContext(req, rec)
+
+		session, _ := Store.Get(req, "session")
+		session.Values[SessionKeyUserID] = testUserID.String()
+		session.Values[SessionKeySessionCreatedAt] = sessionCreatedAt
+		_ = session.Save(req, rec)
+
+		handler := SetCurrentUserWithService(mockUserService)(func(c *echo.Context) error {
+			return c.String(http.StatusOK, "OK")
+		})
+		assert.NoError(t, handler(c))
+		return c.Get("current_user")
+	}
+
+	assert.Equal(t, testUser, run(changedAt.Unix()), "session from the second of the change must stay valid")
+	assert.Nil(t, run(changedAt.Unix()-1), "session older than the change must be invalidated")
 }
 
 func TestSetCurrentUserWithService_NoSession(t *testing.T) {

@@ -469,7 +469,9 @@ func TestCSRFTokenRotatesOnSessionRegeneration(t *testing.T) {
 
 	// 5. Old token must be rejected with new session
 	reqOld := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/test", strings.NewReader("data"))
-	newSessionCookie2 := extractSessionCookie(recGet2)
+	// The regenerated session already holds its CSRF token, so the GET above
+	// does not re-save the session and sets no new session cookie.
+	newSessionCookie2 := newSessionCookie
 	reqOld.Header.Set("Cookie", newSessionCookie2+"; "+CSRFCookieName+"="+oldToken)
 	reqOld.Header.Set(CSRFHeaderName, oldToken)
 	recOld := httptest.NewRecorder()
@@ -502,4 +504,58 @@ func TestGetOrGenerateSessionCSRFToken_ReusesExistingToken(t *testing.T) {
 	token, err := getOrGenerateSessionCSRFToken(c)
 	require.NoError(t, err)
 	assert.Equal(t, existingToken, token)
+}
+
+// The 2FA login flow regenerates the session in a POST and the SPA sends the
+// next POST without any GET in between, so the login response itself must
+// carry the CSRF cookie of the new session.
+func TestCSRFApiMiddleware_RegeneratedSessionGetsMatchingCookie(t *testing.T) {
+	initTestSessionStore()
+
+	e := echo.New()
+	e.Use(CSRFApiMiddleware)
+	e.GET("/config", func(c *echo.Context) error {
+		return c.String(http.StatusOK, "OK")
+	})
+	e.POST("/login", func(c *echo.Context) error {
+		if _, err := Create2FAPendingSession(c, "pending-user"); err != nil {
+			return err
+		}
+		return c.String(http.StatusOK, "OK")
+	})
+	e.POST("/challenge", func(c *echo.Context) error {
+		return c.String(http.StatusOK, "OK")
+	})
+
+	// 1. GET to establish the anonymous session and its CSRF token
+	recGet := httptest.NewRecorder()
+	e.ServeHTTP(recGet, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/config", nil))
+	oldToken := extractCSRFToken(recGet)
+	require.NotEmpty(t, oldToken)
+
+	// 2. Login: regenerates the session
+	reqLogin := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/login", strings.NewReader("data"))
+	reqLogin.Header.Set("Cookie", extractSessionCookie(recGet)+"; "+CSRFCookieName+"="+oldToken)
+	reqLogin.Header.Set(CSRFHeaderName, oldToken)
+	recLogin := httptest.NewRecorder()
+	e.ServeHTTP(recLogin, reqLogin)
+	require.Equal(t, http.StatusOK, recLogin.Code)
+
+	var csrfCookies []string
+	for _, cookie := range recLogin.Result().Cookies() {
+		if cookie.Name == CSRFCookieName {
+			csrfCookies = append(csrfCookies, cookie.Value)
+		}
+	}
+	require.Len(t, csrfCookies, 1, "login response must carry exactly one CSRF cookie")
+	newToken := csrfCookies[0]
+	assert.NotEqual(t, oldToken, newToken, "CSRF token must rotate with the session")
+
+	// 3. Challenge with only the cookies from the login response
+	reqChallenge := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/challenge", strings.NewReader("data"))
+	reqChallenge.Header.Set("Cookie", extractSessionCookie(recLogin)+"; "+CSRFCookieName+"="+newToken)
+	reqChallenge.Header.Set(CSRFHeaderName, newToken)
+	recChallenge := httptest.NewRecorder()
+	e.ServeHTTP(recChallenge, reqChallenge)
+	assert.Equal(t, http.StatusOK, recChallenge.Code, "POST after session regeneration must pass CSRF")
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"savvy/internal/middleware"
+	"savvy/internal/mocks"
 	"savvy/internal/models"
 	"savvy/internal/services"
 )
@@ -72,7 +73,12 @@ func (m *MockTOTPServiceInterface) RegenerateBackupCodes(ctx context.Context, us
 
 func setupTOTPTest() (*TOTPHandler, *MockTOTPServiceInterface) {
 	mockService := new(MockTOTPServiceInterface)
-	handler := NewTOTPHandler(mockService)
+	// The login challenge loads the pending user for the per-user attempt
+	// counter; tests that do not care get an unlocked user.
+	mockUserService := new(mocks.MockUserServiceInterface)
+	mockUserService.On("GetUserByID", mock.Anything, mock.Anything).Return(&models.User{}, nil).Maybe()
+	mockUserService.On("UpdateUser", mock.Anything, mock.Anything).Return(nil).Maybe()
+	handler := NewTOTPHandler(mockService, mockUserService)
 	return handler, mockService
 }
 
@@ -463,6 +469,42 @@ func TestTOTPHandler_Challenge_InvalidCode(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &response)
 	assert.Equal(t, "invalid_code", response.Error)
 	mockService.AssertExpectations(t)
+}
+
+// A new login resets the per-session counter, so failed codes must be counted
+// on the user and a locked user must not get another guess.
+func TestTOTPHandler_Challenge_FailuresLockUserAcrossSessions(t *testing.T) {
+	mockService := new(MockTOTPServiceInterface)
+	mockUserService := new(mocks.MockUserServiceInterface)
+	handler := NewTOTPHandler(mockService, mockUserService)
+	initSessionStore()
+
+	userID := uuid.New()
+	user := &models.User{ID: userID, FailedLoginAttempts: 4}
+	mockUserService.On("GetUserByID", mock.Anything, userID).Return(user, nil)
+	mockUserService.On("UpdateUser", mock.Anything, mock.MatchedBy(func(u *models.User) bool {
+		return u.FailedLoginAttempts == 5 && u.LockedUntil != nil
+	})).Return(nil).Once()
+	mockService.On("Verify", mock.Anything, userID, "000000").Return(false, nil).Once()
+
+	challenge := func() int {
+		c, rec := createTestContext(http.MethodPost, "/api/v1/auth/2fa/challenge", `{"code":"000000"}`)
+		// Fresh pending session, as created by a new password login
+		session, _ := middleware.Store.Get(c.Request(), "session")
+		session.Values["2fa_pending_user_id"] = userID.String()
+		session.Values["2fa_pending_created_at"] = time.Now().Unix()
+		_ = session.Save(c.Request(), c.Response())
+
+		assert.NoError(t, handler.Challenge(c))
+		return rec.Code
+	}
+
+	assert.Equal(t, http.StatusUnauthorized, challenge())
+	// Second pending session: the user is locked, the code is not even checked
+	assert.Equal(t, http.StatusTooManyRequests, challenge())
+
+	mockService.AssertExpectations(t)
+	mockUserService.AssertExpectations(t)
 }
 
 func TestTOTPHandler_Challenge_NoSession(t *testing.T) {

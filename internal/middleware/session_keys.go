@@ -186,6 +186,9 @@ func CreateImpersonationSession(c *echo.Context, targetUserID, adminUserID strin
 	newSession.Values[SessionKeyOriginalUserID] = adminUserID
 	newSession.Values[SessionKeyImpersonatedBy] = adminUserID
 	newSession.Values[SessionKeyOriginalUserIsAdmin] = adminIsAdmin
+	// Without a creation time the stale-session check drops the session for
+	// every user who ever changed their password.
+	newSession.Values[SessionKeySessionCreatedAt] = time.Now().Unix()
 	if err := SaveSession(c, newSession); err != nil {
 		return nil, fmt.Errorf("save session: %w", err)
 	}
@@ -199,6 +202,7 @@ func StopImpersonationSession(c *echo.Context, adminUserID string) (*sessions.Se
 		return nil, fmt.Errorf("regenerate session: %w", err)
 	}
 	newSession.Values[SessionKeyUserID] = adminUserID
+	newSession.Values[SessionKeySessionCreatedAt] = time.Now().Unix()
 	if err := SaveSession(c, newSession); err != nil {
 		return nil, fmt.Errorf("save session: %w", err)
 	}
