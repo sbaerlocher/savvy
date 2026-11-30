@@ -32,7 +32,7 @@ if [ -z "$db_name" ]; then
 fi
 
 # shellcheck source=.dde/lib/postgres.sh
-. "$(dirname "${BASH_SOURCE[0]}")/../lib/postgres.sh"
+. "$plugin_dir/../lib/postgres.sh"
 postgres_container=$(dde_postgres db:ensure) || exit 1
 
 # CREATE DATABASE has no IF NOT EXISTS, so guard on pg_database.
@@ -44,5 +44,5 @@ if [ "$exists" = "1" ]; then
 fi
 
 docker exec "$postgres_container" psql -U postgres -v ON_ERROR_STOP=1 \
-	-c "CREATE DATABASE ${db_name} OWNER postgres;"
+	-c "CREATE DATABASE \"${db_name}\" OWNER postgres;"
 echo "db:ensure: ${db_name} created"
