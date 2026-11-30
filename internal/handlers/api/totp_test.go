@@ -77,7 +77,7 @@ func setupTOTPTest() (*TOTPHandler, *MockTOTPServiceInterface) {
 	// counter; tests that do not care get an unlocked user.
 	mockUserService := new(mocks.MockUserServiceInterface)
 	mockUserService.On("GetUserByID", mock.Anything, mock.Anything).Return(&models.User{}, nil).Maybe()
-	mockUserService.On("UpdateUser", mock.Anything, mock.Anything).Return(nil).Maybe()
+	mockUserService.On("RecordFailedLogin", mock.Anything, mock.Anything).Return(nil).Maybe()
 	handler := NewTOTPHandler(mockService, mockUserService)
 	return handler, mockService
 }
@@ -482,9 +482,11 @@ func TestTOTPHandler_Challenge_FailuresLockUserAcrossSessions(t *testing.T) {
 	userID := uuid.New()
 	user := &models.User{ID: userID, FailedLoginAttempts: 4}
 	mockUserService.On("GetUserByID", mock.Anything, userID).Return(user, nil)
-	mockUserService.On("UpdateUser", mock.Anything, mock.MatchedBy(func(u *models.User) bool {
-		return u.FailedLoginAttempts == 5 && u.LockedUntil != nil
-	})).Return(nil).Once()
+	// The count lives in the database; the stub plays the fifth failure
+	// locking the account, which the next GetUserByID then reports.
+	mockUserService.On("RecordFailedLogin", mock.Anything, userID).Run(func(mock.Arguments) {
+		user.RecordFailedLogin(time.Now())
+	}).Return(nil).Once()
 	mockService.On("Verify", mock.Anything, userID, "000000").Return(false, nil).Once()
 
 	challenge := func() int {

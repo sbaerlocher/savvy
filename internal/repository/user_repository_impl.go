@@ -5,6 +5,7 @@ import (
 	"context"
 	"savvy/internal/models"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -59,6 +60,34 @@ func (r *GormUserRepository) Create(ctx context.Context, user *models.User) erro
 // Update updates an existing user in the database.
 func (r *GormUserRepository) Update(ctx context.Context, user *models.User) error {
 	return r.db.WithContext(ctx).Save(user).Error
+}
+
+// RecordFailedLogin mirrors models.User.RecordFailedLogin in a single UPDATE,
+// so concurrent failures each count and no other column is written back. Both
+// SET expressions read the row as it was before the statement; an expired lock
+// (the only non-NULL locked_until the WHERE clause lets through) starts a
+// fresh count.
+func (r *GormUserRepository) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) error {
+	const attempts = "CASE WHEN locked_until IS NULL THEN failed_login_attempts + 1 ELSE 1 END"
+	return r.db.WithContext(ctx).Model(&models.User{}).
+		Where("id = ? AND (locked_until IS NULL OR locked_until <= ?)", id, now).
+		UpdateColumns(map[string]any{
+			"failed_login_attempts": gorm.Expr(attempts),
+			"locked_until": gorm.Expr(
+				"CASE WHEN "+attempts+" >= ? THEN ?::timestamptz ELSE NULL END",
+				models.MaxFailedLoginAttempts, now.Add(models.AccountLockDuration),
+			),
+		}).Error
+}
+
+// ResetFailedLogins clears the counter and the lock without touching any other column.
+func (r *GormUserRepository) ResetFailedLogins(ctx context.Context, id uuid.UUID) error {
+	return r.db.WithContext(ctx).Model(&models.User{}).
+		Where("id = ?", id).
+		UpdateColumns(map[string]any{
+			"failed_login_attempts": 0,
+			"locked_until":          nil,
+		}).Error
 }
 
 // GetAll retrieves all users ordered by creation date (descending).

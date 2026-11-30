@@ -64,8 +64,19 @@ export const giftCardsApi = {
 				// Backend already returns UNION of owned + shared
 				// permissions.is_owner flag distinguishes them
 				if (!page) {
-					// Non-paginated: replace all (sync with server)
-					await offlineDB.replaceAllGiftCards(result.gift_cards);
+					// Non-paginated: replace all (sync with server). The list carries
+					// no transactions, so keep the ones get() embedded for offline
+					// use; replacing them away would empty the offline detail view.
+					const cachedTransactions = new Map(
+						cached.map((gc) => [gc.id, gc.transactions] as const)
+					);
+					await offlineDB.replaceAllGiftCards(
+						result.gift_cards.map((gc) => {
+							const transactions =
+								gc.transactions ?? cachedTransactions.get(gc.id);
+							return transactions ? { ...gc, transactions } : gc;
+						})
+					);
 				} else {
 					// Paginated: append to IndexedDB
 					await offlineDB.saveManyGiftCards(result.gift_cards);

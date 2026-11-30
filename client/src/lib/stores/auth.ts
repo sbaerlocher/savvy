@@ -302,11 +302,14 @@ function createAuthStore() {
 		async logout(): Promise<void> {
 			update((state) => ({ ...state, isLoading: true, error: null }));
 
-			// Needs the session, so it runs before the logout request. Offline the
+			// Removing the push subscription on the server needs the session, so it
+			// runs before the logout request. The browser subscription is only
+			// dropped once the session has ended; if the logout fails, the server
+			// gets its subscription back and the user keeps push. Offline the
 			// logout below cannot succeed, so the subscription is left alone.
-			if (navigator.onLine) {
-				await pushStore.releaseDevice();
-			}
+			const pushRelease = navigator.onLine
+				? await pushStore.releaseDevice()
+				: null;
 
 			try {
 				await authApi.logout();
@@ -329,12 +332,15 @@ function createAuthStore() {
 					try {
 						await authApi.logout();
 					} catch (retryError) {
+						await pushRelease?.undo();
 						update((state) => ({ ...state, isLoading: false }));
 						toastStore.error(get(t)('nav.logoutFailed'));
 						throw retryError;
 					}
 				}
 			}
+
+			await pushRelease?.finish();
 
 			// Clear offline data on logout
 			await clearOfflineData();

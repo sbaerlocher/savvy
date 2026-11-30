@@ -249,6 +249,100 @@ func (_c *MockUserServiceInterface_GetUserByOAuthSubject_Call) RunAndReturn(run 
 	return _c
 }
 
+// RecordFailedLogin provides a mock function with given fields: ctx, userID
+func (_m *MockUserServiceInterface) RecordFailedLogin(ctx context.Context, userID uuid.UUID) error {
+	ret := _m.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordFailedLogin")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = rf(ctx, userID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockUserServiceInterface_RecordFailedLogin_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordFailedLogin'
+type MockUserServiceInterface_RecordFailedLogin_Call struct {
+	*mock.Call
+}
+
+// RecordFailedLogin is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+func (_e *MockUserServiceInterface_Expecter) RecordFailedLogin(ctx interface{}, userID interface{}) *MockUserServiceInterface_RecordFailedLogin_Call {
+	return &MockUserServiceInterface_RecordFailedLogin_Call{Call: _e.mock.On("RecordFailedLogin", ctx, userID)}
+}
+
+func (_c *MockUserServiceInterface_RecordFailedLogin_Call) Run(run func(ctx context.Context, userID uuid.UUID)) *MockUserServiceInterface_RecordFailedLogin_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(uuid.UUID))
+	})
+	return _c
+}
+
+func (_c *MockUserServiceInterface_RecordFailedLogin_Call) Return(_a0 error) *MockUserServiceInterface_RecordFailedLogin_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockUserServiceInterface_RecordFailedLogin_Call) RunAndReturn(run func(context.Context, uuid.UUID) error) *MockUserServiceInterface_RecordFailedLogin_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ResetFailedLogins provides a mock function with given fields: ctx, userID
+func (_m *MockUserServiceInterface) ResetFailedLogins(ctx context.Context, userID uuid.UUID) error {
+	ret := _m.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ResetFailedLogins")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = rf(ctx, userID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockUserServiceInterface_ResetFailedLogins_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ResetFailedLogins'
+type MockUserServiceInterface_ResetFailedLogins_Call struct {
+	*mock.Call
+}
+
+// ResetFailedLogins is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+func (_e *MockUserServiceInterface_Expecter) ResetFailedLogins(ctx interface{}, userID interface{}) *MockUserServiceInterface_ResetFailedLogins_Call {
+	return &MockUserServiceInterface_ResetFailedLogins_Call{Call: _e.mock.On("ResetFailedLogins", ctx, userID)}
+}
+
+func (_c *MockUserServiceInterface_ResetFailedLogins_Call) Run(run func(ctx context.Context, userID uuid.UUID)) *MockUserServiceInterface_ResetFailedLogins_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(uuid.UUID))
+	})
+	return _c
+}
+
+func (_c *MockUserServiceInterface_ResetFailedLogins_Call) Return(_a0 error) *MockUserServiceInterface_ResetFailedLogins_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockUserServiceInterface_ResetFailedLogins_Call) RunAndReturn(run func(context.Context, uuid.UUID) error) *MockUserServiceInterface_ResetFailedLogins_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // UpdateUser provides a mock function with given fields: ctx, user
 func (_m *MockUserServiceInterface) UpdateUser(ctx context.Context, user *models.User) error {
 	ret := _m.Called(ctx, user)

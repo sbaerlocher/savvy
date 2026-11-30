@@ -245,8 +245,7 @@ func (h *TOTPHandler) Challenge(c *echo.Context) error {
 	if !valid {
 		// Count the failure on the user; if it cannot be stored, drop the
 		// pending session so the guess is not free.
-		user.RecordFailedLogin(time.Now())
-		if updateErr := h.userService.UpdateUser(c.Request().Context(), user); updateErr != nil {
+		if updateErr := h.userService.RecordFailedLogin(c.Request().Context(), userID); updateErr != nil {
 			slog.Error("Failed to record failed 2FA attempt", "user_id", userID, "error", updateErr)
 			destroy2FAPendingSession(c)
 			return c.JSON(http.StatusInternalServerError, ErrorResponse{
@@ -268,7 +267,7 @@ func (h *TOTPHandler) Challenge(c *echo.Context) error {
 	}
 
 	if user.ResetFailedLogins() {
-		if updateErr := h.userService.UpdateUser(c.Request().Context(), user); updateErr != nil {
+		if updateErr := h.userService.ResetFailedLogins(c.Request().Context(), userID); updateErr != nil {
 			slog.Error("Failed to reset login attempts after 2FA", "user_id", userID, "error", updateErr)
 		}
 	}

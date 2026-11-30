@@ -23,9 +23,7 @@
 	// (eyebrowAside/actions) and the stats feed the title-row tiles on desktop,
 	// while the loading itself lives here.
 	let {
-		 
 		isRefreshing = $bindable(false),
-		 
 		stats = $bindable(null),
 		balanceLabel = $bindable('')
 	}: {

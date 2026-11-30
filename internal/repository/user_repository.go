@@ -4,6 +4,7 @@ package repository
 import (
 	"context"
 	"savvy/internal/models"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -24,6 +25,15 @@ type UserRepository interface {
 
 	// Update updates a user
 	Update(ctx context.Context, user *models.User) error
+
+	// RecordFailedLogin atomically counts one failed authentication attempt and
+	// locks the account once the limit is reached. Only the lockout columns are
+	// written. An attempt against a currently locked account is not counted.
+	RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) error
+
+	// ResetFailedLogins clears the failed attempt counter and any lock, writing
+	// only the lockout columns
+	ResetFailedLogins(ctx context.Context, id uuid.UUID) error
 
 	// GetAll retrieves all users ordered by creation date (descending)
 	GetAll(ctx context.Context) ([]models.User, error)

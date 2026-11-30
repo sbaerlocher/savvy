@@ -26,13 +26,11 @@
 	// Bound up to the page: the count eyebrow renders in the PageShell title
 	// row, while the list data it derives from lives here.
 	let {
-		 
 		eyebrow = $bindable(),
 		// The desktop filter button lives on the page's title row; the panel it
 		// opens is this section's, so the open flag and the applied-filter
 		// indicator are bound across.
 		filterOpen = $bindable(false),
-		 
 		filtersActive = $bindable(false)
 	}: {
 		eyebrow?: string;

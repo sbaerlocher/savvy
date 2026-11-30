@@ -32,6 +32,10 @@ func (m *MockReminderRepo) MarkSent(ctx context.Context, reminder *models.Expiry
 	return m.Called(ctx, reminder).Error(0)
 }
 
+func (m *MockReminderRepo) Release(ctx context.Context, reminder *models.ExpiryReminderSent) error {
+	return m.Called(ctx, reminder).Error(0)
+}
+
 // ==================== Mock Voucher Repository (for Reminder) ====================
 
 type mockVoucherRepoForReminder struct {
@@ -1597,9 +1601,14 @@ func TestReminderService_SendReminderToUser_NotifCreateError(t *testing.T) {
 	reminderRepo.On("HasBeenSent", ctx, userID, "voucher", resourceID, 3).Return(false, nil)
 	reminderRepo.On("MarkSent", ctx, mock.AnythingOfType("*models.ExpiryReminderSent")).Return(nil)
 	notifRepo.On("Create", ctx, mock.AnythingOfType("*models.Notification")).Return(fmt.Errorf("db error"))
+	// Nothing was delivered, so the claim is given back for the next check.
+	reminderRepo.On("Release", ctx, mock.MatchedBy(func(r *models.ExpiryReminderSent) bool {
+		return r.UserID == userID && r.ResourceType == "voucher" && r.ResourceID == resourceID && r.DaysBefore == 3
+	})).Return(nil)
 
 	result := svc.sendReminderToUser(ctx, userID, nil, "voucher", resourceID, 3, 3, "IKEA", email.ExpiryReminderData{})
 	assert.False(t, result)
+	reminderRepo.AssertExpectations(t)
 }
 
 // Two replicas pass the HasBeenSent check at the same time; the one that loses

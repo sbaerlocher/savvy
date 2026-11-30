@@ -54,10 +54,10 @@ func (u *User) IsAdmin() bool {
 }
 
 const (
-	// maxFailedLoginAttempts is the number of failed attempts that locks the account.
-	maxFailedLoginAttempts = 5
-	// accountLockDuration is how long the account stays locked.
-	accountLockDuration = 15 * time.Minute
+	// MaxFailedLoginAttempts is the number of failed attempts that locks the account.
+	MaxFailedLoginAttempts = 5
+	// AccountLockDuration is how long the account stays locked.
+	AccountLockDuration = 15 * time.Minute
 )
 
 // IsLocked reports whether the account is locked at the given time.
@@ -74,8 +74,8 @@ func (u *User) RecordFailedLogin(now time.Time) {
 		u.LockedUntil = nil
 	}
 	u.FailedLoginAttempts++
-	if u.FailedLoginAttempts >= maxFailedLoginAttempts {
-		lockUntil := now.Add(accountLockDuration)
+	if u.FailedLoginAttempts >= MaxFailedLoginAttempts {
+		lockUntil := now.Add(AccountLockDuration)
 		u.LockedUntil = &lockUntil
 	}
 }

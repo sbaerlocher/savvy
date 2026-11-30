@@ -9,6 +9,7 @@ import (
 	"savvy/internal/logsafe"
 	"savvy/internal/models"
 	"savvy/internal/repository"
+	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -21,6 +22,11 @@ type UserServiceInterface interface {
 	GetUserByOAuthSubject(ctx context.Context, issuer, subject string) (*models.User, error)
 	CreateUser(ctx context.Context, user *models.User) error
 	UpdateUser(ctx context.Context, user *models.User) error
+	// RecordFailedLogin counts one failed authentication attempt for the user
+	// without writing any other user column.
+	RecordFailedLogin(ctx context.Context, userID uuid.UUID) error
+	// ResetFailedLogins clears the failed attempt counter and any lock.
+	ResetFailedLogins(ctx context.Context, userID uuid.UUID) error
 }
 
 // UserService implements UserServiceInterface.
@@ -91,6 +97,23 @@ func (s *UserService) CreateUser(ctx context.Context, user *models.User) error {
 func (s *UserService) UpdateUser(ctx context.Context, user *models.User) error {
 	if err := s.repo.Update(ctx, user); err != nil {
 		return fmt.Errorf("update user %s: %w", user.ID, err)
+	}
+	return nil
+}
+
+// RecordFailedLogin counts one failed authentication attempt (password or
+// second factor) atomically in the database.
+func (s *UserService) RecordFailedLogin(ctx context.Context, userID uuid.UUID) error {
+	if err := s.repo.RecordFailedLogin(ctx, userID, time.Now()); err != nil {
+		return fmt.Errorf("record failed login for user %s: %w", userID, err)
+	}
+	return nil
+}
+
+// ResetFailedLogins clears the failed attempt counter and any lock.
+func (s *UserService) ResetFailedLogins(ctx context.Context, userID uuid.UUID) error {
+	if err := s.repo.ResetFailedLogins(ctx, userID); err != nil {
+		return fmt.Errorf("reset failed logins for user %s: %w", userID, err)
 	}
 	return nil
 }

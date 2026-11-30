@@ -144,8 +144,7 @@ func (h *AuthHandler) Login(c *echo.Context) error {
 		// counted: extending the lock on every attempt would let anyone keep
 		// an account locked indefinitely.
 		if user != nil && !locked {
-			user.RecordFailedLogin(time.Now())
-			if updateErr := h.userService.UpdateUser(c.Request().Context(), user); updateErr != nil {
+			if updateErr := h.userService.RecordFailedLogin(c.Request().Context(), user.ID); updateErr != nil {
 				slog.Error("Failed to update failed login attempts", "email", user.Email, "error", updateErr) // #nosec G706 -- structured logging, not injectable
 			}
 		}
@@ -192,7 +191,7 @@ func (h *AuthHandler) Login(c *echo.Context) error {
 	// point is not reached: the counter also bounds second-factor guesses per
 	// user and is only reset once the 2FA challenge succeeds.
 	if user.ResetFailedLogins() {
-		if updateErr := h.userService.UpdateUser(c.Request().Context(), user); updateErr != nil {
+		if updateErr := h.userService.ResetFailedLogins(c.Request().Context(), user.ID); updateErr != nil {
 			slog.Error("Failed to reset login attempts", "email", user.Email, "error", updateErr) // #nosec G706 -- structured logging, not injectable
 		}
 	}

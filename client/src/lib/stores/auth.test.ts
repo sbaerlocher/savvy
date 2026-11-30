@@ -26,8 +26,13 @@ vi.mock('#lib/stores/offline-db.js', () => ({
 	offlineDB: { clearAll: vi.fn().mockResolvedValue(undefined) }
 }));
 
+const pushRelease = vi.hoisted(() => ({
+	finish: vi.fn().mockResolvedValue(undefined),
+	undo: vi.fn().mockResolvedValue(undefined)
+}));
+
 vi.mock('#lib/stores/push.js', () => ({
-	pushStore: { releaseDevice: vi.fn().mockResolvedValue(undefined) }
+	pushStore: { releaseDevice: vi.fn().mockResolvedValue(pushRelease) }
 }));
 
 vi.mock('#lib/stores/toast.js', () => ({
@@ -287,15 +292,46 @@ describe('authStore', () => {
 			expect(authApi.logout).toHaveBeenCalledTimes(1);
 		});
 
-		it('should release the push subscription before ending the session', async () => {
+		it('should remove the push subscription on the server before ending the session and drop it in the browser after', async () => {
 			authStore.setUser(mockUser);
 			vi.mocked(authApi.logout).mockResolvedValue({ message: 'Logged out' });
 
 			await authStore.logout();
 
+			const logoutOrder = vi.mocked(authApi.logout).mock.invocationCallOrder[0];
 			expect(
 				vi.mocked(pushStore.releaseDevice).mock.invocationCallOrder[0]
-			).toBeLessThan(vi.mocked(authApi.logout).mock.invocationCallOrder[0]);
+			).toBeLessThan(logoutOrder);
+			expect(pushRelease.finish.mock.invocationCallOrder[0]).toBeGreaterThan(
+				logoutOrder
+			);
+			expect(pushRelease.undo).not.toHaveBeenCalled();
+		});
+
+		it('should keep the push subscription when logout fails', async () => {
+			authStore.setUser(mockUser);
+			vi.mocked(authApi.logout).mockRejectedValue(
+				new Error('CSRF token missing')
+			);
+			// Session is still alive on the server
+			vi.mocked(authApi.me).mockResolvedValue({ user: mockUser });
+
+			await expect(authStore.logout()).rejects.toThrow();
+
+			expect(get(authStore).isAuthenticated).toBe(true);
+			expect(pushRelease.finish).not.toHaveBeenCalled();
+			expect(pushRelease.undo).toHaveBeenCalledTimes(1);
+		});
+
+		it('should drop the push subscription when the server session is already gone', async () => {
+			authStore.setUser(mockUser);
+			vi.mocked(authApi.logout).mockRejectedValue(apiError(403));
+			vi.mocked(authApi.me).mockRejectedValue(apiError(401));
+
+			await authStore.logout();
+
+			expect(pushRelease.finish).toHaveBeenCalledTimes(1);
+			expect(pushRelease.undo).not.toHaveBeenCalled();
 		});
 	});
 

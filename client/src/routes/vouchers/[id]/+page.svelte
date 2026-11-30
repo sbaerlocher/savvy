@@ -173,8 +173,9 @@
 			const response = await vouchersApi.update(voucherId, {
 				// Empty values are sent on purpose: the API keeps a field that is
 				// absent and clears one that is empty.
-				// Only sent when changed: '' removes the merchant, and resources that
-				// carry just a merchant name must not lose it on an unrelated edit.
+				// Only sent when changed: a voucher needs a merchant, so the API
+				// rejects '' with a 400, and resources that carry just a merchant name
+				// must not trip over that on an unrelated edit.
 				merchant_id:
 					editMerchantId !== (voucher.merchant?.id || '')
 						? editMerchantId

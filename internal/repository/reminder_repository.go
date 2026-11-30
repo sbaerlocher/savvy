@@ -24,6 +24,10 @@ type ReminderRepository interface {
 	// row already exists, so callers must call it before sending and send only
 	// when it returns nil.
 	MarkSent(ctx context.Context, reminder *models.ExpiryReminderSent) error
+
+	// Release gives a claim taken by MarkSent back, so a later check can retry
+	// a reminder that could not be delivered.
+	Release(ctx context.Context, reminder *models.ExpiryReminderSent) error
 }
 
 // reminderRepository implements ReminderRepository using GORM.
@@ -61,4 +65,12 @@ func (r *reminderRepository) MarkSent(ctx context.Context, reminder *models.Expi
 		return ErrReminderAlreadySent
 	}
 	return nil
+}
+
+// Release deletes the claim row for the reminder's key.
+func (r *reminderRepository) Release(ctx context.Context, reminder *models.ExpiryReminderSent) error {
+	return r.db.WithContext(ctx).
+		Where("user_id = ? AND resource_type = ? AND resource_id = ? AND days_before = ?",
+			reminder.UserID, reminder.ResourceType, reminder.ResourceID, reminder.DaysBefore).
+		Delete(&models.ExpiryReminderSent{}).Error
 }

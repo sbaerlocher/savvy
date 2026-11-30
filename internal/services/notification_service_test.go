@@ -626,6 +626,14 @@ func (m *MockUserRepoForNotification) Update(ctx context.Context, user *models.U
 	return m.Called(ctx, user).Error(0)
 }
 
+func (m *MockUserRepoForNotification) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) error {
+	return m.Called(ctx, id, now).Error(0)
+}
+
+func (m *MockUserRepoForNotification) ResetFailedLogins(ctx context.Context, id uuid.UUID) error {
+	return m.Called(ctx, id).Error(0)
+}
+
 func (m *MockUserRepoForNotification) GetAll(ctx context.Context) ([]models.User, error) {
 	args := m.Called(ctx)
 	return args.Get(0).([]models.User), args.Error(1)

@@ -399,7 +399,8 @@ func (h *VouchersHandler) Update(c *echo.Context) error {
 
 	// Apply updates
 	if req.MerchantID != nil {
-		mid, name, err := resolveMerchantUpdate(c, h.merchantService, *req.MerchantID)
+		// A voucher cannot exist without a merchant, so an emptied one is rejected.
+		mid, name, err := resolveRequiredMerchantUpdate(c, h.merchantService, *req.MerchantID)
 		if err != nil {
 			return err
 		}

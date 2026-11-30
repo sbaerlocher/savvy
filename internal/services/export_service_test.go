@@ -43,6 +43,10 @@ func (m *mockExportUserService) CreateUser(_ context.Context, _ *models.User) er
 
 func (m *mockExportUserService) UpdateUser(_ context.Context, _ *models.User) error { return nil }
 
+func (m *mockExportUserService) RecordFailedLogin(_ context.Context, _ uuid.UUID) error { return nil }
+
+func (m *mockExportUserService) ResetFailedLogins(_ context.Context, _ uuid.UUID) error { return nil }
+
 func (m *mockExportUserService) DeleteUser(_ context.Context, _ uuid.UUID) error { return nil }
 
 func (m *mockExportUserService) GetUserCount(_ context.Context) (int64, error) { return 0, nil }

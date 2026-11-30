@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -221,4 +222,91 @@ func TestUserRepository_GetByOAuthSubject(t *testing.T) {
 
 	_, err = repo.GetByOAuthSubject(ctx, issuer, "unknown-subject")
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+}
+
+// Failed logins are counted with a targeted UPDATE: two requests that both
+// loaded the user before either wrote must both count, and no other column
+// (a concurrently changed password) may be written back.
+func TestUserRepository_RecordFailedLogin(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewUserRepository(db)
+	ctx := context.Background()
+	now := time.Now()
+
+	load := func(id uuid.UUID) models.User {
+		var u models.User
+		assert.NoError(t, db.First(&u, "id = ?", id).Error)
+		return u
+	}
+
+	t.Run("each call counts and leaves other columns alone", func(t *testing.T) {
+		id := createTestUser(t, db)
+		// A password reset lands after the login handlers loaded the user.
+		assert.NoError(t, db.Model(&models.User{}).Where("id = ?", id).Update("password_hash", "new-hash").Error)
+
+		assert.NoError(t, repo.RecordFailedLogin(ctx, id, now))
+		assert.NoError(t, repo.RecordFailedLogin(ctx, id, now))
+
+		got := load(id)
+		assert.Equal(t, 2, got.FailedLoginAttempts)
+		assert.Nil(t, got.LockedUntil)
+		assert.Equal(t, "new-hash", got.PasswordHash)
+	})
+
+	t.Run("locks at the limit and does not count during the lock", func(t *testing.T) {
+		id := createTestUser(t, db)
+		for range models.MaxFailedLoginAttempts {
+			assert.NoError(t, repo.RecordFailedLogin(ctx, id, now))
+		}
+
+		got := load(id)
+		assert.Equal(t, models.MaxFailedLoginAttempts, got.FailedLoginAttempts)
+		if assert.NotNil(t, got.LockedUntil) {
+			assert.WithinDuration(t, now.Add(models.AccountLockDuration), *got.LockedUntil, time.Second)
+		}
+		assert.True(t, got.IsLocked(now))
+
+		// Attempts during the lock neither count nor extend it.
+		assert.NoError(t, repo.RecordFailedLogin(ctx, id, now.Add(time.Minute)))
+		during := load(id)
+		assert.Equal(t, models.MaxFailedLoginAttempts, during.FailedLoginAttempts)
+		if assert.NotNil(t, during.LockedUntil) && got.LockedUntil != nil {
+			assert.WithinDuration(t, *got.LockedUntil, *during.LockedUntil, time.Millisecond)
+		}
+	})
+
+	t.Run("expired lock starts a fresh count", func(t *testing.T) {
+		id := createTestUser(t, db)
+		assert.NoError(t, db.Model(&models.User{}).Where("id = ?", id).Updates(map[string]any{
+			"failed_login_attempts": models.MaxFailedLoginAttempts,
+			"locked_until":          now.Add(-time.Minute),
+		}).Error)
+
+		assert.NoError(t, repo.RecordFailedLogin(ctx, id, now))
+
+		got := load(id)
+		assert.Equal(t, 1, got.FailedLoginAttempts)
+		assert.Nil(t, got.LockedUntil)
+	})
+}
+
+func TestUserRepository_ResetFailedLogins(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewUserRepository(db)
+	ctx := context.Background()
+
+	id := createTestUser(t, db)
+	assert.NoError(t, db.Model(&models.User{}).Where("id = ?", id).Updates(map[string]any{
+		"failed_login_attempts": 5,
+		"locked_until":          time.Now().Add(time.Hour),
+		"password_hash":         "new-hash",
+	}).Error)
+
+	assert.NoError(t, repo.ResetFailedLogins(ctx, id))
+
+	var got models.User
+	assert.NoError(t, db.First(&got, "id = ?", id).Error)
+	assert.Equal(t, 0, got.FailedLoginAttempts)
+	assert.Nil(t, got.LockedUntil)
+	assert.Equal(t, "new-hash", got.PasswordHash)
 }

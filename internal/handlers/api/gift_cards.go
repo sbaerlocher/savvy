@@ -658,7 +658,7 @@ func (h *GiftCardsHandler) Restore(c *echo.Context) error {
 func (h *GiftCardsHandler) applyGiftCardUpdates(c *echo.Context, giftCard *models.GiftCard, req *GiftCardUpdateRequest, canChangeBalance bool) error {
 	if req.InitialBalance != nil {
 		if err := validation.ValidateMonetaryAmount(*req.InitialBalance, "initial_balance"); err != nil {
-			return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_amount", Message: err.Error()})
+			return writeBadRequest(c, "invalid_amount", err.Error())
 		}
 		// Clients resend the unchanged value on every edit, so only a real change is gated.
 		if *req.InitialBalance != giftCard.InitialBalance {
@@ -680,16 +680,15 @@ func (h *GiftCardsHandler) applyGiftCardUpdates(c *echo.Context, giftCard *model
 		}
 	}
 	if req.MerchantID != nil {
-		mid, name, err := resolveMerchantUpdate(c, h.merchantService, *req.MerchantID)
+		// A gift card cannot exist without a merchant, so an emptied one is rejected.
+		mid, name, err := resolveRequiredMerchantUpdate(c, h.merchantService, *req.MerchantID)
 		if err != nil {
 			return err
 		}
 		giftCard.MerchantID = mid
 		giftCard.MerchantName = name
-		if mid != nil {
-			// CRITICAL: Clear the Merchant relation to prevent GORM from overwriting MerchantID
-			giftCard.Merchant = nil
-		}
+		// CRITICAL: Clear the Merchant relation to prevent GORM from overwriting MerchantID
+		giftCard.Merchant = nil
 	}
 	if req.CardNumber != nil {
 		giftCard.CardNumber = *req.CardNumber
@@ -709,10 +708,7 @@ func (h *GiftCardsHandler) applyGiftCardUpdates(c *echo.Context, giftCard *model
 	} else if req.ExpiresAt != nil {
 		expTime, err := time.Parse(time.RFC3339, *req.ExpiresAt)
 		if err != nil {
-			return c.JSON(http.StatusBadRequest, ErrorResponse{
-				Error:   "invalid_date",
-				Message: "Invalid expires_at date format (use ISO 8601/RFC3339)",
-			})
+			return writeBadRequest(c, "invalid_date", "Invalid expires_at date format (use ISO 8601/RFC3339)")
 		}
 		giftCard.ExpiresAt = &expTime
 	}

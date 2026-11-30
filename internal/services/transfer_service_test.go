@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -222,6 +223,12 @@ func (m *transferMockUserRepo) Create(ctx context.Context, user *models.User) er
 }
 func (m *transferMockUserRepo) Update(ctx context.Context, user *models.User) error {
 	return m.Called(ctx, user).Error(0)
+}
+func (m *transferMockUserRepo) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) error {
+	return m.Called(ctx, id, now).Error(0)
+}
+func (m *transferMockUserRepo) ResetFailedLogins(ctx context.Context, id uuid.UUID) error {
+	return m.Called(ctx, id).Error(0)
 }
 func (m *transferMockUserRepo) GetAll(ctx context.Context) ([]models.User, error) {
 	args := m.Called(ctx)

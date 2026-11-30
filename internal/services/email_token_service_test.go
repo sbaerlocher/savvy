@@ -90,6 +90,14 @@ func (m *MockUserRepoForToken) Update(ctx context.Context, user *models.User) er
 	return m.Called(ctx, user).Error(0)
 }
 
+func (m *MockUserRepoForToken) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) error {
+	return m.Called(ctx, id, now).Error(0)
+}
+
+func (m *MockUserRepoForToken) ResetFailedLogins(ctx context.Context, id uuid.UUID) error {
+	return m.Called(ctx, id).Error(0)
+}
+
 func (m *MockUserRepoForToken) GetAll(ctx context.Context) ([]models.User, error) {
 	args := m.Called(ctx)
 	return args.Get(0).([]models.User), args.Error(1)

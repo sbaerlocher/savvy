@@ -311,6 +311,7 @@ func (s *ReminderService) sendReminderToUser(
 	}
 	if err := s.notifRepo.Create(ctx, notification); err != nil {
 		slog.WarnContext(ctx, "Failed to create expiry notification", "user_id", userID, "resource_type", resourceType, "resource_id", resourceID, "error", err)
+		s.releaseReminderClaim(ctx, reminder)
 		return false
 	}
 
@@ -481,6 +482,15 @@ func (s *ReminderService) checkVoucherValidityStart(ctx context.Context) (int, e
 	return sent, nil
 }
 
+// releaseReminderClaim gives back a claim whose notification could not be
+// stored. Nothing was delivered, so the next check may try again; without the
+// release the reminder would be lost for good.
+func (s *ReminderService) releaseReminderClaim(ctx context.Context, reminder *models.ExpiryReminderSent) {
+	if err := s.reminderRepo.Release(ctx, reminder); err != nil {
+		slog.WarnContext(ctx, "Failed to release reminder claim", "user_id", reminder.UserID, "resource_type", reminder.ResourceType, "resource_id", reminder.ResourceID, "error", err)
+	}
+}
+
 // sendValidityStartToUser sends a validity start notification to a single user.
 // In-app notifications are always created. Push and email are gated by user preferences.
 func (s *ReminderService) sendValidityStartToUser(
@@ -534,6 +544,7 @@ func (s *ReminderService) sendValidityStartToUser(
 	}
 	if err := s.notifRepo.Create(ctx, notification); err != nil {
 		slog.WarnContext(ctx, "Failed to create validity start notification", "user_id", userID, "voucher_id", voucherID, "error", err)
+		s.releaseReminderClaim(ctx, reminder)
 		return false
 	}
 

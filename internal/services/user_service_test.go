@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -50,6 +51,14 @@ func (m *MockUserRepository) GetByOAuthSubject(ctx context.Context, issuer, subj
 func (m *MockUserRepository) Update(ctx context.Context, user *models.User) error {
 	args := m.Called(ctx, user)
 	return args.Error(0)
+}
+
+func (m *MockUserRepository) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) error {
+	return m.Called(ctx, id, now).Error(0)
+}
+
+func (m *MockUserRepository) ResetFailedLogins(ctx context.Context, id uuid.UUID) error {
+	return m.Called(ctx, id).Error(0)
 }
 
 func (m *MockUserRepository) GetAll(ctx context.Context) ([]models.User, error) {

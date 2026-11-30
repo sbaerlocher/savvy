@@ -8,6 +8,8 @@ import (
 
 	mock "github.com/stretchr/testify/mock"
 
+	time "time"
+
 	uuid "github.com/google/uuid"
 )
 
@@ -362,6 +364,101 @@ func (_c *MockUserRepository_GetByOAuthSubject_Call) Return(_a0 *models.User, _a
 }
 
 func (_c *MockUserRepository_GetByOAuthSubject_Call) RunAndReturn(run func(context.Context, string, string) (*models.User, error)) *MockUserRepository_GetByOAuthSubject_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RecordFailedLogin provides a mock function with given fields: ctx, id, now
+func (_m *MockUserRepository) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) error {
+	ret := _m.Called(ctx, id, now)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordFailedLogin")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID, time.Time) error); ok {
+		r0 = rf(ctx, id, now)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockUserRepository_RecordFailedLogin_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordFailedLogin'
+type MockUserRepository_RecordFailedLogin_Call struct {
+	*mock.Call
+}
+
+// RecordFailedLogin is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+//   - now time.Time
+func (_e *MockUserRepository_Expecter) RecordFailedLogin(ctx interface{}, id interface{}, now interface{}) *MockUserRepository_RecordFailedLogin_Call {
+	return &MockUserRepository_RecordFailedLogin_Call{Call: _e.mock.On("RecordFailedLogin", ctx, id, now)}
+}
+
+func (_c *MockUserRepository_RecordFailedLogin_Call) Run(run func(ctx context.Context, id uuid.UUID, now time.Time)) *MockUserRepository_RecordFailedLogin_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(uuid.UUID), args[2].(time.Time))
+	})
+	return _c
+}
+
+func (_c *MockUserRepository_RecordFailedLogin_Call) Return(_a0 error) *MockUserRepository_RecordFailedLogin_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockUserRepository_RecordFailedLogin_Call) RunAndReturn(run func(context.Context, uuid.UUID, time.Time) error) *MockUserRepository_RecordFailedLogin_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ResetFailedLogins provides a mock function with given fields: ctx, id
+func (_m *MockUserRepository) ResetFailedLogins(ctx context.Context, id uuid.UUID) error {
+	ret := _m.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ResetFailedLogins")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = rf(ctx, id)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockUserRepository_ResetFailedLogins_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ResetFailedLogins'
+type MockUserRepository_ResetFailedLogins_Call struct {
+	*mock.Call
+}
+
+// ResetFailedLogins is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+func (_e *MockUserRepository_Expecter) ResetFailedLogins(ctx interface{}, id interface{}) *MockUserRepository_ResetFailedLogins_Call {
+	return &MockUserRepository_ResetFailedLogins_Call{Call: _e.mock.On("ResetFailedLogins", ctx, id)}
+}
+
+func (_c *MockUserRepository_ResetFailedLogins_Call) Run(run func(ctx context.Context, id uuid.UUID)) *MockUserRepository_ResetFailedLogins_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(uuid.UUID))
+	})
+	return _c
+}
+
+func (_c *MockUserRepository_ResetFailedLogins_Call) Return(_a0 error) *MockUserRepository_ResetFailedLogins_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockUserRepository_ResetFailedLogins_Call) RunAndReturn(run func(context.Context, uuid.UUID) error) *MockUserRepository_ResetFailedLogins_Call {
 	_c.Call.Return(run)
 	return _c
 }
