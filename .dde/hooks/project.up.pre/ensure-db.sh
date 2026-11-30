@@ -68,17 +68,22 @@ fi
 
 # shellcheck source=.dde/lib/postgres.sh
 . "$hook_dir/../../lib/postgres.sh"
-postgres_container=$(dde_postgres ensure-db) || exit 1
+postgres_container=$(dde_postgres ensure-db "$describe_json") || exit 1
 
 # CREATE DATABASE has no IF NOT EXISTS, so guard on pg_database. The name is
-# a branch-derived identifier; quote it so hyphens/leading digits stay valid.
-exists=$(docker exec "$postgres_container" psql -U postgres -tAc \
-	"SELECT 1 FROM pg_database WHERE datname = '${db_name}';")
+# branch-derived; it goes in as a psql variable (:'name' literal, :"name"
+# identifier) so hyphens, leading digits and quotes stay valid. psql only
+# interpolates variables on stdin, not with -c.
+exists=$(docker exec -i "$postgres_container" psql -U postgres -tA -v name="$db_name" <<'SQL'
+SELECT 1 FROM pg_database WHERE datname = :'name';
+SQL
+)
 if [ "$exists" = "1" ]; then
 	echo "ensure-db: ${db_name} already exists"
 	exit 0
 fi
 
-docker exec "$postgres_container" psql -U postgres -v ON_ERROR_STOP=1 \
-	-c "CREATE DATABASE \"${db_name}\" OWNER postgres;"
+docker exec -i "$postgres_container" psql -U postgres -v ON_ERROR_STOP=1 -v name="$db_name" <<'SQL'
+CREATE DATABASE :"name" OWNER postgres;
+SQL
 echo "ensure-db: ${db_name} created"
