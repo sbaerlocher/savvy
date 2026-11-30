@@ -35,6 +35,10 @@ func (m *mockExportUserService) GetUserByEmail(_ context.Context, _ string) (*mo
 	return nil, nil
 }
 
+func (m *mockExportUserService) GetUserByOAuthSubject(_ context.Context, _, _ string) (*models.User, error) {
+	return nil, nil
+}
+
 func (m *mockExportUserService) CreateUser(_ context.Context, _ *models.User) error { return nil }
 
 func (m *mockExportUserService) UpdateUser(_ context.Context, _ *models.User) error { return nil }

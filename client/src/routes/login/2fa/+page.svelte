@@ -6,6 +6,7 @@
 	import { toastStore } from '#lib/stores/toast.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { platform } from '#lib/utils/platform.js';
 	import M3TextField from '#lib/components/ui/M3TextField.svelte';
@@ -34,8 +35,12 @@
 	let error = $state('');
 
 	onMount(() => {
-		// Redirect if not in 2FA flow
-		if (!$authStore.requires2FA) {
+		// Redirect if not in 2FA flow. After an OAuth login the server sends the
+		// browser here with a full-page redirect, so the store knows nothing of
+		// the pending challenge; the server-side pending session decides whether
+		// the code is accepted.
+		const fromOAuth = page.url.searchParams.get('source') === 'oauth';
+		if (!$authStore.requires2FA && !fromOAuth) {
 			goto(resolve('login'));
 		}
 	});

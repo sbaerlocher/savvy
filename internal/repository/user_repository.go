@@ -16,6 +16,9 @@ type UserRepository interface {
 	// GetByEmail retrieves a user by email (case-insensitive)
 	GetByEmail(ctx context.Context, email string) (*models.User, error)
 
+	// GetByOAuthSubject retrieves the user bound to an OIDC issuer + subject pair
+	GetByOAuthSubject(ctx context.Context, issuer, subject string) (*models.User, error)
+
 	// Create creates a new user
 	Create(ctx context.Context, user *models.User) error
 

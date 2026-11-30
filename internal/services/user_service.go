@@ -18,6 +18,7 @@ import (
 type UserServiceInterface interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (*models.User, error)
 	GetUserByEmail(ctx context.Context, email string) (*models.User, error)
+	GetUserByOAuthSubject(ctx context.Context, issuer, subject string) (*models.User, error)
 	CreateUser(ctx context.Context, user *models.User) error
 	UpdateUser(ctx context.Context, user *models.User) error
 }
@@ -50,6 +51,23 @@ func (s *UserService) GetUserByEmail(ctx context.Context, email string) (*models
 			return nil, ErrUserNotFound
 		}
 		return nil, fmt.Errorf("get user by email: %w", err)
+	}
+	return user, nil
+}
+
+// GetUserByOAuthSubject retrieves the user bound to an OIDC issuer + subject pair.
+// Returns ErrUserNotFound if no account is bound to it. An empty issuer or
+// subject never matches, so unbound accounts cannot be found by accident.
+func (s *UserService) GetUserByOAuthSubject(ctx context.Context, issuer, subject string) (*models.User, error) {
+	if issuer == "" || subject == "" {
+		return nil, ErrUserNotFound
+	}
+	user, err := s.repo.GetByOAuthSubject(ctx, issuer, subject)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, fmt.Errorf("get user by oauth subject: %w", err)
 	}
 	return user, nil
 }

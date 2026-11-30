@@ -191,3 +191,34 @@ func TestUserRepository_Update_EmailChange(t *testing.T) {
 	db.First(&found, "id = ?", user.ID)
 	assert.Equal(t, "test-updated@example.com", found.Email)
 }
+
+func TestUserRepository_GetByOAuthSubject(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewUserRepository(db)
+	ctx := context.Background()
+
+	issuer, subject := "https://auth.example.com/", "subject-"+uuid.NewString()
+	bound := &models.User{
+		Email:        "test-oauthsub-" + uuid.NewString()[:8] + "@example.com",
+		PasswordHash: "hashed_password",
+		FirstName:    "Bound",
+		LastName:     "User",
+		AuthProvider: "oauth",
+		OAuthSubject: &subject,
+		OAuthIssuer:  &issuer,
+	}
+	assert.NoError(t, db.Create(bound).Error)
+	// An unbound account must never match, whatever is asked for.
+	createTestUser(t, db)
+
+	found, err := repo.GetByOAuthSubject(ctx, issuer, subject)
+	assert.NoError(t, err)
+	assert.Equal(t, bound.ID, found.ID)
+
+	// The subject is only unique within its issuer.
+	_, err = repo.GetByOAuthSubject(ctx, "https://other.example.com/", subject)
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+
+	_, err = repo.GetByOAuthSubject(ctx, issuer, "unknown-subject")
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+}

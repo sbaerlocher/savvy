@@ -52,6 +52,8 @@ func NewProvider(cfg *config.Config) (*Provider, error) {
 
 // UserInfo represents user information from OIDC
 type UserInfo struct {
+	Subject           string   `json:"sub"`
+	Issuer            string   `json:"iss"`
 	Email             string   `json:"email"`
 	EmailVerified     bool     `json:"email_verified"`
 	FirstName         string   `json:"given_name"`

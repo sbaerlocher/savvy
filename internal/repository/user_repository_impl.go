@@ -40,6 +40,17 @@ func (r *GormUserRepository) GetByEmail(ctx context.Context, email string) (*mod
 	return &user, nil
 }
 
+// GetByOAuthSubject retrieves the user bound to an OIDC issuer + subject pair.
+// Both values are compared exactly: the subject is an opaque, case-sensitive
+// identifier that is only unique within its issuer.
+func (r *GormUserRepository) GetByOAuthSubject(ctx context.Context, issuer, subject string) (*models.User, error) {
+	var user models.User
+	if err := r.db.WithContext(ctx).Where("oauth_issuer = ? AND oauth_subject = ?", issuer, subject).First(&user).Error; err != nil {
+		return nil, err
+	}
+	return &user, nil
+}
+
 // Create creates a new user in the database.
 func (r *GormUserRepository) Create(ctx context.Context, user *models.User) error {
 	return r.db.WithContext(ctx).Create(user).Error

@@ -49,6 +49,16 @@ func (m *MockTOTPRepository) Delete(ctx context.Context, userID uuid.UUID) error
 	return args.Error(0)
 }
 
+func (m *MockTOTPRepository) ClaimStep(ctx context.Context, userID uuid.UUID, step int64) (bool, error) {
+	args := m.Called(ctx, userID, step)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockTOTPRepository) ReplaceBackupCodes(ctx context.Context, userID uuid.UUID, oldCodes, newCodes string) (bool, error) {
+	args := m.Called(ctx, userID, oldCodes, newCodes)
+	return args.Bool(0), args.Error(1)
+}
+
 // Ensure MockTOTPRepository implements TOTPRepository
 var _ repository.TOTPRepository = (*MockTOTPRepository)(nil)
 
@@ -326,6 +336,7 @@ func TestTOTPService_Verify_Success(t *testing.T) {
 	validCode := generateValidCode(t, secret)
 
 	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
+	mockRepo.On("ClaimStep", ctx, userID, mock.AnythingOfType("int64")).Return(true, nil)
 
 	valid, err := service.Verify(ctx, userID, validCode)
 
@@ -334,8 +345,38 @@ func TestTOTPService_Verify_Success(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
-// A login code must be accepted only once within its validity window.
+// A login code must be accepted only once: the second attempt for the same
+// time step loses the claim in the repository and is rejected.
 func TestTOTPService_Verify_RejectsReplayedCode(t *testing.T) {
+	mockRepo := new(MockTOTPRepository)
+	service := newTestTOTPService(mockRepo)
+	ctx := context.Background()
+	userID := uuid.New()
+
+	secret, userTOTP := generateTestTOTPKey(t, service, userID, true)
+	// Use the next time step (accepted within the skew window) so both calls
+	// match the same step even if the clock crosses a step boundary meanwhile.
+	step := time.Now().Unix()/totpPeriod + 1
+	validCode, err := totp.GenerateCode(secret, time.Unix(step*totpPeriod, 0))
+	assert.NoError(t, err)
+
+	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
+	// The repository grants the step once and refuses it afterwards.
+	mockRepo.On("ClaimStep", ctx, userID, step).Return(true, nil).Once()
+	mockRepo.On("ClaimStep", ctx, userID, step).Return(false, nil).Once()
+
+	valid, err := service.Verify(ctx, userID, validCode)
+	assert.NoError(t, err)
+	assert.True(t, valid)
+
+	valid, err = service.Verify(ctx, userID, validCode)
+	assert.NoError(t, err)
+	assert.False(t, valid, "the same code must not be accepted twice")
+	mockRepo.AssertExpectations(t)
+}
+
+// A storage error while claiming the time step must not let the login through.
+func TestTOTPService_Verify_ClaimErrorFailsClosed(t *testing.T) {
 	mockRepo := new(MockTOTPRepository)
 	service := newTestTOTPService(mockRepo)
 	ctx := context.Background()
@@ -345,14 +386,13 @@ func TestTOTPService_Verify_RejectsReplayedCode(t *testing.T) {
 	validCode := generateValidCode(t, secret)
 
 	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
+	mockRepo.On("ClaimStep", ctx, userID, mock.AnythingOfType("int64")).Return(false, gorm.ErrInvalidDB)
 
 	valid, err := service.Verify(ctx, userID, validCode)
-	assert.NoError(t, err)
-	assert.True(t, valid)
 
-	valid, err = service.Verify(ctx, userID, validCode)
-	assert.NoError(t, err)
-	assert.False(t, valid, "the same code must not be accepted twice")
+	assert.False(t, valid)
+	assert.Error(t, err)
+	mockRepo.AssertExpectations(t)
 }
 
 func TestTOTPService_Verify_NotEnabled(t *testing.T) {
@@ -443,14 +483,14 @@ func TestTOTPService_VerifyBackupCode_Success(t *testing.T) {
 	userTOTP.BackupCodes = string(hashedCodesJSON)
 
 	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
-	mockRepo.On("Update", ctx, mock.MatchedBy(func(m *models.UserTOTP) bool {
+	mockRepo.On("ReplaceBackupCodes", ctx, userID, string(hashedCodesJSON), mock.MatchedBy(func(newCodes string) bool {
 		// After consuming one backup code, only 1 should remain
 		var remaining []string
-		if err := json.Unmarshal([]byte(m.BackupCodes), &remaining); err != nil {
+		if err := json.Unmarshal([]byte(newCodes), &remaining); err != nil {
 			return false
 		}
 		return len(remaining) == 1
-	})).Return(nil)
+	})).Return(true, nil)
 
 	valid, err := service.VerifyBackupCode(ctx, userID, backupCode)
 
@@ -524,13 +564,33 @@ func TestTOTPService_VerifyBackupCode_UpdateFails(t *testing.T) {
 	userTOTP.BackupCodes = string(hashedCodesJSON)
 
 	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
-	mockRepo.On("Update", ctx, mock.Anything).Return(gorm.ErrInvalidDB)
+	mockRepo.On("ReplaceBackupCodes", ctx, userID, string(hashedCodesJSON), mock.Anything).Return(false, gorm.ErrInvalidDB)
 
 	valid, err := service.VerifyBackupCode(ctx, userID, backupCode)
 
 	assert.False(t, valid)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to update backup codes")
+	mockRepo.AssertExpectations(t)
+}
+
+// A backup code spent by a concurrent request (the stored codes changed since
+// they were read) must not be accepted a second time.
+func TestTOTPService_VerifyBackupCode_RejectsConcurrentlySpentCode(t *testing.T) {
+	mockRepo := new(MockTOTPRepository)
+	service := newTestTOTPService(mockRepo)
+	ctx := context.Background()
+	userID := uuid.New()
+
+	_, userTOTP := generateTestTOTPKey(t, service, userID, true)
+
+	mockRepo.On("GetByUserID", ctx, userID).Return(userTOTP, nil)
+	mockRepo.On("ReplaceBackupCodes", ctx, userID, userTOTP.BackupCodes, mock.Anything).Return(false, nil)
+
+	valid, err := service.VerifyBackupCode(ctx, userID, "ABCD-EFGH")
+
+	assert.NoError(t, err)
+	assert.False(t, valid)
 	mockRepo.AssertExpectations(t)
 }
 
@@ -554,10 +614,10 @@ func TestTOTPService_VerifyBackupCode_ConsumesCode(t *testing.T) {
 
 	// Capture the updated backup codes to verify the middle code was consumed
 	var updatedBackupCodes string
-	mockRepo.On("Update", ctx, mock.MatchedBy(func(m *models.UserTOTP) bool {
-		updatedBackupCodes = m.BackupCodes
+	mockRepo.On("ReplaceBackupCodes", ctx, userID, string(hashedCodesJSON), mock.MatchedBy(func(newCodes string) bool {
+		updatedBackupCodes = newCodes
 		return true
-	})).Return(nil)
+	})).Return(true, nil)
 
 	// Consume the second code
 	valid, err := service.VerifyBackupCode(ctx, userID, "CCCC-DDDD")

@@ -17,6 +17,8 @@ type User struct {
 	LastName                  string     `gorm:"not null" json:"last_name"`
 	Role                      string     `gorm:"default:user;not null" json:"role"`
 	AuthProvider              string     `gorm:"default:local;not null" json:"auth_provider"`      // "local" or "oauth"
+	OAuthSubject              *string    `gorm:"column:oauth_subject" json:"-"`                    // OIDC "sub" claim bound to this account (nil = not bound)
+	OAuthIssuer               *string    `gorm:"column:oauth_issuer" json:"-"`                     // OIDC "iss" claim the subject belongs to
 	Language                  string     `gorm:"default:de;not null" json:"language"`              // User's preferred language (de, en, fr)
 	PushNotificationsEnabled  bool       `gorm:"default:false" json:"push_notifications_enabled"`  // Global push notifications channel (enabled on first push subscription)
 	EmailNotificationsEnabled bool       `gorm:"default:false" json:"email_notifications_enabled"` // Global email notifications channel (enabled on email verification)

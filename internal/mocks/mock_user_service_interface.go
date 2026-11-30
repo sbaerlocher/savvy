@@ -189,6 +189,66 @@ func (_c *MockUserServiceInterface_GetUserByID_Call) RunAndReturn(run func(conte
 	return _c
 }
 
+// GetUserByOAuthSubject provides a mock function with given fields: ctx, issuer, subject
+func (_m *MockUserServiceInterface) GetUserByOAuthSubject(ctx context.Context, issuer string, subject string) (*models.User, error) {
+	ret := _m.Called(ctx, issuer, subject)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetUserByOAuthSubject")
+	}
+
+	var r0 *models.User
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.User, error)); ok {
+		return rf(ctx, issuer, subject)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.User); ok {
+		r0 = rf(ctx, issuer, subject)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.User)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, issuer, subject)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockUserServiceInterface_GetUserByOAuthSubject_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetUserByOAuthSubject'
+type MockUserServiceInterface_GetUserByOAuthSubject_Call struct {
+	*mock.Call
+}
+
+// GetUserByOAuthSubject is a helper method to define mock.On call
+//   - ctx context.Context
+//   - issuer string
+//   - subject string
+func (_e *MockUserServiceInterface_Expecter) GetUserByOAuthSubject(ctx interface{}, issuer interface{}, subject interface{}) *MockUserServiceInterface_GetUserByOAuthSubject_Call {
+	return &MockUserServiceInterface_GetUserByOAuthSubject_Call{Call: _e.mock.On("GetUserByOAuthSubject", ctx, issuer, subject)}
+}
+
+func (_c *MockUserServiceInterface_GetUserByOAuthSubject_Call) Run(run func(ctx context.Context, issuer string, subject string)) *MockUserServiceInterface_GetUserByOAuthSubject_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockUserServiceInterface_GetUserByOAuthSubject_Call) Return(_a0 *models.User, _a1 error) *MockUserServiceInterface_GetUserByOAuthSubject_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockUserServiceInterface_GetUserByOAuthSubject_Call) RunAndReturn(run func(context.Context, string, string) (*models.User, error)) *MockUserServiceInterface_GetUserByOAuthSubject_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // UpdateUser provides a mock function with given fields: ctx, user
 func (_m *MockUserServiceInterface) UpdateUser(ctx context.Context, user *models.User) error {
 	ret := _m.Called(ctx, user)

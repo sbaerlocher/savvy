@@ -306,6 +306,66 @@ func (_c *MockUserRepository_GetByIDs_Call) RunAndReturn(run func(context.Contex
 	return _c
 }
 
+// GetByOAuthSubject provides a mock function with given fields: ctx, issuer, subject
+func (_m *MockUserRepository) GetByOAuthSubject(ctx context.Context, issuer string, subject string) (*models.User, error) {
+	ret := _m.Called(ctx, issuer, subject)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetByOAuthSubject")
+	}
+
+	var r0 *models.User
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.User, error)); ok {
+		return rf(ctx, issuer, subject)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.User); ok {
+		r0 = rf(ctx, issuer, subject)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.User)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, issuer, subject)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockUserRepository_GetByOAuthSubject_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetByOAuthSubject'
+type MockUserRepository_GetByOAuthSubject_Call struct {
+	*mock.Call
+}
+
+// GetByOAuthSubject is a helper method to define mock.On call
+//   - ctx context.Context
+//   - issuer string
+//   - subject string
+func (_e *MockUserRepository_Expecter) GetByOAuthSubject(ctx interface{}, issuer interface{}, subject interface{}) *MockUserRepository_GetByOAuthSubject_Call {
+	return &MockUserRepository_GetByOAuthSubject_Call{Call: _e.mock.On("GetByOAuthSubject", ctx, issuer, subject)}
+}
+
+func (_c *MockUserRepository_GetByOAuthSubject_Call) Run(run func(ctx context.Context, issuer string, subject string)) *MockUserRepository_GetByOAuthSubject_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockUserRepository_GetByOAuthSubject_Call) Return(_a0 *models.User, _a1 error) *MockUserRepository_GetByOAuthSubject_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockUserRepository_GetByOAuthSubject_Call) RunAndReturn(run func(context.Context, string, string) (*models.User, error)) *MockUserRepository_GetByOAuthSubject_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SearchByIDs provides a mock function with given fields: ctx, ids, query
 func (_m *MockUserRepository) SearchByIDs(ctx context.Context, ids []uuid.UUID, query string) ([]models.User, error) {
 	ret := _m.Called(ctx, ids, query)

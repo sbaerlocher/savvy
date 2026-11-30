@@ -28,8 +28,20 @@ var errRedirected = errors.New("already redirected")
 // All OAuth state is held in struct fields (no package-level globals).
 type OAuthHandler struct {
 	userService services.UserServiceInterface
+	totpService services.TOTPServiceInterface
 	provider    *oauth.Provider
 	cfg         *config.Config
+}
+
+// oauthIdentity is what the verified ID token asserts about the caller.
+type oauthIdentity struct {
+	issuer        string
+	subject       string
+	email         string
+	firstName     string
+	lastName      string
+	groups        []string
+	emailVerified bool
 }
 
 // NewOAuthHandler creates a new OAuth handler with injected dependencies.
@@ -39,6 +51,13 @@ func NewOAuthHandler(userService services.UserServiceInterface, provider *oauth.
 		provider:    provider,
 		cfg:         cfg,
 	}
+}
+
+// SetTOTPService sets the TOTP service (optional, only when TOTP is available).
+// With it set, a user who enabled TOTP must pass the challenge after the
+// OAuth callback, exactly as after a password login.
+func (h *OAuthHandler) SetTOTPService(totpService services.TOTPServiceInterface) {
+	h.totpService = totpService
 }
 
 const (
@@ -103,17 +122,30 @@ func (h *OAuthHandler) Callback(c *echo.Context) error {
 	}
 
 	// Create or update user
-	user, err := h.createOrUpdateUser(c, email, firstName, lastName, userInfo.Groups, userInfo.EmailVerified)
+	user, err := h.createOrUpdateUser(c, oauthIdentity{
+		issuer:        userInfo.Issuer,
+		subject:       userInfo.Subject,
+		email:         email,
+		firstName:     firstName,
+		lastName:      lastName,
+		groups:        userInfo.Groups,
+		emailVerified: userInfo.EmailVerified,
+	})
 	if err != nil {
 		return err // Already redirected in helper
 	}
 
 	// Save user session
-	if err := h.saveUserSession(c, user); err != nil {
+	pending2FA, err := h.saveUserSession(c, user)
+	if err != nil {
 		return err // Already redirected in helper
 	}
+	if pending2FA {
+		slog.Info("OAuth login requires 2FA challenge", "email", maskEmail(user.Email))
+		return c.Redirect(http.StatusSeeOther, h.frontendURL("/login/2fa?source=oauth"))
+	}
 
-	slog.Info("OAuth login successful", "email", maskEmail(email))
+	slog.Info("OAuth login successful", "email", maskEmail(user.Email))
 
 	// Redirect to frontend
 	return h.redirectToFrontend(c)
@@ -272,29 +304,64 @@ func (h *OAuthHandler) shouldBeAdmin(email string, groups []string, emailVerifie
 	return false
 }
 
-// createOrUpdateUser creates a new user or updates an existing one
-func (h *OAuthHandler) createOrUpdateUser(c *echo.Context, email, firstName, lastName string, groups []string, emailVerified bool) (*models.User, error) {
-	user, err := h.userService.GetUserByEmail(c.Request().Context(), email)
+// createOrUpdateUser resolves the account for a verified ID token.
+// The issuer + subject pair is the only stable identifier (OpenID Connect Core
+// 5.7): the email claim can change or be reassigned at the provider, so it is
+// used only to find an account that has no subject bound yet.
+func (h *OAuthHandler) createOrUpdateUser(c *echo.Context, id oauthIdentity) (*models.User, error) {
+	ctx := c.Request().Context()
+
+	if strings.TrimSpace(id.subject) == "" || strings.TrimSpace(id.issuer) == "" {
+		slog.Error("OAuth authentication failed: sub or iss claim missing")
+		_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
+		return nil, errRedirected
+	}
+
+	user, err := h.userService.GetUserByOAuthSubject(ctx, id.issuer, id.subject)
+	if err == nil {
+		return h.updateExistingOAuthUser(c, user, id)
+	}
+	if !errors.Is(err, services.ErrUserNotFound) {
+		slog.Error("OAuth authentication failed: subject lookup failed", "error", err)
+		_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
+		return nil, errRedirected
+	}
+
+	user, err = h.userService.GetUserByEmail(ctx, id.email)
+	if errors.Is(err, services.ErrUserNotFound) {
+		return h.createNewOAuthUser(c, id)
+	}
 	if err != nil {
-		// Create new user
-		return h.createNewOAuthUser(c, email, firstName, lastName, groups, emailVerified)
+		slog.Error("OAuth authentication failed: email lookup failed", "error", err)
+		_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
+		return nil, errRedirected
+	}
+
+	// The account already belongs to another identity. Whoever presents this
+	// email now is someone else at the provider; never rebind.
+	if user.OAuthSubject != nil {
+		slog.Warn("OAuth login rejected: email belongs to an account bound to another subject", "email", maskEmail(id.email))
+		_ = c.Redirect(http.StatusSeeOther, "/login?error=account_conflict")
+		return nil, errRedirected
 	}
 
 	// An unverified (or absent) email_verified claim proves nothing about who
 	// controls the address, so it must not take over an account that was not
-	// created through OAuth.
-	if !emailVerified && user.AuthProvider != "oauth" {
-		slog.Warn("OAuth login rejected: unverified email matches an existing local account", "email", maskEmail(email))
+	// created through OAuth. Accounts created through OAuth before subjects
+	// were stored are bound here on their next login whatever the claim says:
+	// they were matched by email all along.
+	if !id.emailVerified && user.AuthProvider != "oauth" {
+		slog.Warn("OAuth login rejected: unverified email matches an existing local account", "email", maskEmail(id.email))
 		_ = c.Redirect(http.StatusSeeOther, "/login?error=email_not_verified")
 		return nil, errRedirected
 	}
 
-	// Update existing user
-	return h.updateExistingOAuthUser(c, user, firstName, lastName, groups, emailVerified)
+	return h.updateExistingOAuthUser(c, user, id)
 }
 
 // createNewOAuthUser creates a new user from OAuth login
-func (h *OAuthHandler) createNewOAuthUser(c *echo.Context, email, firstName, lastName string, groups []string, emailVerified bool) (*models.User, error) {
+func (h *OAuthHandler) createNewOAuthUser(c *echo.Context, id oauthIdentity) (*models.User, error) {
+	email, groups := id.email, id.groups
 	slog.Info("Creating new user from OAuth", "email", maskEmail(email))
 
 	randomPassword, err := generateRandomString(32)
@@ -312,7 +379,7 @@ func (h *OAuthHandler) createNewOAuthUser(c *echo.Context, email, firstName, las
 		return nil, errRedirected
 	}
 
-	isAdmin := h.shouldBeAdmin(email, groups, emailVerified)
+	isAdmin := h.shouldBeAdmin(email, groups, id.emailVerified)
 	role := roleUser
 	if isAdmin {
 		role = roleAdmin
@@ -321,10 +388,12 @@ func (h *OAuthHandler) createNewOAuthUser(c *echo.Context, email, firstName, las
 	newUser := models.User{
 		Email:        email,
 		PasswordHash: string(hashedPassword),
-		FirstName:    firstName,
-		LastName:     lastName,
+		FirstName:    id.firstName,
+		LastName:     id.lastName,
 		Role:         role,
 		AuthProvider: "oauth",
+		OAuthSubject: &id.subject,
+		OAuthIssuer:  &id.issuer,
 	}
 
 	if err := h.userService.CreateUser(c.Request().Context(), &newUser); err != nil {
@@ -340,10 +409,34 @@ func (h *OAuthHandler) createNewOAuthUser(c *echo.Context, email, firstName, las
 	return &newUser, nil
 }
 
-// updateExistingOAuthUser updates an existing user with OAuth data
-func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.User, firstName, lastName string, groups []string, emailVerified bool) (*models.User, error) {
+// updateExistingOAuthUser updates an existing user with OAuth data.
+// The caller has already decided that the identity may use this account; if it
+// has no subject yet, the identity is bound to it here.
+func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.User, id oauthIdentity) (*models.User, error) {
+	firstName, lastName, groups := id.firstName, id.lastName, id.groups
 	slog.Info("OAuth login for existing user", "email", maskEmail(user.Email))
 	slog.Debug("Checking admin status", "groups_count", len(groups))
+
+	// The subject decides who this is, so a changed email claim is followed
+	// only when the provider vouches for it and no other account holds it.
+	emailChanged := false
+	if !strings.EqualFold(user.Email, id.email) && id.emailVerified {
+		_, lookupErr := h.userService.GetUserByEmail(c.Request().Context(), id.email)
+		switch {
+		case errors.Is(lookupErr, services.ErrUserNotFound):
+			slog.Info("Updating email from OAuth claims", "old_email", maskEmail(user.Email), "new_email", maskEmail(id.email))
+			user.Email = id.email
+			emailChanged = true
+		case lookupErr == nil:
+			slog.Warn("OAuth email claim not applied: address belongs to another account", "email", maskEmail(id.email))
+		default:
+			slog.Error("OAuth email claim not applied: lookup failed", "error", lookupErr)
+		}
+	}
+
+	// email_verified speaks about the claimed address, not about a stored one
+	// that differs from it.
+	emailVerified := id.emailVerified && strings.EqualFold(user.Email, id.email)
 
 	isAdmin := h.shouldBeAdmin(user.Email, groups, emailVerified)
 	slog.Debug("Admin check result", "is_admin", isAdmin)
@@ -356,7 +449,13 @@ func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.Use
 		slog.Debug("Setting expected role", "role", "user", "current_role", user.Role)
 	}
 
-	updated := false
+	updated := emailChanged
+	if user.OAuthSubject == nil {
+		user.OAuthSubject = &id.subject
+		user.OAuthIssuer = &id.issuer
+		updated = true
+		slog.Info("Bound OAuth subject to existing account", "email", maskEmail(user.Email))
+	}
 	if firstName != "" && user.FirstName != firstName {
 		user.FirstName = firstName
 		updated = true
@@ -377,21 +476,46 @@ func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.Use
 
 	if updated {
 		if err := h.userService.UpdateUser(c.Request().Context(), user); err != nil {
+			// Fail closed: the update may carry the subject binding, a role
+			// change or a new email, and none of them may be skipped silently.
 			slog.Error("Failed to update user profile", "error", err)
+			_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
+			return nil, errRedirected
 		}
 	}
 
 	return user, nil
 }
 
-// saveUserSession regenerates the session and saves user information
-func (h *OAuthHandler) saveUserSession(c *echo.Context, user *models.User) error {
+// saveUserSession regenerates the session and saves user information.
+// It reports pending2FA when the user has TOTP enabled: then only a 2FA-pending
+// session exists and the challenge has to complete the login, so that OAuth is
+// not a weaker pathway than the password login.
+func (h *OAuthHandler) saveUserSession(c *echo.Context, user *models.User) (pending2FA bool, err error) {
+	if h.totpService != nil {
+		totpEnabled, totpErr := h.totpService.IsEnabled(c.Request().Context(), user.ID)
+		if totpErr != nil {
+			// Fail closed: without the status a full session could skip the second factor.
+			slog.Error("Failed to check 2FA status for OAuth login", "user_id", user.ID, "error", totpErr)
+			_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
+			return false, errRedirected
+		}
+		if totpEnabled {
+			if _, sessionErr := middleware.Create2FAPendingSession(c, user.ID.String()); sessionErr != nil {
+				slog.Error("Failed to create 2FA pending session", "error", sessionErr)
+				_ = c.Redirect(http.StatusSeeOther, "/login?error=session_error")
+				return false, errRedirected
+			}
+			return true, nil
+		}
+	}
+
 	// Create authenticated session (regenerates to prevent session fixation)
 	newSess, err := middleware.CreateUserSession(c, user.ID.String())
 	if err != nil {
 		slog.Error("Failed to create user session", "error", err)
 		_ = c.Redirect(http.StatusSeeOther, "/login?error=session_error")
-		return errRedirected
+		return false, errRedirected
 	}
 
 	// Mark this session as OAuth-originated
@@ -401,16 +525,20 @@ func (h *OAuthHandler) saveUserSession(c *echo.Context, user *models.User) error
 		// Session already created by CreateUserSession, this is best-effort
 	}
 
-	return nil
+	return false, nil
+}
+
+// frontendURL prefixes a path with the configured frontend URL, if any.
+func (h *OAuthHandler) frontendURL(path string) string {
+	if h.cfg != nil && h.cfg.FrontendURL != "" {
+		return h.cfg.FrontendURL + path
+	}
+	return path
 }
 
 // redirectToFrontend redirects to the frontend URL after successful OAuth login
 func (h *OAuthHandler) redirectToFrontend(c *echo.Context) error {
-	redirectURL := "/"
-	if h.cfg != nil && h.cfg.FrontendURL != "" {
-		redirectURL = h.cfg.FrontendURL + "/"
-	}
-	return c.Redirect(http.StatusSeeOther, redirectURL)
+	return c.Redirect(http.StatusSeeOther, h.frontendURL("/"))
 }
 
 // generateRandomString generates a cryptographically secure random string of the specified length.

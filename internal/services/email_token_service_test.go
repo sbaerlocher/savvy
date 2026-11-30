@@ -66,6 +66,14 @@ func (m *MockUserRepoForToken) GetByID(ctx context.Context, id uuid.UUID) (*mode
 	return args.Get(0).(*models.User), args.Error(1)
 }
 
+func (m *MockUserRepoForToken) GetByOAuthSubject(ctx context.Context, issuer, subject string) (*models.User, error) {
+	args := m.Called(ctx, issuer, subject)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.User), args.Error(1)
+}
+
 func (m *MockUserRepoForToken) GetByEmail(ctx context.Context, email string) (*models.User, error) {
 	args := m.Called(ctx, email)
 	if args.Get(0) == nil {

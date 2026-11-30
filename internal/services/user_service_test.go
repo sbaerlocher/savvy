@@ -39,6 +39,14 @@ func (m *MockUserRepository) GetByEmail(ctx context.Context, email string) (*mod
 	return args.Get(0).(*models.User), args.Error(1)
 }
 
+func (m *MockUserRepository) GetByOAuthSubject(ctx context.Context, issuer, subject string) (*models.User, error) {
+	args := m.Called(ctx, issuer, subject)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.User), args.Error(1)
+}
+
 func (m *MockUserRepository) Update(ctx context.Context, user *models.User) error {
 	args := m.Called(ctx, user)
 	return args.Error(0)
@@ -386,4 +394,56 @@ func TestUserService_UpdateUser_PartialUpdate(t *testing.T) {
 
 	assert.NoError(t, err)
 	mockRepo.AssertExpectations(t)
+}
+
+// TestUserService_GetUserByOAuthSubject covers the mapping of repository
+// results and the guard that keeps empty values from matching anything.
+func TestUserService_GetUserByOAuthSubject(t *testing.T) {
+	ctx := context.Background()
+	const issuer, subject = "https://auth.example.com/", "subject-1"
+
+	t.Run("found", func(t *testing.T) {
+		mockRepo := new(MockUserRepository)
+		expected := &models.User{ID: uuid.New(), Email: "test@example.com"}
+		mockRepo.On("GetByOAuthSubject", ctx, issuer, subject).Return(expected, nil)
+
+		user, err := NewUserService(mockRepo).GetUserByOAuthSubject(ctx, issuer, subject)
+
+		assert.NoError(t, err)
+		assert.Equal(t, expected, user)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("not found", func(t *testing.T) {
+		mockRepo := new(MockUserRepository)
+		mockRepo.On("GetByOAuthSubject", ctx, issuer, subject).Return(nil, gorm.ErrRecordNotFound)
+
+		user, err := NewUserService(mockRepo).GetUserByOAuthSubject(ctx, issuer, subject)
+
+		assert.ErrorIs(t, err, ErrUserNotFound)
+		assert.Nil(t, user)
+	})
+
+	t.Run("database error is not reported as not found", func(t *testing.T) {
+		mockRepo := new(MockUserRepository)
+		dbError := errors.New("database connection error")
+		mockRepo.On("GetByOAuthSubject", ctx, issuer, subject).Return(nil, dbError)
+
+		user, err := NewUserService(mockRepo).GetUserByOAuthSubject(ctx, issuer, subject)
+
+		assert.ErrorIs(t, err, dbError)
+		assert.NotErrorIs(t, err, ErrUserNotFound)
+		assert.Nil(t, user)
+	})
+
+	t.Run("empty subject or issuer never reaches the repository", func(t *testing.T) {
+		mockRepo := new(MockUserRepository)
+		service := NewUserService(mockRepo)
+
+		_, err := service.GetUserByOAuthSubject(ctx, issuer, "")
+		assert.ErrorIs(t, err, ErrUserNotFound)
+		_, err = service.GetUserByOAuthSubject(ctx, "", subject)
+		assert.ErrorIs(t, err, ErrUserNotFound)
+		mockRepo.AssertNotCalled(t, "GetByOAuthSubject", mock.Anything, mock.Anything, mock.Anything)
+	})
 }

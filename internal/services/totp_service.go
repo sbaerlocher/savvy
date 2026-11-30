@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"sync"
 	"time"
 
 	"savvy/internal/models"
@@ -72,13 +71,6 @@ type TOTPService struct {
 	totpRepo      repository.TOTPRepository
 	encryptionKey []byte // 32 bytes for AES-256
 	issuer        string
-
-	// usedSteps holds the last accepted TOTP time step per user so a login
-	// code cannot be replayed within its validity window. It lives in process
-	// memory only: it does not survive a restart and is not shared between
-	// replicas.
-	usedStepsMu sync.Mutex
-	usedSteps   map[uuid.UUID]int64
 }
 
 // NewTOTPService creates a new TOTP service.
@@ -227,7 +219,13 @@ func (s *TOTPService) Verify(ctx context.Context, userID uuid.UUID, code string)
 	if !ok {
 		return false, nil
 	}
-	if !s.claimStep(userID, step) {
+	// The database arbitrates: only one request per time step wins, across
+	// replicas and restarts. A storage error fails closed.
+	claimed, err := s.totpRepo.ClaimStep(ctx, userID, step)
+	if err != nil {
+		return false, fmt.Errorf("failed to claim TOTP time step: %w", err)
+	}
+	if !claimed {
 		slog.Warn("Rejected replayed TOTP code", "user_id", userID)
 		return false, nil
 	}
@@ -249,21 +247,6 @@ func matchTOTPStep(code, secret string, now time.Time) (int64, bool) {
 		}
 	}
 	return 0, false
-}
-
-// claimStep records an accepted time step and reports false when this step or
-// a later one was already accepted for the user (code replay).
-func (s *TOTPService) claimStep(userID uuid.UUID, step int64) bool {
-	s.usedStepsMu.Lock()
-	defer s.usedStepsMu.Unlock()
-	if last, seen := s.usedSteps[userID]; seen && step <= last {
-		return false
-	}
-	if s.usedSteps == nil {
-		s.usedSteps = make(map[uuid.UUID]int64)
-	}
-	s.usedSteps[userID] = step
-	return true
 }
 
 // VerifyBackupCode verifies and consumes a backup code.
@@ -295,9 +278,15 @@ func (s *TOTPService) VerifyBackupCode(ctx context.Context, userID uuid.UUID, co
 			if err != nil {
 				return false, fmt.Errorf("failed to serialize updated backup codes: %w", err)
 			}
-			userTOTP.BackupCodes = string(updatedJSON)
-			if err := s.totpRepo.Update(ctx, userTOTP); err != nil {
+			// Conditional write: a concurrent request that spent the same
+			// code (or regenerated the codes) makes this one lose.
+			replaced, err := s.totpRepo.ReplaceBackupCodes(ctx, userID, userTOTP.BackupCodes, string(updatedJSON))
+			if err != nil {
 				return false, fmt.Errorf("failed to update backup codes: %w", err)
+			}
+			if !replaced {
+				slog.Warn("Rejected concurrently used backup code", "user_id", userID)
+				return false, nil
 			}
 			slog.Info("Backup code used", "user_id", userID, "remaining", len(hashedCodes))
 			return true, nil
