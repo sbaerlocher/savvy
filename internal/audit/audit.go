@@ -161,6 +161,9 @@ func beforeDeleteHook(db *gorm.DB) {
 	if !auditedTables[resourceType] {
 		return
 	}
+	if snapshotsSkipped(db.Statement.Context) {
+		return
+	}
 
 	// Re-select the rows this DELETE targets. The delete condition comes from
 	// one of two mutually exclusive shapes:
@@ -225,11 +228,12 @@ func beforeDeleteHook(db *gorm.DB) {
 
 	userID, ipAddress, userAgent := auditInfoFromContext(db.Statement.Context)
 
-	sqlDB, err := db.DB()
-	if err != nil {
-		db.Logger.Error(db.Statement.Context, "audit: failed to get SQL DB: %v", err)
-		return
-	}
+	// Write through the statement's own connection pool, which is the
+	// transaction when the DELETE runs inside one. The audit rows then commit or
+	// roll back together with the delete; the raw pool (db.DB()) would commit
+	// them even when the delete is rolled back.
+	connPool := db.Statement.ConnPool
+	_, inTx := connPool.(gorm.TxCommitter)
 
 	// ponytail: one INSERT per deleted row. Bulk deletes in this codebase are
 	// small (shares per resource, per-user GDPR wipe, batch cap 50), so N+1 is
@@ -253,8 +257,15 @@ func beforeDeleteHook(db *gorm.DB) {
 			args = []interface{}{"delete", resourceType, resourceID, dataJSON, ipAddress, userAgent}
 		}
 
-		if _, err := sqlDB.ExecContext(db.Statement.Context, query, args...); err != nil {
+		if _, err := connPool.ExecContext(db.Statement.Context, query, args...); err != nil {
 			db.Logger.Error(db.Statement.Context, "audit: failed to create audit log: %v", err)
+			if inTx {
+				// A failed statement aborts a PostgreSQL transaction, so the
+				// DELETE cannot succeed any more. Surface the real cause
+				// instead of "current transaction is aborted".
+				_ = db.AddError(err)
+				return
+			}
 		}
 	}
 }
@@ -306,6 +317,13 @@ func rowUUID(v interface{}) (uuid.UUID, bool) {
 	}
 }
 
+// secretColumns are never copied into an audit snapshot. Restoring a
+// soft-deleted row only clears deleted_at and does not read the snapshot, so
+// nothing depends on these values being present.
+var secretColumns = map[string]bool{
+	"pin": true, // gift_cards.pin
+}
+
 // normalizeRow makes a scanned row JSON-legible. Columns read into
 // interface{} via the pgx driver come back in driver-native form —
 // uuid columns as [16]byte, which json.Marshal would otherwise render as a
@@ -315,6 +333,14 @@ func rowUUID(v interface{}) (uuid.UUID, bool) {
 func normalizeRow(row map[string]interface{}) map[string]interface{} {
 	out := make(map[string]interface{}, len(row))
 	for k, v := range row {
+		if secretColumns[k] {
+			if v != nil && v != "" {
+				out[k] = "[redacted]"
+			} else {
+				out[k] = v
+			}
+			continue
+		}
 		switch b := v.(type) {
 		case [16]byte:
 			out[k] = uuid.UUID(b).String()
@@ -362,7 +388,26 @@ const (
 	userIDKey    contextKey = "current_user_id"
 	ipAddressKey contextKey = "ip_address"
 	userAgentKey contextKey = "user_agent"
+	// skipSnapshotsKey marks a context whose deletes must not be snapshotted.
+	skipSnapshotsKey contextKey = "skip_deletion_snapshots"
 )
+
+// WithoutDeletionSnapshots returns a context whose deletes the audit hook does
+// not record. It exists for the account-deletion purge: copying the rows of a
+// user who asked to be erased into audit_logs would defeat the erasure. The
+// caller is responsible for writing its own audit entry.
+func WithoutDeletionSnapshots(ctx context.Context) context.Context {
+	return context.WithValue(ctx, skipSnapshotsKey, true)
+}
+
+// snapshotsSkipped reports whether ctx was marked by WithoutDeletionSnapshots.
+func snapshotsSkipped(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	skip, _ := ctx.Value(skipSnapshotsKey).(bool)
+	return skip
+}
 
 // AddUserIDToContext adds user ID to GORM context for audit logging
 func AddUserIDToContext(ctx context.Context, userID uuid.UUID) context.Context {

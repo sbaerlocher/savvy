@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -52,6 +53,14 @@ func (m *MockUserRepo) GetByID(ctx context.Context, id uuid.UUID) (*models.User,
 	return args.Get(0).(*models.User), args.Error(1)
 }
 
+func (m *MockUserRepo) GetByOAuthSubject(ctx context.Context, issuer, subject string) (*models.User, error) {
+	args := m.Called(ctx, issuer, subject)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.User), args.Error(1)
+}
+
 func (m *MockUserRepo) GetByEmail(ctx context.Context, email string) (*models.User, error) {
 	args := m.Called(ctx, email)
 	if args.Get(0) == nil {
@@ -66,6 +75,23 @@ func (m *MockUserRepo) Create(ctx context.Context, user *models.User) error {
 
 func (m *MockUserRepo) Update(ctx context.Context, user *models.User) error {
 	return m.Called(ctx, user).Error(0)
+}
+
+func (m *MockUserRepo) UpdateOAuthProfile(ctx context.Context, user *models.User) error {
+	return m.Called(ctx, user).Error(0)
+}
+
+func (m *MockUserRepo) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) (bool, error) {
+	args := m.Called(ctx, id, now)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockUserRepo) ReleaseFailedLogin(ctx context.Context, id uuid.UUID) error {
+	return m.Called(ctx, id).Error(0)
+}
+
+func (m *MockUserRepo) ResetFailedLogins(ctx context.Context, id uuid.UUID) error {
+	return m.Called(ctx, id).Error(0)
 }
 
 func (m *MockUserRepo) GetAll(ctx context.Context) ([]models.User, error) {

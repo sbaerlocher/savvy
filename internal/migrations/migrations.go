@@ -148,5 +148,7 @@ func GetMigrations() []*gormigrate.Migration {
 		addNotificationsArchivedAt(),
 		addNotificationEmailDelivery(),
 		partialUniqueIndexMerchantName(),
+		addUserOAuthSubject(),
+		addTOTPLastUsedStep(),
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 
+	"savvy/internal/audit"
 	"savvy/internal/models"
 	"savvy/internal/repository"
 )
@@ -160,4 +161,63 @@ func TestAccountService_DeleteAccount_Idempotent(t *testing.T) {
 	// no panic, no partial side effects.
 	err := svc.DeleteAccount(context.Background(), ids.owner)
 	assert.Error(t, err, "re-running delete on an already-deleted account must error, not succeed")
+}
+
+// TestAccountService_DeleteAccount_LeavesNoSnapshots runs the purge with the
+// audit delete hook installed, as in production. Neither the purge itself nor
+// an earlier ordinary deletion may leave the user's card data in audit_logs.
+func TestAccountService_DeleteAccount_LeavesNoSnapshots(t *testing.T) {
+	db := setupDirectTestDB(t)
+	require.NoError(t, audit.SetupAuditHooks(db))
+	svc := newAccountServiceForTest(db)
+	ids := seedUserWithData(t, db)
+
+	// An ordinary (soft) deletion before the account is deleted: this one is
+	// snapshotted, including the owner's user_id.
+	old := &models.GiftCard{UserID: &ids.owner, CardNumber: "OLD-GC", MerchantName: "M", InitialBalance: 5, CurrentBalance: 5, Currency: "CHF"}
+	require.NoError(t, db.Create(old).Error)
+	require.NoError(t, db.Delete(&models.GiftCard{}, "id = ?", old.ID).Error)
+	require.Equal(t, int64(1), countWhere(t, db, &models.AuditLog{}, "resource_id = ?", old.ID), "ordinary deletion is audited")
+
+	// Snapshots without a user_id: a transaction of the owner's gift card, a
+	// share of the owner's card and a share made to the owner.
+	oldTx := &models.GiftCardTransaction{GiftCardID: ids.giftCardID, Amount: -3, Description: "OLD-TX-NOTE", CreatedByUserID: &ids.recipient}
+	require.NoError(t, db.Create(oldTx).Error)
+	require.NoError(t, db.Delete(&models.GiftCardTransaction{}, "id = ?", oldTx.ID).Error)
+
+	var outgoing, incoming models.CardShare
+	require.NoError(t, db.First(&outgoing, "card_id = ?", ids.cardID).Error)
+	require.NoError(t, db.Delete(&models.CardShare{}, "id = ?", outgoing.ID).Error)
+	require.NoError(t, db.First(&incoming, "shared_with_id = ?", ids.owner).Error)
+	require.NoError(t, db.Delete(&models.CardShare{}, "id = ?", incoming.ID).Error)
+
+	// A transaction the owner booked on someone else's gift card: the snapshot
+	// belongs to that card and stays, without the reference to the owner.
+	recipientGC := &models.GiftCard{UserID: &ids.recipient, CardNumber: "REC-GC", MerchantName: "M", InitialBalance: 20, CurrentBalance: 20, Currency: "CHF"}
+	require.NoError(t, db.Create(recipientGC).Error)
+	foreignTx := &models.GiftCardTransaction{GiftCardID: recipientGC.ID, Amount: -1, Description: "REC-TX-NOTE", CreatedByUserID: &ids.owner}
+	require.NoError(t, db.Create(foreignTx).Error)
+	require.NoError(t, db.Delete(&models.GiftCardTransaction{}, "id = ?", foreignTx.ID).Error)
+
+	for _, id := range []uuid.UUID{oldTx.ID, outgoing.ID, incoming.ID, foreignTx.ID} {
+		require.Equal(t, int64(1), countWhere(t, db, &models.AuditLog{}, "resource_id = ? AND resource_data::text <> '{}'", id), "deletion is snapshotted")
+	}
+
+	require.NoError(t, svc.DeleteAccount(context.Background(), ids.owner))
+
+	for _, secret := range []string{
+		"DEL-CARD", "DEL-VOUCHER", "DEL-GC", "OLD-GC", "OLD-TX-NOTE", ids.owner.String(),
+		ids.cardID.String(), ids.voucherID.String(), ids.giftCardID.String(),
+	} {
+		assert.Zero(t, countWhere(t, db, &models.AuditLog{}, "resource_data::text LIKE ?", "%"+secret+"%"),
+			"audit_logs must not contain %q after account deletion", secret)
+	}
+	for _, id := range []uuid.UUID{oldTx.ID, outgoing.ID, incoming.ID} {
+		assert.Equal(t, int64(1), countWhere(t, db, &models.AuditLog{}, "resource_id = ? AND resource_data::text = '{}'", id), "snapshot is emptied, row kept")
+	}
+	assert.Equal(t, int64(1), countWhere(t, db, &models.AuditLog{}, "resource_id = ? AND resource_data::text LIKE '%REC-TX-NOTE%'", foreignTx.ID),
+		"another user's transaction snapshot keeps its data")
+	// The trail itself stays: the old row and the account_deleted entry.
+	assert.Equal(t, int64(1), countWhere(t, db, &models.AuditLog{}, "resource_id = ?", old.ID), "earlier audit row is kept, emptied")
+	assert.Equal(t, int64(1), countWhere(t, db, &models.AuditLog{}, "action = ?", "account_deleted"))
 }

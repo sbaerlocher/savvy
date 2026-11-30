@@ -139,12 +139,19 @@
 		if (!card) return;
 		try {
 			const response = await cardsApi.update(cardId, {
-				merchant_id: editMerchantId || undefined,
-				program: editProgram || undefined,
+				// Empty strings are sent on purpose: the API keeps a field that is
+				// absent and clears one that is empty.
+				// Only sent when changed: '' removes the merchant, and resources that
+				// carry just a merchant name must not lose it on an unrelated edit.
+				merchant_id:
+					editMerchantId !== (card.merchant?.id || '')
+						? editMerchantId
+						: undefined,
+				program: editProgram,
 				card_number: editCardNumber,
 				barcode_type: editBarcodeType,
 				status: editStatus,
-				notes: editNotes || undefined
+				notes: editNotes
 			});
 
 			// Ensure permissions are set from the response

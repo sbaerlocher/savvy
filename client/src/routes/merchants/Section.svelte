@@ -15,6 +15,7 @@
 		deriveMerchantOverview,
 		type MerchantOverview
 	} from '#lib/utils/merchant-aggregator.js';
+	import { formatBalances } from '#lib/utils/currency.js';
 	import { onMount } from 'svelte';
 	import { get } from 'svelte/store';
 	import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
@@ -25,13 +26,11 @@
 	// Bound up to the page: the count eyebrow renders in the PageShell title
 	// row, while the list data it derives from lives here.
 	let {
-		// eslint-disable-next-line no-useless-assignment -- write-only bindable, read by the page
 		eyebrow = $bindable(),
 		// The desktop filter button lives on the page's title row; the panel it
 		// opens is this section's, so the open flag and the applied-filter
 		// indicator are bound across.
 		filterOpen = $bindable(false),
-		// eslint-disable-next-line no-useless-assignment -- write-only bindable, read by the page
 		filtersActive = $bindable(false)
 	}: {
 		eyebrow?: string;
@@ -213,10 +212,6 @@
 			m.gift_cards_count +
 			m.gift_cards_inactive_count
 		);
-	}
-
-	function formatBalance(balance: number): string {
-		return balance.toFixed(2);
 	}
 
 	function loadFilters() {
@@ -850,7 +845,7 @@
 											? 'max-sm:text-label max-sm:tabular-nums'
 											: ''}"
 									>
-										CHF {formatBalance(merchant.total_gift_card_balance)}
+										{formatBalances(merchant.gift_card_balances)}
 									</span>
 								{/if}
 							</div>

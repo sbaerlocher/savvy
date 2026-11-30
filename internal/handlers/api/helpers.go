@@ -126,6 +126,20 @@ func resolveMerchant(
 	return nil, "", errors.New("resolve merchant: neither merchant_id nor new_merchant_name provided")
 }
 
+// resolveRequiredMerchantUpdate is resolveMerchantUpdate for resources that
+// cannot exist without a merchant (vouchers, gift cards): an emptied merchant
+// is a client error instead of a cleared relation.
+func resolveRequiredMerchantUpdate(
+	c *echo.Context,
+	merchantService services.MerchantServiceInterface,
+	merchantIDStr string,
+) (*uuid.UUID, string, error) {
+	if strings.TrimSpace(merchantIDStr) == "" {
+		return nil, "", writeBadRequest(c, "missing_merchant", "Merchant is required")
+	}
+	return resolveMerchantUpdate(c, merchantService, merchantIDStr)
+}
+
 // resolveMerchantUpdate resolves a merchant update from a request field value.
 // An empty string removes the merchant association. A valid UUID looks up the merchant.
 // Returns (merchantID, merchantName, error). If error is non-nil, the response has been sent.

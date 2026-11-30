@@ -14,7 +14,7 @@
 		type BarcodeDetectorWrapper
 	} from '#lib/utils/barcode-detector.js';
 	import { portal } from '#lib/actions/portal.js';
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 
 	const componentLogger = logger.child('BarcodeScanner');
 
@@ -68,8 +68,22 @@
 		}
 	});
 
+	// Covers unmounting while the scanner is open (route change, browser back).
+	onDestroy(() => stopScanning());
+
+	function releaseStream() {
+		mediaStream?.getTracks().forEach((track) => track.stop());
+		mediaStream = null;
+	}
+
+	// Identifies the current startScanning() run. Closing and reopening the
+	// scanner while a run is still awaiting the camera starts a second run; the
+	// older one must then leave the shared state (and the newer stream) alone.
+	let scanRun = 0;
+
 	async function startScanning() {
 		if (isScanning) return;
+		const run = ++scanRun;
 
 		try {
 			isInitializing = true;
@@ -94,13 +108,22 @@
 				});
 			}
 
-			mediaStream = await navigator.mediaDevices.getUserMedia({
+			const stream = await navigator.mediaDevices.getUserMedia({
 				video: {
 					facingMode: 'environment',
 					width: { ideal: 1280 },
 					height: { ideal: 720 }
 				}
 			});
+
+			// The scanner was closed or unmounted while the permission prompt was
+			// pending (stopScanning() ran before the stream existed), or it was
+			// reopened and a newer run owns it now.
+			if (run !== scanRun || !open || !isScanning) {
+				stream.getTracks().forEach((track) => track.stop());
+				return;
+			}
+			mediaStream = stream;
 
 			if (!videoElement) {
 				throw new Error('Video element not found');
@@ -139,6 +162,14 @@
 				};
 			});
 
+			// A newer run owns the scanner and the stream; do not touch either.
+			if (run !== scanRun) return;
+
+			if (!open || !isScanning || !videoElement) {
+				releaseStream();
+				return;
+			}
+
 			componentLogger.info('Video ready:', {
 				width: videoElement.videoWidth,
 				height: videoElement.videoHeight,
@@ -164,6 +195,9 @@
 			startScanningLoop();
 			checkTorchSupport();
 		} catch (err) {
+			// A stale run failing must not tear down the run that replaced it.
+			if (run !== scanRun) return;
+			releaseStream();
 			componentLogger.error('Scanner error:', err);
 			const errorName = err instanceof Error ? err.name : '';
 			const errorMessage =

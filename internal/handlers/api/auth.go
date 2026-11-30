@@ -122,39 +122,38 @@ func (h *AuthHandler) Login(c *echo.Context) error {
 	// Always run bcrypt comparison, even if user doesn't exist
 	// This prevents timing attacks that reveal whether an email exists
 	var passwordHash string
+	locked := false
 	if err != nil {
 		// User not found - use the pre-generated dummy hash to maintain constant time
 		passwordHash = dummyPasswordHash
 	} else {
 		passwordHash = user.PasswordHash
+		locked = user.IsLocked(time.Now())
 
-		// Check if account is locked
-		if user.LockedUntil != nil && user.LockedUntil.After(time.Now()) {
-			return c.JSON(http.StatusForbidden, ErrorResponse{
-				Error:   "account_locked",
-				Message: "Account temporarily locked due to multiple failed login attempts. Please try again later.",
-			})
+		// Reserve the attempt before the password is checked: concurrent
+		// requests all see the same unlocked copy above, only the atomic
+		// reservation bounds a burst. Attempts during a lock are not counted
+		// (the statement skips a locked account): extending the lock on every
+		// attempt would let anyone keep an account locked indefinitely. A
+		// refused or failed reservation is treated as locked (fail closed).
+		if !locked {
+			reserved, reserveErr := h.userService.RecordFailedLogin(c.Request().Context(), user.ID)
+			if reserveErr != nil {
+				slog.Error("Failed to reserve login attempt", "email", user.Email, "error", reserveErr) // #nosec G706 -- structured logging, not injectable
+			}
+			locked = reserveErr != nil || !reserved
 		}
 	}
 
 	// Always perform bcrypt comparison (constant time operation)
 	bcryptErr := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(password))
 
-	// Only proceed if both user exists AND password matches
-	if err != nil || bcryptErr != nil {
+	// Only proceed if the user exists, the password matches AND the account is not locked.
+	// A locked account gets the same response as wrong credentials, so the lock
+	// does not reveal that the email exists. A wrong password stays counted by
+	// the reservation above.
+	if err != nil || bcryptErr != nil || locked {
 		metrics.RecordLoginAttempt("failure")
-
-		// Increment failed login attempts for existing users
-		if user != nil {
-			user.FailedLoginAttempts++
-			if user.FailedLoginAttempts >= 5 {
-				lockUntil := time.Now().Add(15 * time.Minute)
-				user.LockedUntil = &lockUntil
-			}
-			if updateErr := h.userService.UpdateUser(c.Request().Context(), user); updateErr != nil {
-				slog.Error("Failed to update failed login attempts", "email", user.Email, "error", updateErr) // #nosec G706 -- structured logging, not injectable
-			}
-		}
 
 		return c.JSON(http.StatusUnauthorized, ErrorResponse{
 			Error:   "invalid_credentials",
@@ -163,15 +162,6 @@ func (h *AuthHandler) Login(c *echo.Context) error {
 	}
 
 	metrics.RecordLoginAttempt("success")
-
-	// Reset failed login attempts on successful login
-	if user.FailedLoginAttempts > 0 || user.LockedUntil != nil {
-		user.FailedLoginAttempts = 0
-		user.LockedUntil = nil
-		if updateErr := h.userService.UpdateUser(c.Request().Context(), user); updateErr != nil {
-			slog.Error("Failed to reset login attempts", "email", user.Email, "error", updateErr) // #nosec G706 -- structured logging, not injectable
-		}
-	}
 
 	// Check if user has 2FA enabled
 	if h.totpService != nil {
@@ -188,6 +178,14 @@ func (h *AuthHandler) Login(c *echo.Context) error {
 		}
 
 		if totpEnabled {
+			// The password was correct, so its reserved attempt is given back
+			// without resetting the counter, which also bounds second-factor
+			// guesses. Kept counted, it would lock out a user whose correct
+			// password came on the last allowed attempt.
+			if releaseErr := h.userService.ReleaseFailedLogin(c.Request().Context(), user.ID); releaseErr != nil {
+				slog.Error("Failed to release login attempt", "email", user.Email, "error", releaseErr) // #nosec G706 -- structured logging, not injectable
+			}
+
 			// Create a partial session with pending 2FA
 			if _, sessionErr := middleware.Create2FAPendingSession(c, user.ID.String()); sessionErr != nil {
 				slog.Error("Failed to create 2FA pending session", "error", sessionErr)
@@ -201,6 +199,14 @@ func (h *AuthHandler) Login(c *echo.Context) error {
 				"requires_2fa": true,
 			})
 		}
+	}
+
+	// Reset failed login attempts on successful login. With 2FA enabled this
+	// point is not reached: the counter also bounds second-factor guesses per
+	// user and is only reset once the 2FA challenge succeeds. Unconditional:
+	// the reservation always leaves an attempt to clear.
+	if updateErr := h.userService.ResetFailedLogins(c.Request().Context(), user.ID); updateErr != nil {
+		slog.Error("Failed to reset login attempts", "email", user.Email, "error", updateErr) // #nosec G706 -- structured logging, not injectable
 	}
 
 	// Create authenticated session (regenerates to prevent session fixation)

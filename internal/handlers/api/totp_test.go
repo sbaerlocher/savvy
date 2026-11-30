@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"savvy/internal/middleware"
+	"savvy/internal/mocks"
 	"savvy/internal/models"
 	"savvy/internal/services"
 )
@@ -72,7 +74,13 @@ func (m *MockTOTPServiceInterface) RegenerateBackupCodes(ctx context.Context, us
 
 func setupTOTPTest() (*TOTPHandler, *MockTOTPServiceInterface) {
 	mockService := new(MockTOTPServiceInterface)
-	handler := NewTOTPHandler(mockService)
+	// The login challenge loads the pending user for the per-user attempt
+	// counter; tests that do not care get an unlocked user.
+	mockUserService := new(mocks.MockUserServiceInterface)
+	mockUserService.On("GetUserByID", mock.Anything, mock.Anything).Return(&models.User{}, nil).Maybe()
+	mockUserService.On("RecordFailedLogin", mock.Anything, mock.Anything).Return(true, nil).Maybe()
+	mockUserService.On("ResetFailedLogins", mock.Anything, mock.Anything).Return(nil).Maybe()
+	handler := NewTOTPHandler(mockService, mockUserService)
 	return handler, mockService
 }
 
@@ -463,6 +471,166 @@ func TestTOTPHandler_Challenge_InvalidCode(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &response)
 	assert.Equal(t, "invalid_code", response.Error)
 	mockService.AssertExpectations(t)
+}
+
+// A new login resets the per-session counter, so failed codes must be counted
+// on the user and a locked user must not get another guess.
+func TestTOTPHandler_Challenge_FailuresLockUserAcrossSessions(t *testing.T) {
+	mockService := new(MockTOTPServiceInterface)
+	mockUserService := new(mocks.MockUserServiceInterface)
+	handler := NewTOTPHandler(mockService, mockUserService)
+	initSessionStore()
+
+	userID := uuid.New()
+	user := &models.User{ID: userID, FailedLoginAttempts: 4}
+	mockUserService.On("GetUserByID", mock.Anything, userID).Return(user, nil)
+	// The count lives in the database; the stub plays the fifth attempt being
+	// reserved and locking the account, which the next GetUserByID then reports.
+	mockUserService.On("RecordFailedLogin", mock.Anything, userID).Run(func(mock.Arguments) {
+		user.RecordFailedLogin(time.Now())
+	}).Return(true, nil).Once()
+	mockService.On("Verify", mock.Anything, userID, "000000").Return(false, nil).Once()
+
+	challenge := func() int {
+		c, rec := createTestContext(http.MethodPost, "/api/v1/auth/2fa/challenge", `{"code":"000000"}`)
+		// Fresh pending session, as created by a new password login
+		session, _ := middleware.Store.Get(c.Request(), "session")
+		session.Values["2fa_pending_user_id"] = userID.String()
+		session.Values["2fa_pending_created_at"] = time.Now().Unix()
+		_ = session.Save(c.Request(), c.Response())
+
+		assert.NoError(t, handler.Challenge(c))
+		return rec.Code
+	}
+
+	assert.Equal(t, http.StatusUnauthorized, challenge())
+	// Second pending session: the user is locked, the code is not even checked
+	assert.Equal(t, http.StatusTooManyRequests, challenge())
+
+	mockService.AssertExpectations(t)
+	mockUserService.AssertExpectations(t)
+}
+
+// challengeWithUserService runs one challenge with a fresh pending session
+// against the given user service stub.
+func challengeWithUserService(t *testing.T, mockService *MockTOTPServiceInterface, mockUserService *mocks.MockUserServiceInterface, userID uuid.UUID) (int, string) {
+	t.Helper()
+	handler := NewTOTPHandler(mockService, mockUserService)
+	initSessionStore()
+
+	c, rec := createTestContext(http.MethodPost, "/api/v1/auth/2fa/challenge", `{"code":"123456"}`)
+	session, _ := middleware.Store.Get(c.Request(), "session")
+	session.Values["2fa_pending_user_id"] = userID.String()
+	session.Values["2fa_pending_created_at"] = time.Now().Unix()
+	_ = session.Save(c.Request(), c.Response())
+
+	assert.NoError(t, handler.Challenge(c))
+
+	var response ErrorResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &response)
+	return rec.Code, response.Error
+}
+
+// Concurrent challenges all load the user before any failure is recorded, so
+// the loaded copy still looks unlocked. The attempt is reserved atomically
+// before the code is checked; a refused reservation must not reach Verify.
+func TestTOTPHandler_Challenge_RefusedReservationDoesNotVerify(t *testing.T) {
+	mockService := new(MockTOTPServiceInterface)
+	mockUserService := new(mocks.MockUserServiceInterface)
+	userID := uuid.New()
+
+	mockUserService.On("GetUserByID", mock.Anything, userID).
+		Return(&models.User{ID: userID, FailedLoginAttempts: models.MaxFailedLoginAttempts - 1}, nil)
+	mockUserService.On("RecordFailedLogin", mock.Anything, userID).Return(false, nil).Once()
+
+	code, errCode := challengeWithUserService(t, mockService, mockUserService, userID)
+
+	assert.Equal(t, http.StatusTooManyRequests, code)
+	assert.Equal(t, "too_many_attempts", errCode)
+	mockService.AssertNotCalled(t, "Verify", mock.Anything, mock.Anything, mock.Anything)
+	mockUserService.AssertExpectations(t)
+	mockUserService.AssertNotCalled(t, "ResetFailedLogins", mock.Anything, mock.Anything)
+}
+
+// A reservation that cannot be stored must not turn into a free guess.
+func TestTOTPHandler_Challenge_ReservationErrorDoesNotVerify(t *testing.T) {
+	mockService := new(MockTOTPServiceInterface)
+	mockUserService := new(mocks.MockUserServiceInterface)
+	userID := uuid.New()
+
+	mockUserService.On("GetUserByID", mock.Anything, userID).Return(&models.User{ID: userID}, nil)
+	mockUserService.On("RecordFailedLogin", mock.Anything, userID).Return(false, errors.New("database error")).Once()
+
+	code, errCode := challengeWithUserService(t, mockService, mockUserService, userID)
+
+	assert.Equal(t, http.StatusInternalServerError, code)
+	assert.Equal(t, "server_error", errCode)
+	mockService.AssertNotCalled(t, "Verify", mock.Anything, mock.Anything, mock.Anything)
+	mockUserService.AssertExpectations(t)
+}
+
+// The reservation is counted even for a correct code, so success always
+// resets, also when the loaded copy shows no failed attempts.
+func TestTOTPHandler_Challenge_SuccessResetsReservedAttempt(t *testing.T) {
+	mockService := new(MockTOTPServiceInterface)
+	mockUserService := new(mocks.MockUserServiceInterface)
+	userID := uuid.New()
+
+	mockUserService.On("GetUserByID", mock.Anything, userID).Return(&models.User{ID: userID}, nil)
+	mockUserService.On("RecordFailedLogin", mock.Anything, userID).Return(true, nil).Once()
+	mockUserService.On("ResetFailedLogins", mock.Anything, userID).Return(nil).Once()
+	mockService.On("Verify", mock.Anything, userID, "123456").Return(true, nil).Once()
+
+	code, _ := challengeWithUserService(t, mockService, mockUserService, userID)
+
+	assert.Equal(t, http.StatusOK, code)
+	mockService.AssertExpectations(t)
+	mockUserService.AssertExpectations(t)
+}
+
+// A user deleted after the password step can never finish the challenge: the
+// answer is 401 and the pending session is gone, not a 500 that invites retries.
+func TestTOTPHandler_Challenge_DeletedUserEndsPendingSession(t *testing.T) {
+	mockService := new(MockTOTPServiceInterface)
+	mockUserService := new(mocks.MockUserServiceInterface)
+	handler := NewTOTPHandler(mockService, mockUserService)
+	initSessionStore()
+	userID := uuid.New()
+
+	mockUserService.On("GetUserByID", mock.Anything, userID).
+		Return(nil, fmt.Errorf("get user %s: %w", userID, services.ErrUserNotFound)).Once()
+
+	c, rec := createTestContext(http.MethodPost, "/api/v1/auth/2fa/challenge", `{"code":"123456"}`)
+	session, _ := middleware.Store.Get(c.Request(), "session")
+	session.Values["2fa_pending_user_id"] = userID.String()
+	session.Values["2fa_pending_created_at"] = time.Now().Unix()
+	_ = session.Save(c.Request(), c.Response())
+
+	assert.NoError(t, handler.Challenge(c))
+
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	var response ErrorResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &response)
+	assert.Equal(t, "session_expired", response.Error)
+	assert.Empty(t, middleware.GetSession2FAPendingUserID(session), "the pending session must be destroyed")
+	mockUserService.AssertExpectations(t)
+	mockUserService.AssertNotCalled(t, "RecordFailedLogin", mock.Anything, mock.Anything)
+	mockService.AssertNotCalled(t, "Verify", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// Any other load error keeps failing closed with 500.
+func TestTOTPHandler_Challenge_UserLoadErrorFailsClosed(t *testing.T) {
+	mockService := new(MockTOTPServiceInterface)
+	mockUserService := new(mocks.MockUserServiceInterface)
+	userID := uuid.New()
+
+	mockUserService.On("GetUserByID", mock.Anything, userID).Return(nil, errors.New("database error")).Once()
+
+	code, errCode := challengeWithUserService(t, mockService, mockUserService, userID)
+
+	assert.Equal(t, http.StatusInternalServerError, code)
+	assert.Equal(t, "server_error", errCode)
+	mockService.AssertNotCalled(t, "Verify", mock.Anything, mock.Anything, mock.Anything)
 }
 
 func TestTOTPHandler_Challenge_NoSession(t *testing.T) {

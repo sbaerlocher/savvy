@@ -18,7 +18,10 @@ export interface MerchantOverview {
 	vouchers_inactive_count: number;
 	gift_cards_count: number;
 	gift_cards_inactive_count: number;
+	/** Sum across currencies: only meaningful for sorting, never for display. */
 	total_gift_card_balance: number;
+	/** Gift card balance per currency code. */
+	gift_card_balances: Record<string, number>;
 }
 
 interface MerchantEntry {
@@ -30,6 +33,7 @@ interface MerchantEntry {
 	gift_cards_count: number;
 	gift_cards_inactive_count: number;
 	total_gift_card_balance: number;
+	gift_card_balances: Record<string, number>;
 }
 
 /**
@@ -54,7 +58,8 @@ export function deriveMerchantOverview(
 			vouchers_inactive_count: 0,
 			gift_cards_count: 0,
 			gift_cards_inactive_count: 0,
-			total_gift_card_balance: 0
+			total_gift_card_balance: 0,
+			gift_card_balances: {}
 		};
 	}
 
@@ -110,7 +115,12 @@ export function deriveMerchantOverview(
 				} else {
 					entry.gift_cards_inactive_count++;
 				}
-				entry.total_gift_card_balance += giftCard.current_balance ?? 0;
+				const balance = giftCard.current_balance ?? 0;
+				entry.total_gift_card_balance += balance;
+				if (balance !== 0 && giftCard.currency) {
+					entry.gift_card_balances[giftCard.currency] =
+						(entry.gift_card_balances[giftCard.currency] ?? 0) + balance;
+				}
 			}
 		}
 	}

@@ -21,6 +21,11 @@ import (
 // maxImportItems is the maximum total number of items allowed in a single import request.
 const maxImportItems = 5000
 
+// maxCSVImportRows caps the data rows of one CSV import. It matches the item
+// limit the JSON import endpoint enforces; every row costs a merchant lookup
+// (or insert into the shared merchants table) plus a resource insert.
+const maxCSVImportRows = 500
+
 // ImportResult contains the result of an import operation.
 type ImportResult struct {
 	CardsImported     int           `json:"cards_imported"`
@@ -95,6 +100,9 @@ func (s *ImportService) ImportJSON(ctx context.Context, userID uuid.UUID, data *
 	}
 
 	totalItems := len(data.Cards) + len(data.Vouchers) + len(data.GiftCards)
+	for i := range data.GiftCards {
+		totalItems += len(data.GiftCards[i].Transactions)
+	}
 	if totalItems > maxImportItems {
 		return nil, fmt.Errorf("import exceeds maximum of %d items (got %d)", maxImportItems, totalItems)
 	}
@@ -238,6 +246,18 @@ func (s *ImportService) ImportJSON(ctx context.Context, userID uuid.UUID, data *
 			continue
 		}
 
+		// Validate the transaction history before anything is written.
+		transactions, err := parseImportTransactions(egc.Transactions, egc.InitialBalance)
+		if err != nil {
+			result.Errors = append(result.Errors, ImportError{
+				Row:     i + 1,
+				Field:   "transactions",
+				Message: fmt.Sprintf("Gift card %q: %v", egc.CardNumber, err),
+			})
+			result.Skipped++
+			continue
+		}
+
 		merchantID, err := s.resolveMerchant(ctx, egc.MerchantName)
 		if err != nil {
 			result.Errors = append(result.Errors, ImportError{
@@ -284,10 +304,79 @@ func (s *ImportService) ImportJSON(ctx context.Context, userID uuid.UUID, data *
 			result.Skipped++
 			continue
 		}
+
+		if err := s.importGiftCardTransactions(ctx, userID, giftCard.ID, transactions); err != nil {
+			slog.WarnContext(ctx, "import gift card transactions failed", "card_number", logsafe.String(egc.CardNumber), "error", logsafe.Error(err))
+			result.Errors = append(result.Errors, ImportError{
+				Row:     i + 1,
+				Field:   "transactions",
+				Message: fmt.Sprintf("Gift card %q: %s", egc.CardNumber, sanitizeImportError(err)),
+			})
+			result.Skipped++
+			continue
+		}
 		result.GiftCardsImported++
 	}
 
 	return result, nil
+}
+
+// parseImportTransactions converts the exported transactions of one gift card
+// and rejects a history that could not have produced a non-negative balance.
+func parseImportTransactions(exported []ExportGiftCardTransaction, initialBalance float64) ([]models.GiftCardTransaction, error) {
+	transactions := make([]models.GiftCardTransaction, 0, len(exported))
+	var spent float64
+	for i, et := range exported {
+		if err := validation.ValidateTransactionAmount(et.Amount); err != nil {
+			return nil, fmt.Errorf("transaction %d: %w", i+1, err)
+		}
+		if et.Amount < 0 {
+			return nil, fmt.Errorf("transaction %d: amount must be positive", i+1)
+		}
+		if et.Description != "" {
+			if err := validation.ValidateStringLength(et.Description, "description"); err != nil {
+				return nil, fmt.Errorf("transaction %d: %w", i+1, err)
+			}
+		}
+		date := time.Now()
+		if et.TransactionDate != "" {
+			parsed, err := time.Parse(time.RFC3339, et.TransactionDate)
+			if err != nil {
+				return nil, fmt.Errorf("transaction %d: invalid transaction_date date format (use RFC3339)", i+1)
+			}
+			date = parsed
+		}
+		spent += et.Amount
+		transactions = append(transactions, models.GiftCardTransaction{
+			Amount:          et.Amount,
+			Description:     et.Description,
+			TransactionDate: date,
+		})
+	}
+	// Half a cent of tolerance for float summation of two-decimal amounts.
+	if spent > initialBalance+0.005 {
+		return nil, errors.New("transactions exceed initial_balance")
+	}
+	return transactions, nil
+}
+
+// importGiftCardTransactions restores the transaction history of a freshly
+// imported gift card; the recalculate_gift_card_balance trigger derives
+// current_balance from it. If a transaction cannot be written, the gift card
+// is removed again: a card without its full history would show more balance
+// than it has.
+func (s *ImportService) importGiftCardTransactions(ctx context.Context, userID, giftCardID uuid.UUID, transactions []models.GiftCardTransaction) error {
+	for i := range transactions {
+		transactions[i].GiftCardID = giftCardID
+		transactions[i].CreatedByUserID = &userID
+		if err := s.giftCardService.CreateTransaction(ctx, &transactions[i]); err != nil {
+			if delErr := s.giftCardService.DeleteGiftCard(ctx, giftCardID); delErr != nil {
+				return fmt.Errorf("transaction %d failed and the gift card could not be removed, its balance is too high: %w", i+1, delErr)
+			}
+			return fmt.Errorf("transaction %d: %w", i+1, err)
+		}
+	}
+	return nil
 }
 
 // ImportCardsCSV imports cards from a CSV reader.
@@ -629,7 +718,15 @@ func readCSV(reader io.Reader) ([][]string, error) {
 	r := csv.NewReader(reader)
 	r.TrimLeadingSpace = true
 	r.LazyQuotes = true
-	return r.ReadAll()
+	records, err := r.ReadAll()
+	if err != nil {
+		return nil, err
+	}
+	// The first record is the header.
+	if len(records)-1 > maxCSVImportRows {
+		return nil, fmt.Errorf("import exceeds maximum of %d rows (got %d)", maxCSVImportRows, len(records)-1)
+	}
+	return records, nil
 }
 
 func normalizeCSVHeader(header []string) []string {

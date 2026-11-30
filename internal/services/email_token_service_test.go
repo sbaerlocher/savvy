@@ -66,6 +66,14 @@ func (m *MockUserRepoForToken) GetByID(ctx context.Context, id uuid.UUID) (*mode
 	return args.Get(0).(*models.User), args.Error(1)
 }
 
+func (m *MockUserRepoForToken) GetByOAuthSubject(ctx context.Context, issuer, subject string) (*models.User, error) {
+	args := m.Called(ctx, issuer, subject)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.User), args.Error(1)
+}
+
 func (m *MockUserRepoForToken) GetByEmail(ctx context.Context, email string) (*models.User, error) {
 	args := m.Called(ctx, email)
 	if args.Get(0) == nil {
@@ -80,6 +88,23 @@ func (m *MockUserRepoForToken) Create(ctx context.Context, user *models.User) er
 
 func (m *MockUserRepoForToken) Update(ctx context.Context, user *models.User) error {
 	return m.Called(ctx, user).Error(0)
+}
+
+func (m *MockUserRepoForToken) UpdateOAuthProfile(ctx context.Context, user *models.User) error {
+	return m.Called(ctx, user).Error(0)
+}
+
+func (m *MockUserRepoForToken) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) (bool, error) {
+	args := m.Called(ctx, id, now)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockUserRepoForToken) ReleaseFailedLogin(ctx context.Context, id uuid.UUID) error {
+	return m.Called(ctx, id).Error(0)
+}
+
+func (m *MockUserRepoForToken) ResetFailedLogins(ctx context.Context, id uuid.UUID) error {
+	return m.Called(ctx, id).Error(0)
 }
 
 func (m *MockUserRepoForToken) GetAll(ctx context.Context) ([]models.User, error) {

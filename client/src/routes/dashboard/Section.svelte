@@ -2,11 +2,15 @@
 	import { onMount } from 'svelte';
 	import { authStore } from '#lib/stores/auth.js';
 	import { t } from '#lib/stores/i18n.js';
-	import { dashboardApi } from '#lib/api/index.js';
+	import { dashboardApi, giftCardsApi } from '#lib/api/index.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { logger } from '#lib/utils/logger.js';
 	import { platform } from '#lib/utils/platform.js';
+	import {
+		formatBalances,
+		sumBalancesByCurrency
+	} from '#lib/utils/currency.js';
 	import Skeleton from '#lib/components/ui/Skeleton.svelte';
 	import SectionLabel from '#lib/components/ui/SectionLabel.svelte';
 	import FavoritesSection from '#lib/components/dashboard/FavoritesSection.svelte';
@@ -19,13 +23,13 @@
 	// (eyebrowAside/actions) and the stats feed the title-row tiles on desktop,
 	// while the loading itself lives here.
 	let {
-		// eslint-disable-next-line no-useless-assignment -- write-only bindable, read by the page
 		isRefreshing = $bindable(false),
-		// eslint-disable-next-line no-useless-assignment -- write-only bindable, read by the page
-		stats = $bindable(null)
+		stats = $bindable(null),
+		balanceLabel = $bindable('')
 	}: {
 		isRefreshing?: boolean;
 		stats?: DashboardResponse['stats'] | null;
+		balanceLabel?: string;
 	} = $props();
 
 	const IS_DESKTOP = platform === 'other';
@@ -33,6 +37,26 @@
 	$effect(() => {
 		stats = data?.stats ?? null;
 	});
+
+	// `stats.total_balance` adds up all currencies, so the balance tile is
+	// built per currency from the gift cards themselves. `null` until loaded.
+	let balances = $state<Record<string, number> | null>(null);
+	const balanceText = $derived(
+		balances === null ? '–' : formatBalances(balances, 0) || '0'
+	);
+
+	$effect(() => {
+		balanceLabel = balanceText;
+	});
+
+	async function loadBalances() {
+		try {
+			const response = await giftCardsApi.list();
+			balances = sumBalancesByCurrency(response.gift_cards ?? []);
+		} catch (err) {
+			pageLogger.error('Failed to load gift card balances', { error: err });
+		}
+	}
 
 	const pageLogger = logger.child('DashboardPage');
 
@@ -86,6 +110,9 @@
 	async function loadDashboard() {
 		isLoading = true;
 		error = null;
+		// Not awaited: the tile fills in on its own. Started here so the retry
+		// button reloads the balances as well.
+		void loadBalances();
 		try {
 			// Phase 1: Show cached data immediately
 			const cached = await dashboardApi.getCached();
@@ -159,9 +186,7 @@
 			<div class="grid grid-cols-2 gap-3">
 				<div data-testid="dashboard-stat-balance" class={statTileClass}>
 					<p class={statValueClass}>
-						<!-- `?? 0` only narrows the type: this renders inside the
-					     `{:else if data}` branch, but TS cannot always see that. -->
-						CHF {Math.round(data?.stats.total_balance ?? 0)}
+						{balanceText}
 					</p>
 					<p class={statLabelClass}>
 						{$t('dashboard.totalBalanceShort')}

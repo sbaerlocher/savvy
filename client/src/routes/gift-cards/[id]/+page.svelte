@@ -150,14 +150,23 @@
 		if (!giftCard || !giftCardId) return;
 		try {
 			const response = await giftCardsApi.update(giftCardId, {
-				merchant_id: editMerchantId || undefined,
+				// Empty strings are sent on purpose: the API keeps a field that is
+				// absent and clears one that is empty.
+				// Only sent when changed: a gift card needs a merchant, so the API
+				// rejects '' with a 400, and resources that carry just a merchant name
+				// must not trip over that on an unrelated edit.
+				merchant_id:
+					editMerchantId !== (giftCard.merchant?.id || '')
+						? editMerchantId
+						: undefined,
 				card_number: editCardNumber,
 				initial_balance: editInitialBalance,
 				currency: editCurrency,
-				pin: editPin || undefined,
+				pin: editPin,
 				barcode_type: editBarcodeType,
-				expires_at: editExpiresAt ? `${editExpiresAt}T00:00:00Z` : undefined,
-				notes: editNotes || undefined
+				// End of day, so the card stays valid through its last day (as vouchers).
+				expires_at: editExpiresAt ? `${editExpiresAt}T23:59:59Z` : '',
+				notes: editNotes
 			});
 
 			// Ensure permissions are set from the response

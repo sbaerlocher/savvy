@@ -17,6 +17,8 @@ type User struct {
 	LastName                  string     `gorm:"not null" json:"last_name"`
 	Role                      string     `gorm:"default:user;not null" json:"role"`
 	AuthProvider              string     `gorm:"default:local;not null" json:"auth_provider"`      // "local" or "oauth"
+	OAuthSubject              *string    `gorm:"column:oauth_subject" json:"-"`                    // OIDC "sub" claim bound to this account (nil = not bound)
+	OAuthIssuer               *string    `gorm:"column:oauth_issuer" json:"-"`                     // OIDC "iss" claim the subject belongs to
 	Language                  string     `gorm:"default:de;not null" json:"language"`              // User's preferred language (de, en, fr)
 	PushNotificationsEnabled  bool       `gorm:"default:false" json:"push_notifications_enabled"`  // Global push notifications channel (enabled on first push subscription)
 	EmailNotificationsEnabled bool       `gorm:"default:false" json:"email_notifications_enabled"` // Global email notifications channel (enabled on email verification)
@@ -49,6 +51,44 @@ func (u *User) DisplayName() string {
 // IsAdmin returns true if the user has admin role
 func (u *User) IsAdmin() bool {
 	return u.Role == "admin"
+}
+
+const (
+	// MaxFailedLoginAttempts is the number of failed attempts that locks the account.
+	MaxFailedLoginAttempts = 5
+	// AccountLockDuration is how long the account stays locked.
+	AccountLockDuration = 15 * time.Minute
+)
+
+// IsLocked reports whether the account is locked at the given time.
+func (u *User) IsLocked(now time.Time) bool {
+	return u.LockedUntil != nil && u.LockedUntil.After(now)
+}
+
+// RecordFailedLogin counts a failed authentication attempt (password or second
+// factor) and locks the account once the limit is reached. An expired lock
+// starts a fresh count, so a single failure cannot re-lock the account.
+func (u *User) RecordFailedLogin(now time.Time) {
+	if u.LockedUntil != nil && !u.LockedUntil.After(now) {
+		u.FailedLoginAttempts = 0
+		u.LockedUntil = nil
+	}
+	u.FailedLoginAttempts++
+	if u.FailedLoginAttempts >= MaxFailedLoginAttempts {
+		lockUntil := now.Add(AccountLockDuration)
+		u.LockedUntil = &lockUntil
+	}
+}
+
+// ResetFailedLogins clears the failed attempt counter and any lock.
+// It reports whether anything changed and the user needs saving.
+func (u *User) ResetFailedLogins() bool {
+	if u.FailedLoginAttempts == 0 && u.LockedUntil == nil {
+		return false
+	}
+	u.FailedLoginAttempts = 0
+	u.LockedUntil = nil
+	return true
 }
 
 // IsOAuthUser returns true if the user authenticated via OAuth

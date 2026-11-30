@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { formatDisplayDate, todayInputValue } from './date';
 
 describe('formatDisplayDate', () => {
@@ -32,7 +32,22 @@ describe('todayInputValue', () => {
 		expect(todayInputValue()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
 	});
 
-	it('equals the date-only part of the current ISO timestamp', () => {
-		expect(todayInputValue()).toBe(new Date().toISOString().split('T')[0]);
+	it('uses the local calendar day, not the UTC one', () => {
+		// 01:00 on the 15th in Tokyo is still the 14th in UTC. Node re-reads the
+		// zone when process.env.TZ is assigned.
+		const originalTZ = process.env.TZ;
+		process.env.TZ = 'Asia/Tokyo';
+		vi.useFakeTimers();
+		try {
+			vi.setSystemTime(new Date('2026-03-14T16:00:00Z'));
+			expect(todayInputValue()).toBe('2026-03-15');
+		} finally {
+			vi.useRealTimers();
+			if (originalTZ === undefined) {
+				delete process.env.TZ;
+			} else {
+				process.env.TZ = originalTZ;
+			}
+		}
 	});
 });

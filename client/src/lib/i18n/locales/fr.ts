@@ -175,6 +175,8 @@ export const fr: TranslationKeys = {
 		security: 'Sécurité',
 		notifications: 'Notifications',
 		logout: 'Déconnexion',
+		logoutFailed:
+			'La déconnexion a échoué. Vous êtes toujours connecté. Vérifiez votre connexion et réessayez.',
 		more: 'Plus',
 		admin: 'Administration',
 		adminUsers: 'Utilisateurs',

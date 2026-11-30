@@ -35,9 +35,25 @@ func (m *mockExportUserService) GetUserByEmail(_ context.Context, _ string) (*mo
 	return nil, nil
 }
 
+func (m *mockExportUserService) GetUserByOAuthSubject(_ context.Context, _, _ string) (*models.User, error) {
+	return nil, nil
+}
+
 func (m *mockExportUserService) CreateUser(_ context.Context, _ *models.User) error { return nil }
 
 func (m *mockExportUserService) UpdateUser(_ context.Context, _ *models.User) error { return nil }
+
+func (m *mockExportUserService) UpdateOAuthProfile(_ context.Context, _ *models.User) error {
+	return nil
+}
+
+func (m *mockExportUserService) RecordFailedLogin(_ context.Context, _ uuid.UUID) (bool, error) {
+	return true, nil
+}
+
+func (m *mockExportUserService) ReleaseFailedLogin(_ context.Context, _ uuid.UUID) error { return nil }
+
+func (m *mockExportUserService) ResetFailedLogins(_ context.Context, _ uuid.UUID) error { return nil }
 
 func (m *mockExportUserService) DeleteUser(_ context.Context, _ uuid.UUID) error { return nil }
 

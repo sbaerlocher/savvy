@@ -11,6 +11,19 @@ interface PushState {
 	isLoading: boolean;
 }
 
+/** Second step of `releaseDevice()`, chosen by the outcome of the logout. */
+export interface PushRelease {
+	/** The session has ended: drop the browser subscription. */
+	finish(): Promise<void>;
+	/** The logout failed: give the server its subscription back. */
+	undo(): Promise<void>;
+}
+
+const noopRelease: PushRelease = {
+	async finish() {},
+	async undo() {}
+};
+
 function createPushStore() {
 	const { subscribe, set, update } = writable<PushState>({
 		isSupported: false,
@@ -131,6 +144,65 @@ function createPushStore() {
 				update((s) => ({ ...s, isLoading: false }));
 				return false;
 			}
+		},
+
+		/**
+		 * Detach this browser from the signed-in user on logout, so the next
+		 * user of the device does not receive the previous user's notifications.
+		 *
+		 * Runs in two steps because the server call needs the session and the
+		 * logout can still fail afterwards: this removes the subscription on the
+		 * server only. The caller then calls `finish()` once the session has
+		 * ended (drops the browser subscription) or `undo()` when the logout
+		 * failed and the user stays signed in. Neither this nor the returned
+		 * functions throw, and none waits for a service worker that does not exist.
+		 */
+		async releaseDevice(): Promise<PushRelease> {
+			if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+				return noopRelease;
+			}
+
+			let subscription: PushSubscription | null | undefined;
+			let removedOnServer = false;
+			try {
+				const registration = await navigator.serviceWorker.getRegistration();
+				subscription = await registration?.pushManager?.getSubscription();
+				if (!subscription) return noopRelease;
+
+				await pushApi.unsubscribe(subscription.endpoint);
+				removedOnServer = true;
+			} catch (error) {
+				pushLogger.warn('Failed to remove push subscription on server', {
+					error
+				});
+			}
+			if (!subscription) return noopRelease;
+			const released = subscription;
+
+			return {
+				async finish() {
+					try {
+						// Dropping the browser subscription stops delivery even when
+						// the server call failed; the server prunes the dead endpoint
+						// on 410.
+						await released.unsubscribe();
+						update((s) => ({ ...s, isSubscribed: false }));
+					} catch (error) {
+						pushLogger.warn('Failed to release push subscription', { error });
+					}
+				},
+				async undo() {
+					if (!removedOnServer) return;
+					try {
+						// The browser subscription was never dropped; register it again.
+						await pushApi.subscribe(released);
+					} catch (error) {
+						pushLogger.warn('Failed to restore push subscription on server', {
+							error
+						});
+					}
+				}
+			};
 		},
 
 		async toggle(): Promise<boolean> {

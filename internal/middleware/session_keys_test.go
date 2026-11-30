@@ -107,16 +107,17 @@ func TestCreateUserSession_SetsUserIDAndTimestamp(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)
 
-	before := currentUnix()
+	before := time.Now()
 	sess, err := CreateUserSession(c, "user-abc")
-	after := currentUnix()
+	after := time.Now()
 
 	require.NoError(t, err)
 	assert.Equal(t, "user-abc", GetSessionUserID(sess))
 
-	ts := GetSessionCreatedAt(sess)
-	assert.GreaterOrEqual(t, ts, before)
-	assert.LessOrEqual(t, ts, after)
+	createdAt, ok := SessionCreatedTime(sess)
+	require.True(t, ok)
+	assert.False(t, createdAt.Before(before))
+	assert.False(t, createdAt.After(after))
 
 	// Should not have 2FA or impersonation keys
 	assert.Equal(t, "", GetSession2FAPendingUserID(sess))
@@ -199,6 +200,8 @@ func TestCreateImpersonationSession_SetsAllKeys(t *testing.T) {
 	assert.Equal(t, "target-user", GetSessionUserID(sess))
 	assert.Equal(t, "admin-user", GetSessionOriginalUserID(sess))
 	assert.Equal(t, "admin-user", GetSessionImpersonatedBy(sess))
+	// Needed by the stale-session check for users with PasswordChangedAt set
+	assert.NotZero(t, GetSessionCreatedAt(sess))
 }
 
 func TestStopImpersonationSession_RestoresAdmin(t *testing.T) {
@@ -215,9 +218,29 @@ func TestStopImpersonationSession_RestoresAdmin(t *testing.T) {
 	assert.Equal(t, "admin-user", GetSessionUserID(sess))
 	assert.Equal(t, "", GetSessionOriginalUserID(sess))
 	assert.Equal(t, "", GetSessionImpersonatedBy(sess))
+	assert.NotZero(t, GetSessionCreatedAt(sess))
 }
 
 // currentUnix returns the current Unix timestamp for time-window assertions.
 func currentUnix() int64 {
 	return time.Now().Unix()
+}
+
+func TestSessionCreatedTime_Encodings(t *testing.T) {
+	sess := sessions.NewSession(nil, "session")
+
+	_, ok := SessionCreatedTime(sess)
+	assert.False(t, ok, "missing stamp")
+
+	// Legacy sessions carry whole seconds
+	sess.Values[SessionKeySessionCreatedAt] = int64(1700000000)
+	got, ok := SessionCreatedTime(sess)
+	require.True(t, ok)
+	assert.True(t, got.Equal(time.Unix(1700000000, 0)))
+
+	stamp := time.Unix(1700000000, 400_000_000)
+	StampSessionCreatedAt(sess, stamp)
+	got, ok = SessionCreatedTime(sess)
+	require.True(t, ok)
+	assert.True(t, got.Equal(stamp))
 }

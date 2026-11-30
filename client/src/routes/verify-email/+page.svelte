@@ -29,6 +29,15 @@
 
 		status = 'loading';
 
+		// Same warm-up as /forgot-password: the csrf_token cookie only comes
+		// from /api/v1 responses, and this page can be the first thing a
+		// browser ever loads (mail link). The GET also replaces a stale cookie.
+		try {
+			await fetch('/api/v1/config');
+		} catch {
+			// Ignore: the mutation surfaces its own error
+		}
+
 		try {
 			await authApi.verifyEmail(token);
 			status = 'success';

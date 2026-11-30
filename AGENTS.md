@@ -56,7 +56,7 @@ This file serves as **central navigation** for AI agents. All details are organi
 - ✅ **SvelteKit SPA** - Modern TypeScript frontend with JSON API backend
 - ✅ **Progressive Web App** - Offline-first with service worker and caching
 - ✅ **Layered Architecture** - Clean separation with Handler → Service → Repository pattern
-- ✅ **Barcode Features** - bwip-js for server-side generation, barcode-detector polyfill for browser scanning
+- ✅ **Barcode Features** - bwip-js for client-side rendering, barcode-detector polyfill for browser scanning
 - ✅ **Granular Sharing** - Resource-specific permissions with transfer capabilities
 - ✅ **Batch Operations** - Bulk delete, share, transfer, export (max 50 items per request)
 - ✅ **Two-Factor Authentication** - TOTP with backup codes, QR code setup, rate-limited
@@ -79,7 +79,7 @@ Client (Browser) → SvelteKit SPA (TypeScript) → JSON API (/api/v1/*) → Go 
 
 ### 3. Making Code Changes
 
-**⚠️ CRITICAL RULE: ALWAYS use Docker for Development**
+**⚠️ CRITICAL RULE: ALWAYS use Docker for Development.**
 
 ```bash
 # ✅ CORRECT: Start the development stack with dde
@@ -365,7 +365,7 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
 
 **Core Tables (initSchema):**
 
-1. `users` - Users with Auth + `password_changed_at`
+1. `users` - Users with Auth + `password_changed_at` + `oauth_subject`/`oauth_issuer` (unique together)
 2. `merchants` - Merchants (central for all types)
 3. `cards` + `card_shares` - Customer Cards + Sharing
 4. `vouchers` + `voucher_shares` - Vouchers + Sharing (read-only)
@@ -376,7 +376,7 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
 6. `user_favorites` - **Polymorphic** Favorites (Cards, Vouchers, Gift Cards)
 7. `audit_logs` - Audit trail for all deletions
 8. `notifications` - **In-App Notifications** for Shares/Transfers/Reminders
-9. `user_totps` - **2FA/TOTP** config (encrypted secrets, hashed backup codes)
+9. `user_totps` - **2FA/TOTP** config (encrypted secrets, hashed backup codes, `last_used_step` replay guard)
 10. `email_tokens` - **Email Verification** & Password Reset tokens
 11. `push_subscriptions` - **Web Push** API subscriptions (VAPID)
 12. `expiry_reminder_sents` - Tracks sent **Expiry Reminders** (prevents duplicates)
@@ -423,7 +423,21 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
 - ✅ Bcrypt Password Hashing (DefaultCost)
 - ✅ CSRF Protection (Echo Middleware + SvelteKit Integration)
 - ✅ OAuth/OIDC Support (Provider-agnostic)
+  - Users are keyed on issuer + subject (`iss`, `sub`), never on email; a bound account is never rebound
+  - Linking a local account or granting admin via `OAUTH_ADMIN_EMAILS` requires `email_verified=true`
+  - Without a verified email the list is not evaluated: it grants nothing, and an existing admin keeps the
+    role only while the stored email is still on the list and the account was bound before that login.
+    The login that first binds an account by an unverified email drops a list-based admin role, so such
+    setups need `OAUTH_ADMIN_GROUP` or a provider that sends `email_verified=true`
+  - A changed issuer URL answers `account_conflict` and logs both issuers. Recovery: restore `OAUTH_ISSUER`,
+    or set `oauth_subject` and `oauth_issuer` to NULL for the affected users; they are bound again by
+    email on their next login
+  - A user with TOTP enabled is sent to `/login/2fa` after the provider login
 - ✅ Two-Factor Authentication (TOTP with AES-256-GCM encrypted secrets)
+  - A TOTP code is accepted once (login, enable, disable, backup code regeneration); the claim is a
+    conditional UPDATE, so it holds across replicas
+  - Login attempts are reserved with an atomic UPDATE before the password or code is checked; failed
+    ones count on the user's lockout (5 failures, 15 minutes)
 - ✅ Email Verification (token-based, SHA-256 hashed tokens)
 - ✅ Password Reset (secure token flow with expiration)
 - ✅ SQL Injection Prevention (GORM Parameterized Queries)
@@ -485,19 +499,24 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
 
 ## 📱 Progressive Web App (PWA)
 
-**Status**: ✅ Implemented with Custom Service Worker + Workbox Recipes
+**Status**: ✅ Implemented with Custom Service Worker (Workbox) + IndexedDB data cache
+
+The service worker caches the app shell and static assets only. API data is
+cached in IndexedDB by the API client modules. There is **no** pending-operations
+queue and **no** sync on reconnect: mutations are rejected while offline.
 
 ### Offline Functionality
 
 **What works offline**:
 
-- ✅ View cards/vouchers/gift cards (cached data)
+- ✅ View cards/vouchers/gift cards (cached data, read-only permissions)
 - ✅ Display shared items
 - ✅ Browse favorites
-- ✅ View barcode details
+- ✅ View barcode details (rendered client-side by bwip-js)
 - ✅ Dashboard with statistics (cached)
+- ✅ Gift card transactions (cached with the gift card)
+- ✅ Merchant list (cached, name search filtered client-side)
 - ✅ Filter & sorting (client-side)
-- ✅ Barcode scanner (Camera API)
 
 **What does NOT work offline**:
 
@@ -507,179 +526,152 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
 - ❌ Add/remove favorites
 - ❌ Transactions (Gift Cards)
 - ❌ Global Search (requires API call)
+- ❌ Barcode scanner is not guaranteed: `zxing_reader.wasm` is neither precached nor matched by a runtime cache route
 
 ### Implementation
 
 **Service Worker**: Custom service worker (`src/service-worker/index.ts`) with Workbox, built natively by SvelteKit
 
-- **Strategy**: **NetworkFirst** with automatic warmup cache for offline-first functionality
-- **Warmup Cache**: Automatic API precaching on install using `warmStrategyCache` (Workbox Recipes)
-- **Cached Routes**: API responses, static assets, SvelteKit pages, navigation routes
-- **Cache Names**: Separate caches for cards/vouchers/gift-cards (v4 versioning)
-- **Registration**: Manual in `+layout.svelte` for full control (instead of auto-registration)
+- **No API caching**: `/api` is on the navigation denylist and no route matches API requests
+- **Precache**: Content-hashed build files (`js`/`css`/`wasm`) and static `png`/`svg`/`webmanifest` files (revisioned
+  by app version)
+- **Navigation**: **StaleWhileRevalidate**, cache `navigation-pages`; the shell `/` is fetched into that cache on
+  install and served when neither cache nor network answers
+- **Runtime Caches**: `svelte-immutable-chunks` (CacheFirst, `/_app/immutable/`), `svelte-app-assets`
+  (StaleWhileRevalidate, other `/_app/`), `vite-dev-modules` (StaleWhileRevalidate, Vite dev module paths `/@…`,
+  `/node_modules/`, `/src/`)
+- **Lifecycle**: `skipWaiting()` on install, `clients.claim()` on activate
+- **Push**: `push` and `notificationclick` handlers live in the same worker
+- **Registration**: Manual via `registerServiceWorker()` in `src/lib/pwa/register-sw.ts`, called from `+layout.svelte`
+  (auto-registration is disabled)
 
-**Offline Store**: Manages online/offline state and cache validation (`client/src/lib/stores/offline.ts`)
+**Offline Store**: Tracks online/offline state only (`client/src/lib/stores/offline.ts`)
 
 **Architecture**:
 
 ```mermaid
 graph TB
     subgraph Browser["Browser Environment"]
-        SW[Custom Service Worker<br/>src/service-worker/<br/>NetworkFirst + Warmup]
-        WB[Workbox Cache<br/>CacheStorage API]
-        WARM[Warmup Cache<br/>warmStrategyCache<br/>Auto-preload on install]
-        NET[Network<br/>/api/v1/*]
-
-        subgraph OS["Offline Store"]
-            OSD[Online/Offline Detection<br/>navigator.onLine]
-            CV[Cache Validation<br/>automatic on online]
-            POQ[Pending Operations Queue]
-        end
-
-        IDB[IndexedDB<br/>Cards/Vouchers/Gift Cards/Pending Ops]
-        API[API Client<br/>cardsApi/vouchersApi/giftCardsApi]
+        SW[Custom Service Worker<br/>src/service-worker/<br/>Precache + runtime caches]
+        CS[CacheStorage<br/>App shell, JS/CSS, icons]
+        OS[Offline Store<br/>navigator.onLine + online/offline events]
+        PRE[Preload<br/>lib/utils/preload.ts]
+        API[API Clients<br/>cards/vouchers/gift-cards/dashboard/merchants]
+        IDB[IndexedDB savvy-offline<br/>cards/vouchers/gift_cards/dashboard/merchants]
         UI[UI Components<br/>Lists/Offline Banner]
     end
 
-    SW --> WARM
-    WARM --> WB
-    SW <--> WB
-    WB <--> NET
-    SW --> OS
-    OS --> IDB
-    OS --> API
+    NET[Network<br/>/api/v1/*]
+
+    SW <--> CS
+    PRE --> API
+    UI --> API
+    API <--> NET
+    API <--> IDB
     OS --> UI
 ```
 
-**Cache Validation** (Automatic):
+**Data Caching** (API clients, IndexedDB):
 
-When user comes back online, the system automatically validates cached data:
-
-1. **Event Detection**: `window.addEventListener('online', handleOnline)`
-2. **Sync Pending Operations**: Upload queued mutations (create/update/delete)
-3. **Validate Cache**: Compare IndexedDB with server data
-4. **Remove Deleted Items**: Delete cards/vouchers/gift-cards no longer on server
-5. **Update Permissions**: Refresh data to reflect access changes
-6. **Background Execution**: Non-blocking, runs in background
+1. **`list()`**: Reads IndexedDB first. Offline: returns the cache. Online: fetches, writes the result to IndexedDB,
+   returns fresh data. Network error: returns the cache.
+2. **`get(id)`**: Offline: IndexedDB only, throws if the item is not cached. Online: network first, result saved to
+   IndexedDB, cache as fallback on error.
+3. **Cached items**: Returned with read-only permissions and an empty share list.
+4. **Mutations**: The API client throws `ApiError(0, 'offline', …)` for POST/PUT/PATCH/DELETE while offline. Nothing
+   is queued.
+5. **Preload**: Once per page load, when a user is loaded and the browser is online, `preloadEverything()` fetches the
+   cards, vouchers, dashboard and merchant lists, then the gift card list and every gift card detail (batches of 3, 1
+   s apart).
+6. **Clearing**: The auth store wipes IndexedDB through `clearOfflineData()` (`offlineDB.clearAll()`) on logout and
+   when `/auth/me` returns 401/403. The cache carries an owner marker (`localStorage` key `savvy_offline_owner`);
+   `claimOfflineData(userId)` runs after every successful `/auth/me` and wipes a cache that belongs to another user.
 
 ```typescript
-// client/src/lib/stores/offline.ts
-async function handleOnline() {
-  update((state) => ({ ...state, isOnline: true }));
+// client/src/lib/api/cards.ts (list, shortened)
+const cached = await offlineDB.getAllCards();
 
-  // 1. Sync pending operations first (mutations)
-  await syncPendingOperations();
-
-  // 2. Validate cache (remove deleted items, update permissions)
-  await validateCache();
+if (!navigator.onLine) {
+  return { cards: cached };
 }
 
-async function validateCache() {
-  // Validate all resource types in parallel
-  await Promise.allSettled([
-    validateCachedCards(), // Remove deleted, update cache
-    validateCachedVouchers(), // Remove deleted, update cache
-    validateCachedGiftCards() // Remove deleted, update cache
-  ]);
-}
-
-// Example: Validate Cards
-async function validateCachedCards() {
-  const cachedCards = await offlineDB.getAllCards();
-  if (cachedCards.length === 0) return;
-
-  // Fetch current data from server
-  const response = await cardsApi.list();
-  const serverCardIds = new Set(response.cards.map((c) => c.id));
-
-  // Remove deleted cards from IndexedDB
-  for (const cached of cachedCards) {
-    if (!serverCardIds.has(cached.id)) {
-      await offlineDB.deleteCard(cached.id);
-      logger.info(`Removed deleted card from cache: ${cached.id}`);
-    }
+try {
+  const result = await api.get(url);
+  if (!page) {
+    // Non-paginated: replace all (sync with server)
+    await offlineDB.replaceAllCards(result.cards);
+  } else {
+    // Paginated: append to IndexedDB
+    await offlineDB.saveManyCards(result.cards);
   }
-
-  // Update cache with fresh data (includes permission updates)
-  await offlineDB.saveManyCards(response.cards);
+  return result;
+} catch (error) {
+  return { cards: cached };
 }
 ```
 
-**Cache Validation Scenarios**:
+**Reconnect**: The `online` event only sets `isOnline` to `true`; `<OfflineIndicator />`
+shows an "online again" banner for 3 seconds. Cached data is refreshed by the
+next `list()`/`get()` call, not by a reconnect handler.
 
-| Scenario           | Cached Data       | Server Response    | Action                   |
-| ------------------ | ----------------- | ------------------ | ------------------------ |
-| Card deleted       | Card A in cache   | Card A not in list | ❌ Remove from IndexedDB |
-| Permission revoked | Card B in cache   | Card B not in list | ❌ Remove from IndexedDB |
-| Card updated       | Card C (old data) | Card C (new data)  | ✅ Update in IndexedDB   |
-| New card added     | No Card D         | Card D in list     | ✅ Add to IndexedDB      |
+**Stale Cache Scenarios**:
+
+| Scenario                           | What happens                                                                  |
+| ---------------------------------- | ----------------------------------------------------------------------------- |
+| Item deleted or share revoked      | ❌ Removed by the next non-paginated `list()` (`replaceAll*`), e.g. preload   |
+| Same, paginated `list()` (wallet)  | ⚠️ Stays cached: `saveMany*` only adds and updates                            |
+| Detail request returns 403 or 404  | ❌ Detail page deletes the item from IndexedDB and redirects to the list      |
+| Item updated or added              | ✅ Written to IndexedDB by the next `list()`/`get()`                          |
 
 **Offline Detection**: Real-time status tracking
 
 ```typescript
-// Svelte Store for Offline Status
-export const offlineStore = writable({
-  isOnline: !navigator.onLine,
-  isSyncing: false,
-  pendingCount: 0,
-  lastSync: null
+// client/src/lib/stores/offline.ts
+const { subscribe, update } = writable<OfflineState>({
+  isOnline: browser ? navigator.onLine : true
 });
 
-// Event listeners for online/offline
-window.addEventListener("online", handleOnline);
-window.addEventListener("offline", handleOffline);
+if (browser) {
+  window.addEventListener('online', () => update((s) => ({ ...s, isOnline: true })));
+  window.addEventListener('offline', () => update((s) => ({ ...s, isOnline: false })));
+}
+
+export const isOnline = derived(offlineStore, ($s) => $s.isOnline);
+export const showOfflineBanner = derived(offlineStore, ($s) => !$s.isOnline);
 ```
 
 **UI Adaptations**:
 
 - Offline banner via `<OfflineIndicator />` Component
-- All mutations disabled when offline (via Svelte reactive statements)
-- Visual Feedback: disabled buttons, offline badge, lock icons
+- Pages and components derive their offline state from the `isOnline` store
+- Mutations are blocked in the API client as defense-in-depth, independent of the UI
 - Read-only mode: View cached data, no create/edit/delete/share
-
-**Caching Strategy Details**:
-
-**NetworkFirst** (API Routes):
-
-- Tries network first with 5-second timeout
-- Falls back to cache if network fails
-- Auto-caches successful responses
-- **Result**: No 500 errors offline, data always available
-
-**Warmup Cache** (Automatic on Install):
-
-```typescript
-// Runs automatically when Service Worker installs
-warmStrategyCache({
-  urls: ["/api/v1/cards", "/api/v1/vouchers", "/api/v1/gift-cards", "/api/v1/dashboard"],
-  strategy: NetworkFirst
-});
-```
-
-- Preloads critical API routes in background
-- No user interaction needed
-- Enables offline mode from first visit
 
 **Storage Layers**:
 
 1. **Service Worker Cache** (CacheStorage API)
-   - HTTP responses for network requests
+   - App shell, build files and static assets, no API responses
    - Managed by custom service worker
-   - Expiration: 1 day (API), 1 hour (Dashboard/Merchants)
+   - Expiration: 365 days / 200 entries (`svelte-immutable-chunks`), 1 day / 50 entries (`svelte-app-assets`), 1 day /
+     500 entries (`vite-dev-modules`)
 
 2. **IndexedDB** (via offline-db.ts)
-   - Structured data (Cards, Vouchers, Gift Cards)
-   - Pending operations queue (for sync)
-   - No expiration (manual validation on online)
+   - Database `savvy-offline`, version 7
+   - Stores: `cards`, `vouchers`, `gift_cards`, `dashboard` (single entry, key `main`), `merchants`
+   - No expiration, no pending-operations store (removed in the v4 migration)
 
 **Files**:
 
-- Service Worker: [client/src/service-worker/index.ts](client/src/service-worker/index.ts) (Custom SW with Workbox Recipes)
-- PWA Config: [client/vite.config.ts](client/vite.config.ts) (`sveltekit({ serviceWorker: { register: false } })`), manifest in [client/static/manifest.webmanifest](client/static/manifest.webmanifest)
-- SW Registration: [client/src/routes/+layout.svelte](client/src/routes/+layout.svelte) (Manual registration)
-- Offline Store: [client/src/lib/stores/offline.ts](client/src/lib/stores/offline.ts) (cache validation logic)
+- Service Worker: [client/src/service-worker/index.ts](client/src/service-worker/index.ts) (Custom SW with Workbox)
+- PWA Config: [client/vite.config.ts](client/vite.config.ts) (`sveltekit({ serviceWorker: { register: false } })`),
+  manifest in [client/static/manifest.webmanifest](client/static/manifest.webmanifest)
+- SW Registration: [client/src/lib/pwa/register-sw.ts](client/src/lib/pwa/register-sw.ts), called from [client/src/routes/+layout.svelte](client/src/routes/+layout.svelte)
+- Offline Store: [client/src/lib/stores/offline.ts](client/src/lib/stores/offline.ts) (online/offline state)
 - IndexedDB Wrapper: [client/src/lib/stores/offline-db.ts](client/src/lib/stores/offline-db.ts)
-- API Clients: [client/src/lib/api/cards.ts](client/src/lib/api/cards.ts) (offline-first pattern)
+- API Clients: [client/src/lib/api/cards.ts](client/src/lib/api/cards.ts) (IndexedDB caching pattern; `vouchers.ts`,
+  `gift-cards.ts`, `dashboard.ts` and `merchants.ts` cache the same way), offline mutation guard in
+  [client/src/lib/api/client.ts](client/src/lib/api/client.ts)
+- Preload: [client/src/lib/utils/preload.ts](client/src/lib/utils/preload.ts)
 - Offline Component: [client/src/lib/components/OfflineIndicator.svelte](client/src/lib/components/OfflineIndicator.svelte)
 
 ---
@@ -703,7 +695,7 @@ The system uses a **modern SvelteKit frontend** with JSON API backend:
 // API Client (client/src/lib/api/)
 import { cardsApi } from '#lib/api/cards.js';
 
-const cards = await cardsApi.getAll();
+const { cards } = await cardsApi.list();
 await cardsApi.create({ merchant_name: 'IKEA', ... });
 await cardsApi.delete(cardId);
 
@@ -714,7 +706,7 @@ import { notificationStore } from '#lib/stores/notifications.js';
 
 // Components (client/src/lib/components/)
 <CardForm bind:card on:submit={handleSubmit} />
-<BarcodeScanner on:scan={handleScan} />
+<BarcodeScanner onscan={handleScan} />
 <NotificationPanel />
 <OfflineIndicator />
 
@@ -727,17 +719,14 @@ cards/[id]/+page.svelte   # Card Details
 **Barcode Scanner** (TypeScript):
 
 ```typescript
-// client/src/lib/components/BarcodeScanner.svelte
-import { BarcodeDetector } from 'barcode-detector/pure';
+// client/src/lib/utils/barcode-detector.ts (used by BarcodeScanner.svelte)
+import { BarcodeDetector as PolyfillBarcodeDetector } from 'barcode-detector/ponyfill';
 
-const detector = new BarcodeDetector({
-  formats: ['qr_code', 'ean_13', 'code_128', 'upc_a']
-});
+const detector = new PolyfillBarcodeDetector({ formats: [...SCANNER_FORMATS] });
 
-const barcodes = await detector.detect(videoElement);
-if (barcodes.length > 0) {
-  onscan?.({ barcode: barcodes[0].rawValue, format: barcodes[0].format });
-}
+// Frames are drawn to a canvas first; detect(video) fails on iOS Safari
+ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+const results = await detector.detect(canvas);
 ```
 
 **Build System**:
@@ -778,7 +767,7 @@ if (barcodes.length > 0) {
 - ✅ **Batch Operations Tests**: Bulk delete, share, transfer
 - ✅ **Two-Factor Tests**: 2FA settings, challenge page, backup codes
 - ✅ **Import/Export Tests**: JSON/CSV import, preview, error handling
-- ✅ **Offline Tests**: PWA offline mode, cache validation, sync
+- ✅ **Offline Tests**: IndexedDB stores, cleanup on logout, user isolation, offline app shell
 - ✅ **Error Handling Tests**: Network errors, API errors (500, 400, 403, 404), timeout handling
 - ✅ **Notification Tests**: Notification panel, mark as read, navigation
 - ✅ **Form Validation Tests**: Input validation, date ranges, currency, barcode types
@@ -1100,22 +1089,22 @@ type ResourcePermissions struct {
    - Supported formats: CODE128, QR, EAN13, EAN8, UPC, CODE39, CODE93, CODABAR, ITF, PDF417, AZTEC, DATA_MATRIX
    - **HTTPS Required**: Browser camera access requires HTTPS (except localhost)
 
-2. **Server Generation** (bwip-js):
-   - Server-side barcode generation
-   - Higher quality and more formats
-   - No client-side dependencies
-   - Embedded in API responses
+2. **Client-Side Rendering** (bwip-js):
+   - Barcodes are drawn in the browser onto a canvas, no API call
+   - bwip-js is imported on demand when a barcode first renders
+   - There is no barcode endpoint in the backend
 
-**SvelteKit Component** ([client/src/lib/components/BarcodeScanner.svelte](client/src/lib/components/BarcodeScanner.svelte)):
+**SvelteKit Component**
+([client/src/lib/components/BarcodeScanner.svelte](client/src/lib/components/BarcodeScanner.svelte), detector in
+[client/src/lib/utils/barcode-detector.ts](client/src/lib/utils/barcode-detector.ts)):
 
 ```typescript
-import { BarcodeDetector } from 'barcode-detector/pure';
+import { BarcodeDetector as PolyfillBarcodeDetector } from 'barcode-detector/ponyfill';
 
-const detector = new BarcodeDetector({
-  formats: ['qr_code', 'ean_13', 'ean_8', 'code_128', 'upc_a', 'upc_e']
-});
+const detector = new PolyfillBarcodeDetector({ formats: [...SCANNER_FORMATS] });
 
-const barcodes = await detector.detect(videoElement);
+ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+const results = await detector.detect(canvas);
 ```
 
 **Usage in Forms**:
@@ -1127,8 +1116,8 @@ const barcodes = await detector.detect(videoElement);
 **Barcode Display Component** ([client/src/lib/components/Barcode.svelte](client/src/lib/components/Barcode.svelte)):
 
 ```svelte
-<!-- Displays server-generated barcodes -->
-<img src="/api/v1/barcode?value={cardNumber}&type={barcodeType}" alt="Barcode" />
+<!-- Renders the barcode client-side with bwip-js -->
+<Barcode {value} {type} {height} />
 ```
 
 ### 4. Audit Logging
@@ -1720,7 +1709,7 @@ dde project:db
 
 ---
 
-**End of AI Agent Documentation**
+**End of AI Agent Documentation.**
 
 This project follows Layered Architecture with Go + Echo + SvelteKit + TypeScript.
 All technical details are organized in specialized documents - avoid redundancies!

@@ -61,6 +61,10 @@ func TestAuthHandler_Login_Success(t *testing.T) {
 	c, rec := createTestContext(http.MethodPost, "/api/v1/auth/login", body)
 
 	mockUserService.On("GetUserByEmail", mock.Anything, "test@example.com").Return(user, nil)
+	// The attempt is reserved before the password is checked and cleared again
+	// by the reset, also when the loaded user shows no failed attempts.
+	mockUserService.On("RecordFailedLogin", mock.Anything, user.ID).Return(true, nil).Once()
+	mockUserService.On("ResetFailedLogins", mock.Anything, user.ID).Return(nil).Once()
 
 	err := handler.Login(c)
 
@@ -109,7 +113,7 @@ func TestAuthHandler_Login_InvalidCredentials(t *testing.T) {
 	c, rec := createTestContext(http.MethodPost, "/api/v1/auth/login", body)
 
 	mockUserService.On("GetUserByEmail", mock.Anything, "test@example.com").Return(user, nil)
-	mockUserService.On("UpdateUser", mock.Anything, mock.AnythingOfType("*models.User")).Return(nil)
+	mockUserService.On("RecordFailedLogin", mock.Anything, user.ID).Return(true, nil).Once()
 
 	err := handler.Login(c)
 
@@ -120,6 +124,41 @@ func TestAuthHandler_Login_InvalidCredentials(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &response)
 	assert.Equal(t, "invalid_credentials", response.Error)
 	mockUserService.AssertExpectations(t)
+	// The failure is counted with a targeted update: a full-row save would
+	// lose concurrent increments and write a stale password hash back.
+	mockUserService.AssertNotCalled(t, "UpdateUser", mock.Anything, mock.Anything)
+	// The reserved attempt stays counted for a wrong password.
+	mockUserService.AssertNotCalled(t, "ReleaseFailedLogin", mock.Anything, mock.Anything)
+	mockUserService.AssertNotCalled(t, "ResetFailedLogins", mock.Anything, mock.Anything)
+}
+
+// Concurrent logins all load the user before any failure is recorded, so the
+// loaded copy still looks unlocked. A refused reservation is answered like a
+// locked account even for the correct password, and resets nothing.
+func TestAuthHandler_Login_RefusedReservationIsRejected(t *testing.T) {
+	for name, reserveErr := range map[string]error{"refused": nil, "storage error": errors.New("database error")} {
+		t.Run(name, func(t *testing.T) {
+			handler, mockUserService := setupAuthTest()
+			user := createTestUserWithPassword()
+			body := `{"email":"test@example.com","password":"password123"}`
+			c, rec := createTestContext(http.MethodPost, "/api/v1/auth/login", body)
+
+			mockUserService.On("GetUserByEmail", mock.Anything, "test@example.com").Return(user, nil)
+			mockUserService.On("RecordFailedLogin", mock.Anything, user.ID).Return(false, reserveErr).Once()
+
+			err := handler.Login(c)
+
+			assert.NoError(t, err)
+			assert.Equal(t, http.StatusUnauthorized, rec.Code)
+
+			var response ErrorResponse
+			_ = json.Unmarshal(rec.Body.Bytes(), &response)
+			assert.Equal(t, "invalid_credentials", response.Error)
+			mockUserService.AssertExpectations(t)
+			mockUserService.AssertNotCalled(t, "ResetFailedLogins", mock.Anything, mock.Anything)
+			mockUserService.AssertNotCalled(t, "ReleaseFailedLogin", mock.Anything, mock.Anything)
+		})
+	}
 }
 
 func TestAuthHandler_Login_UserNotFound(t *testing.T) {
@@ -153,11 +192,36 @@ func TestAuthHandler_Login_AccountLocked(t *testing.T) {
 	err := handler.Login(c)
 
 	assert.NoError(t, err)
-	assert.Equal(t, http.StatusForbidden, rec.Code)
+	// Same response as wrong credentials, and the attempt is not counted:
+	// attempts during a lock must not extend it.
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 
 	var response ErrorResponse
 	_ = json.Unmarshal(rec.Body.Bytes(), &response)
-	assert.Equal(t, "account_locked", response.Error)
+	assert.Equal(t, "invalid_credentials", response.Error)
+	mockUserService.AssertExpectations(t)
+	mockUserService.AssertNotCalled(t, "RecordFailedLogin", mock.Anything, mock.Anything)
+	mockUserService.AssertNotCalled(t, "UpdateUser", mock.Anything, mock.Anything)
+}
+
+// A failed login after an expired lock is counted again; that the count starts
+// fresh instead of re-locking is covered by TestUserRepository_RecordFailedLogin.
+func TestAuthHandler_Login_ExpiredLockDoesNotRelockOnSingleFailure(t *testing.T) {
+	handler, mockUserService := setupAuthTest()
+	user := createTestUserWithPassword()
+	expired := time.Now().Add(-time.Minute)
+	user.LockedUntil = &expired
+	user.FailedLoginAttempts = 5
+	body := `{"email":"test@example.com","password":"wrongpassword"}`
+	c, rec := createTestContext(http.MethodPost, "/api/v1/auth/login", body)
+
+	mockUserService.On("GetUserByEmail", mock.Anything, "test@example.com").Return(user, nil)
+	mockUserService.On("RecordFailedLogin", mock.Anything, user.ID).Return(true, nil).Once()
+
+	err := handler.Login(c)
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 	mockUserService.AssertExpectations(t)
 }
 
@@ -169,6 +233,8 @@ func TestAuthHandler_Login_EmailNormalization(t *testing.T) {
 
 	// Email should be normalized to lowercase and trimmed
 	mockUserService.On("GetUserByEmail", mock.Anything, "test@example.com").Return(user, nil)
+	mockUserService.On("RecordFailedLogin", mock.Anything, user.ID).Return(true, nil).Once()
+	mockUserService.On("ResetFailedLogins", mock.Anything, user.ID).Return(nil).Once()
 
 	err := handler.Login(c)
 
@@ -185,15 +251,42 @@ func TestAuthHandler_Login_ResetsFailedAttempts(t *testing.T) {
 	c, rec := createTestContext(http.MethodPost, "/api/v1/auth/login", body)
 
 	mockUserService.On("GetUserByEmail", mock.Anything, "test@example.com").Return(user, nil)
-	mockUserService.On("UpdateUser", mock.Anything, mock.MatchedBy(func(u *models.User) bool {
-		return u.FailedLoginAttempts == 0
-	})).Return(nil)
+	mockUserService.On("RecordFailedLogin", mock.Anything, user.ID).Return(true, nil).Once()
+	mockUserService.On("ResetFailedLogins", mock.Anything, user.ID).Return(nil).Once()
 
 	err := handler.Login(c)
 
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
 	mockUserService.AssertExpectations(t)
+	mockUserService.AssertNotCalled(t, "UpdateUser", mock.Anything, mock.Anything)
+}
+
+// The counter also bounds second-factor guesses, so a correct password alone
+// must not reset it while the 2FA challenge is still pending. Only the attempt
+// reserved for the password check itself is given back.
+func TestAuthHandler_Login_With2FADoesNotResetFailedAttempts(t *testing.T) {
+	handler, mockUserService := setupAuthTest()
+	mockTOTP := new(MockTOTPServiceInterface)
+	handler.SetTOTPService(mockTOTP)
+	user := createTestUserWithPassword()
+	user.FailedLoginAttempts = 3
+	body := `{"email":"test@example.com","password":"password123"}`
+	c, rec := createTestContext(http.MethodPost, "/api/v1/auth/login", body)
+
+	mockUserService.On("GetUserByEmail", mock.Anything, "test@example.com").Return(user, nil)
+	mockTOTP.On("IsEnabled", mock.Anything, user.ID).Return(true, nil)
+	mockUserService.On("RecordFailedLogin", mock.Anything, user.ID).Return(true, nil).Once()
+	mockUserService.On("ReleaseFailedLogin", mock.Anything, user.ID).Return(nil).Once()
+
+	err := handler.Login(c)
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"requires_2fa":true`)
+	mockUserService.AssertExpectations(t)
+	mockUserService.AssertNotCalled(t, "ResetFailedLogins", mock.Anything, mock.Anything)
+	mockUserService.AssertNotCalled(t, "UpdateUser", mock.Anything, mock.Anything)
 }
 
 // ==================== Register Tests ====================

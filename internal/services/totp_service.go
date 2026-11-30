@@ -18,6 +18,7 @@ import (
 	"savvy/internal/repository"
 
 	"github.com/google/uuid"
+	"github.com/pquerna/otp"
 	"github.com/pquerna/otp/totp"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
@@ -174,8 +175,13 @@ func (s *TOTPService) VerifyAndEnable(ctx context.Context, userID uuid.UUID, cod
 		return fmt.Errorf("failed to decrypt TOTP secret: %w", err)
 	}
 
-	// Validate the code
-	valid := totp.Validate(code, secret)
+	// Validate the code and claim its time step: the code that enables 2FA
+	// must not be accepted again at login. The claim works on the not yet
+	// enabled row created by GenerateSetup.
+	valid, err := s.consumeCode(ctx, userID, code, secret)
+	if err != nil {
+		return err
+	}
 	if !valid {
 		return ErrTOTPInvalidCode
 	}
@@ -214,7 +220,45 @@ func (s *TOTPService) Verify(ctx context.Context, userID uuid.UUID, code string)
 		return false, fmt.Errorf("failed to decrypt TOTP secret: %w", err)
 	}
 
-	return totp.Validate(code, secret), nil
+	return s.consumeCode(ctx, userID, code, secret)
+}
+
+// consumeCode reports whether code is valid for secret and has not been
+// accepted before (RFC 6238 section 5.2). Every entry point that takes a TOTP
+// code goes through it, so a code used for one of them is spent for all.
+func (s *TOTPService) consumeCode(ctx context.Context, userID uuid.UUID, code, secret string) (bool, error) {
+	step, ok := matchTOTPStep(code, secret, time.Now())
+	if !ok {
+		return false, nil
+	}
+	// The database arbitrates: only one request per time step wins, across
+	// replicas and restarts. A storage error fails closed.
+	claimed, err := s.totpRepo.ClaimStep(ctx, userID, step)
+	if err != nil {
+		return false, fmt.Errorf("failed to claim TOTP time step: %w", err)
+	}
+	if !claimed {
+		slog.Warn("Rejected replayed TOTP code", "user_id", userID)
+		return false, nil
+	}
+	return true, nil
+}
+
+// totpPeriod is the TOTP time step in seconds (the library default).
+const totpPeriod = 30
+
+// matchTOTPStep returns the time step the code is valid for, checking the
+// current step and one step either side like totp.Validate does.
+func matchTOTPStep(code, secret string, now time.Time) (int64, bool) {
+	current := now.Unix() / totpPeriod
+	opts := totp.ValidateOpts{Period: totpPeriod, Skew: 0, Digits: otp.DigitsSix, Algorithm: otp.AlgorithmSHA1}
+	for _, step := range []int64{current, current - 1, current + 1} {
+		valid, err := totp.ValidateCustom(code, secret, time.Unix(step*totpPeriod, 0), opts)
+		if err == nil && valid {
+			return step, true
+		}
+	}
+	return 0, false
 }
 
 // VerifyBackupCode verifies and consumes a backup code.
@@ -246,9 +290,15 @@ func (s *TOTPService) VerifyBackupCode(ctx context.Context, userID uuid.UUID, co
 			if err != nil {
 				return false, fmt.Errorf("failed to serialize updated backup codes: %w", err)
 			}
-			userTOTP.BackupCodes = string(updatedJSON)
-			if err := s.totpRepo.Update(ctx, userTOTP); err != nil {
+			// Conditional write: a concurrent request that spent the same
+			// code (or regenerated the codes) makes this one lose.
+			replaced, err := s.totpRepo.ReplaceBackupCodes(ctx, userID, userTOTP.BackupCodes, string(updatedJSON))
+			if err != nil {
 				return false, fmt.Errorf("failed to update backup codes: %w", err)
+			}
+			if !replaced {
+				slog.Warn("Rejected concurrently used backup code", "user_id", userID)
+				return false, nil
 			}
 			slog.Info("Backup code used", "user_id", userID, "remaining", len(hashedCodes))
 			return true, nil
@@ -278,7 +328,11 @@ func (s *TOTPService) Disable(ctx context.Context, userID uuid.UUID, code string
 		return fmt.Errorf("failed to decrypt TOTP secret: %w", err)
 	}
 
-	if !totp.Validate(code, secret) {
+	valid, err := s.consumeCode(ctx, userID, code, secret)
+	if err != nil {
+		return err
+	}
+	if !valid {
 		return ErrTOTPInvalidCode
 	}
 
@@ -323,7 +377,11 @@ func (s *TOTPService) RegenerateBackupCodes(ctx context.Context, userID uuid.UUI
 		return nil, fmt.Errorf("failed to decrypt TOTP secret: %w", err)
 	}
 
-	if !totp.Validate(code, secret) {
+	valid, err := s.consumeCode(ctx, userID, code, secret)
+	if err != nil {
+		return nil, err
+	}
+	if !valid {
 		return nil, ErrTOTPInvalidCode
 	}
 

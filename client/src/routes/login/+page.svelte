@@ -48,8 +48,14 @@
 	// Redirect if already logged in
 	onMount(async () => {
 		if ($authStore.isAuthenticated) {
-			goto(resolve('dashboard'));
-			return;
+			// The store can be stale when the server ended the session while the
+			// app was open (revoked session, password change). Trusting it would
+			// bounce between the dashboard and this page and never show the form.
+			await authStore.checkAuth();
+			if ($authStore.isAuthenticated) {
+				goto(resolve('dashboard'));
+				return;
+			}
 		}
 
 		// Check for OAuth error from callback redirect

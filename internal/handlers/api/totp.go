@@ -2,6 +2,7 @@
 package api //nolint:revive // "api" is a meaningful package name for API handlers
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"time"
@@ -17,11 +18,13 @@ import (
 // TOTPHandler handles TOTP 2FA API endpoints.
 type TOTPHandler struct {
 	totpService services.TOTPServiceInterface
+	userService services.UserServiceInterface
 }
 
 // NewTOTPHandler creates a new TOTP API handler.
-func NewTOTPHandler(totpService services.TOTPServiceInterface) *TOTPHandler {
-	return &TOTPHandler{totpService: totpService}
+// The user service holds the per-user failed attempt counter for the login challenge.
+func NewTOTPHandler(totpService services.TOTPServiceInterface, userService services.UserServiceInterface) *TOTPHandler {
+	return &TOTPHandler{totpService: totpService, userService: userService}
 }
 
 // Setup initiates TOTP setup for the authenticated user.
@@ -206,6 +209,55 @@ func (h *TOTPHandler) Challenge(c *echo.Context) error {
 		})
 	}
 
+	// The per-session counter above is reset by every new login, so the limit
+	// that actually bounds guessing is the per-user counter shared with the
+	// password check. Fail closed if the user cannot be loaded.
+	user, err := h.userService.GetUserByID(c.Request().Context(), userID)
+	if errors.Is(err, services.ErrUserNotFound) {
+		// The account was deleted after the password step: the pending
+		// session can never complete, so end it instead of inviting retries.
+		destroy2FAPendingSession(c)
+		return c.JSON(http.StatusUnauthorized, ErrorResponse{
+			Error:   "session_expired",
+			Message: "2FA session has expired, please log in again",
+		})
+	}
+	if err != nil || user == nil {
+		slog.Error("Failed to load user for 2FA challenge", "user_id", userID, "error", err)
+		return c.JSON(http.StatusInternalServerError, ErrorResponse{
+			Error:   "server_error",
+			Message: "Failed to verify code",
+		})
+	}
+	if user.IsLocked(time.Now()) {
+		destroy2FAPendingSession(c)
+		return c.JSON(http.StatusTooManyRequests, ErrorResponse{
+			Error:   "too_many_attempts",
+			Message: "Too many failed attempts, please log in again",
+		})
+	}
+
+	// Reserve the attempt before the code is checked. The lock check above
+	// reads a copy that concurrent requests all load before any of them
+	// records a failure; the atomic reservation is what bounds a burst. It is
+	// given back by the reset on success and stays counted otherwise.
+	reserved, err := h.userService.RecordFailedLogin(c.Request().Context(), userID)
+	if err != nil {
+		slog.Error("Failed to reserve 2FA attempt", "user_id", userID, "error", err)
+		destroy2FAPendingSession(c)
+		return c.JSON(http.StatusInternalServerError, ErrorResponse{
+			Error:   "server_error",
+			Message: "Failed to verify code",
+		})
+	}
+	if !reserved {
+		destroy2FAPendingSession(c)
+		return c.JSON(http.StatusTooManyRequests, ErrorResponse{
+			Error:   "too_many_attempts",
+			Message: "Too many failed attempts, please log in again",
+		})
+	}
+
 	var valid bool
 	if req.Code != "" {
 		valid, err = h.totpService.Verify(c.Request().Context(), userID, req.Code)
@@ -222,6 +274,7 @@ func (h *TOTPHandler) Challenge(c *echo.Context) error {
 	}
 
 	if !valid {
+		// The failure is already counted on the user by the reservation above.
 		// Increment per-session failure counter
 		current := middleware.GetSession2FAFailedAttempts(session)
 		session.Values[middleware.SessionKey2FAFailedAttempts] = current + 1
@@ -232,6 +285,11 @@ func (h *TOTPHandler) Challenge(c *echo.Context) error {
 			Error:   "invalid_code",
 			Message: "Invalid verification code",
 		})
+	}
+
+	// Unconditional: the reservation always leaves an attempt to clear.
+	if updateErr := h.userService.ResetFailedLogins(c.Request().Context(), userID); updateErr != nil {
+		slog.Error("Failed to reset login attempts after 2FA", "user_id", userID, "error", updateErr)
 	}
 
 	// 2FA verified - create authenticated session (regenerates to prevent session fixation)

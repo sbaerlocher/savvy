@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -202,6 +203,14 @@ func (m *transferMockUserRepo) GetByID(ctx context.Context, id uuid.UUID) (*mode
 	}
 	return args.Get(0).(*models.User), args.Error(1)
 }
+func (m *transferMockUserRepo) GetByOAuthSubject(ctx context.Context, issuer, subject string) (*models.User, error) {
+	args := m.Called(ctx, issuer, subject)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*models.User), args.Error(1)
+}
+
 func (m *transferMockUserRepo) GetByEmail(ctx context.Context, e string) (*models.User, error) {
 	args := m.Called(ctx, e)
 	if args.Get(0) == nil {
@@ -214,6 +223,20 @@ func (m *transferMockUserRepo) Create(ctx context.Context, user *models.User) er
 }
 func (m *transferMockUserRepo) Update(ctx context.Context, user *models.User) error {
 	return m.Called(ctx, user).Error(0)
+}
+
+func (m *transferMockUserRepo) UpdateOAuthProfile(ctx context.Context, user *models.User) error {
+	return m.Called(ctx, user).Error(0)
+}
+func (m *transferMockUserRepo) RecordFailedLogin(ctx context.Context, id uuid.UUID, now time.Time) (bool, error) {
+	args := m.Called(ctx, id, now)
+	return args.Bool(0), args.Error(1)
+}
+func (m *transferMockUserRepo) ReleaseFailedLogin(ctx context.Context, id uuid.UUID) error {
+	return m.Called(ctx, id).Error(0)
+}
+func (m *transferMockUserRepo) ResetFailedLogins(ctx context.Context, id uuid.UUID) error {
+	return m.Called(ctx, id).Error(0)
 }
 func (m *transferMockUserRepo) GetAll(ctx context.Context) ([]models.User, error) {
 	args := m.Called(ctx)

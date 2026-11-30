@@ -47,3 +47,33 @@ export function formatCurrency(
 		return `${currency} ${value.toFixed(2)}`;
 	}
 }
+
+/**
+ * Sums balances per currency. Amounts in different currencies are never added
+ * up, since no conversion rate is available. Zero balances are left out.
+ */
+export function sumBalancesByCurrency(
+	items: { current_balance?: number; currency?: string }[]
+): Record<string, number> {
+	const balances: Record<string, number> = {};
+	for (const item of items) {
+		const amount = item.current_balance ?? 0;
+		if (amount === 0 || !item.currency) continue;
+		balances[item.currency] = (balances[item.currency] ?? 0) + amount;
+	}
+	return balances;
+}
+
+/**
+ * Renders per-currency balances as "CHF 50.00 · EUR 20.00", sorted by
+ * currency code.
+ */
+export function formatBalances(
+	balances: Record<string, number>,
+	fractionDigits = 2
+): string {
+	return Object.keys(balances)
+		.sort()
+		.map((code) => `${code} ${balances[code].toFixed(fractionDigits)}`)
+		.join(' · ');
+}

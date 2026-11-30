@@ -10,6 +10,7 @@
 	import { offlineDB } from '#lib/stores/offline-db.js';
 	import { toastStore } from '#lib/stores/toast.js';
 	import { logger } from '#lib/utils/logger.js';
+	import { todayInputValue } from '#lib/utils/date.js';
 	import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
 	import PageShell from '#lib/components/layout/PageShell.svelte';
 	import VoucherForm from '#lib/components/vouchers/VoucherForm.svelte';
@@ -166,19 +167,31 @@
 		}
 
 		try {
+			// valid_from is mandatory on the server; an emptied field falls back to
+			// today, as on the create page.
+			const today = todayInputValue();
+
 			const response = await vouchersApi.update(voucherId, {
-				merchant_id: editMerchantId || undefined,
+				// Empty values are sent on purpose: the API keeps a field that is
+				// absent and clears one that is empty.
+				// Only sent when changed: a voucher needs a merchant, so the API
+				// rejects '' with a 400, and resources that carry just a merchant name
+				// must not trip over that on an unrelated edit.
+				merchant_id:
+					editMerchantId !== (voucher.merchant?.id || '')
+						? editMerchantId
+						: undefined,
 				code: editCode,
 				type: editType,
 				value: editValue,
 				currency: editCurrency || undefined,
-				min_purchase_amount: editMinPurchaseAmount || undefined,
+				min_purchase_amount: editMinPurchaseAmount || 0,
 				barcode_type: editBarcodeType,
 				usage_limit_type: editUsageLimitType,
-				valid_from: editValidFrom ? `${editValidFrom}T00:00:00Z` : undefined,
+				valid_from: `${editValidFrom || today}T00:00:00Z`,
 				valid_until: `${editValidUntil}T23:59:59Z`,
 				status: editStatus,
-				description: editDescription || undefined
+				description: editDescription
 			});
 
 			// Ensure permissions are set from the response

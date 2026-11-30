@@ -18,7 +18,8 @@ const (
 	// SessionKeyUserID stores the authenticated user's UUID (string).
 	SessionKeyUserID = "user_id"
 
-	// SessionKeySessionCreatedAt stores the session creation time (int64, Unix timestamp).
+	// SessionKeySessionCreatedAt stores the session creation time (int64, Unix nanoseconds;
+	// whole seconds in sessions stamped by older versions).
 	// Used for stale session detection after password changes.
 	SessionKeySessionCreatedAt = "session_created_at"
 
@@ -59,12 +60,38 @@ func GetSessionUserID(session *sessions.Session) string {
 	return ""
 }
 
-// GetSessionCreatedAt returns the session creation Unix timestamp, or 0 if not set.
+// GetSessionCreatedAt returns the raw session creation stamp, or 0 if not set.
+// Use SessionCreatedTime to interpret it.
 func GetSessionCreatedAt(session *sessions.Session) int64 {
 	if ts, ok := session.Values[SessionKeySessionCreatedAt].(int64); ok {
 		return ts
 	}
 	return 0
+}
+
+// legacySessionCreatedAtLimit separates the two encodings of the stamp: values
+// below it are whole seconds (sessions stamped before nanosecond precision),
+// values from it on are nanoseconds.
+const legacySessionCreatedAtLimit = int64(1e12)
+
+// StampSessionCreatedAt records t as the session creation time. Nanosecond
+// precision lets the stale-session check compare exactly against
+// users.password_changed_at.
+func StampSessionCreatedAt(session *sessions.Session, t time.Time) {
+	session.Values[SessionKeySessionCreatedAt] = t.UnixNano()
+}
+
+// SessionCreatedTime returns the session creation time, or false if not set.
+func SessionCreatedTime(session *sessions.Session) (time.Time, bool) {
+	ts := GetSessionCreatedAt(session)
+	switch {
+	case ts == 0:
+		return time.Time{}, false
+	case ts < legacySessionCreatedAtLimit:
+		return time.Unix(ts, 0), true
+	default:
+		return time.Unix(0, ts), true
+	}
 }
 
 // GetSession2FAPendingUserID returns the 2FA pending user ID, or empty string if not set.
@@ -137,7 +164,7 @@ func CreateUserSession(c *echo.Context, userID string) (*sessions.Session, error
 		return nil, fmt.Errorf("regenerate session: %w", err)
 	}
 	newSession.Values[SessionKeyUserID] = userID
-	newSession.Values[SessionKeySessionCreatedAt] = time.Now().Unix()
+	StampSessionCreatedAt(newSession, time.Now())
 	if err := SaveSession(c, newSession); err != nil {
 		return nil, fmt.Errorf("save session: %w", err)
 	}
@@ -186,6 +213,9 @@ func CreateImpersonationSession(c *echo.Context, targetUserID, adminUserID strin
 	newSession.Values[SessionKeyOriginalUserID] = adminUserID
 	newSession.Values[SessionKeyImpersonatedBy] = adminUserID
 	newSession.Values[SessionKeyOriginalUserIsAdmin] = adminIsAdmin
+	// Without a creation time the stale-session check drops the session for
+	// every user who ever changed their password.
+	StampSessionCreatedAt(newSession, time.Now())
 	if err := SaveSession(c, newSession); err != nil {
 		return nil, fmt.Errorf("save session: %w", err)
 	}
@@ -199,6 +229,7 @@ func StopImpersonationSession(c *echo.Context, adminUserID string) (*sessions.Se
 		return nil, fmt.Errorf("regenerate session: %w", err)
 	}
 	newSession.Values[SessionKeyUserID] = adminUserID
+	StampSessionCreatedAt(newSession, time.Now())
 	if err := SaveSession(c, newSession); err != nil {
 		return nil, fmt.Errorf("save session: %w", err)
 	}

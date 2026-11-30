@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"savvy/internal/audit"
 	"savvy/internal/email"
 	"savvy/internal/models"
 
@@ -46,8 +47,10 @@ func (s *AccountService) DeleteAccount(ctx context.Context, userID uuid.UUID) er
 	userName := user.FirstName
 	userLanguage := user.Language
 
-	// Run all deletions in a single transaction
-	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	// Run all deletions in a single transaction. The audit hook must not
+	// snapshot the purged rows (card numbers, codes, gift card PINs) into
+	// audit_logs; the account_deleted entry below is the audit record.
+	err = s.db.WithContext(audit.WithoutDeletionSnapshots(ctx)).Transaction(func(tx *gorm.DB) error {
 		// Stage 1: Delete incoming shares (shared WITH this user)
 		if err := tx.Unscoped().Where("shared_with_id = ?", userID).Delete(&models.CardShare{}).Error; err != nil {
 			return fmt.Errorf("delete card shares (incoming): %w", err)
@@ -148,13 +151,22 @@ func (s *AccountService) DeleteAccount(ctx context.Context, userID uuid.UUID) er
 			return fmt.Errorf("create audit log: %w", err)
 		}
 
+		// Stage 6a: Empty the snapshots that earlier, ordinary deletions took of
+		// this user's own resources. The rows keep the audit trail (who, what,
+		// when); the copied data would otherwise outlive the account.
+		if err := scrubAuditSnapshots(tx, userID, cardIDs, voucherIDs, giftCardIDs); err != nil {
+			return err
+		}
+
 		// Stage 7: Nullify user references in audit logs (preserve audit trail)
 		if err := tx.Model(&models.AuditLog{}).Where("user_id = ?", userID).Update("user_id", nil).Error; err != nil {
 			return fmt.Errorf("nullify audit log user references: %w", err)
 		}
 
-		// Stage 8: Nullify created_by_user_id in remaining gift card transactions (from other users' gift cards)
-		if err := tx.Model(&models.GiftCardTransaction{}).Where("created_by_user_id = ?", userID).Update("created_by_user_id", nil).Error; err != nil {
+		// Stage 8: Nullify created_by_user_id in remaining gift card transactions (from other users' gift cards).
+		// Unscoped: soft-deleted transactions still reference the user and would
+		// otherwise block the hard delete below with a foreign key violation.
+		if err := tx.Unscoped().Model(&models.GiftCardTransaction{}).Where("created_by_user_id = ?", userID).Update("created_by_user_id", nil).Error; err != nil {
 			return fmt.Errorf("nullify transaction user references: %w", err)
 		}
 
@@ -183,4 +195,44 @@ func (s *AccountService) DeleteAccount(ctx context.Context, userID uuid.UUID) er
 	}
 
 	return nil
+}
+
+// scrubAuditSnapshots empties the audit snapshots that hold the user's data.
+// Snapshots of gift card transactions and of shares carry no user_id, so they
+// are matched through the resource they belong to (the user's cards, vouchers
+// and gift cards, soft-deleted ones included) or through the user a share was
+// made to.
+func scrubAuditSnapshots(tx *gorm.DB, userID uuid.UUID, cardIDs, voucherIDs, giftCardIDs []uuid.UUID) error {
+	if err := tx.Model(&models.AuditLog{}).
+		Where(`resource_data->>'user_id' = @user
+			OR resource_data->>'shared_with_id' = @user
+			OR resource_data->>'card_id' IN @cards
+			OR resource_data->>'voucher_id' IN @vouchers
+			OR resource_data->>'gift_card_id' IN @giftCards`,
+			map[string]any{
+				"user":      userID.String(),
+				"cards":     uuidStrings(cardIDs),
+				"vouchers":  uuidStrings(voucherIDs),
+				"giftCards": uuidStrings(giftCardIDs),
+			}).
+		Update("resource_data", "{}").Error; err != nil {
+		return fmt.Errorf("scrub audit log snapshots: %w", err)
+	}
+	// Snapshots of transactions the user booked on someone else's gift card
+	// stay, but lose the reference to the user (as the live rows do in stage 8).
+	if err := tx.Model(&models.AuditLog{}).
+		Where("resource_data->>'created_by_user_id' = ?", userID.String()).
+		Update("resource_data", gorm.Expr("jsonb_set(resource_data, '{created_by_user_id}', 'null'::jsonb)")).Error; err != nil {
+		return fmt.Errorf("scrub audit log transaction authors: %w", err)
+	}
+	return nil
+}
+
+// uuidStrings renders IDs as text for comparison with jsonb ->> values.
+func uuidStrings(ids []uuid.UUID) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id.String()
+	}
+	return out
 }

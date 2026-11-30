@@ -189,6 +189,264 @@ func (_c *MockUserServiceInterface_GetUserByID_Call) RunAndReturn(run func(conte
 	return _c
 }
 
+// GetUserByOAuthSubject provides a mock function with given fields: ctx, issuer, subject
+func (_m *MockUserServiceInterface) GetUserByOAuthSubject(ctx context.Context, issuer string, subject string) (*models.User, error) {
+	ret := _m.Called(ctx, issuer, subject)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetUserByOAuthSubject")
+	}
+
+	var r0 *models.User
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) (*models.User, error)); ok {
+		return rf(ctx, issuer, subject)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, string, string) *models.User); ok {
+		r0 = rf(ctx, issuer, subject)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*models.User)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = rf(ctx, issuer, subject)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockUserServiceInterface_GetUserByOAuthSubject_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetUserByOAuthSubject'
+type MockUserServiceInterface_GetUserByOAuthSubject_Call struct {
+	*mock.Call
+}
+
+// GetUserByOAuthSubject is a helper method to define mock.On call
+//   - ctx context.Context
+//   - issuer string
+//   - subject string
+func (_e *MockUserServiceInterface_Expecter) GetUserByOAuthSubject(ctx interface{}, issuer interface{}, subject interface{}) *MockUserServiceInterface_GetUserByOAuthSubject_Call {
+	return &MockUserServiceInterface_GetUserByOAuthSubject_Call{Call: _e.mock.On("GetUserByOAuthSubject", ctx, issuer, subject)}
+}
+
+func (_c *MockUserServiceInterface_GetUserByOAuthSubject_Call) Run(run func(ctx context.Context, issuer string, subject string)) *MockUserServiceInterface_GetUserByOAuthSubject_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(string), args[2].(string))
+	})
+	return _c
+}
+
+func (_c *MockUserServiceInterface_GetUserByOAuthSubject_Call) Return(_a0 *models.User, _a1 error) *MockUserServiceInterface_GetUserByOAuthSubject_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockUserServiceInterface_GetUserByOAuthSubject_Call) RunAndReturn(run func(context.Context, string, string) (*models.User, error)) *MockUserServiceInterface_GetUserByOAuthSubject_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RecordFailedLogin provides a mock function with given fields: ctx, userID
+func (_m *MockUserServiceInterface) RecordFailedLogin(ctx context.Context, userID uuid.UUID) (bool, error) {
+	ret := _m.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RecordFailedLogin")
+	}
+
+	var r0 bool
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID) (bool, error)); ok {
+		return rf(ctx, userID)
+	}
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID) bool); ok {
+		r0 = rf(ctx, userID)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
+		r1 = rf(ctx, userID)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockUserServiceInterface_RecordFailedLogin_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RecordFailedLogin'
+type MockUserServiceInterface_RecordFailedLogin_Call struct {
+	*mock.Call
+}
+
+// RecordFailedLogin is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+func (_e *MockUserServiceInterface_Expecter) RecordFailedLogin(ctx interface{}, userID interface{}) *MockUserServiceInterface_RecordFailedLogin_Call {
+	return &MockUserServiceInterface_RecordFailedLogin_Call{Call: _e.mock.On("RecordFailedLogin", ctx, userID)}
+}
+
+func (_c *MockUserServiceInterface_RecordFailedLogin_Call) Run(run func(ctx context.Context, userID uuid.UUID)) *MockUserServiceInterface_RecordFailedLogin_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(uuid.UUID))
+	})
+	return _c
+}
+
+func (_c *MockUserServiceInterface_RecordFailedLogin_Call) Return(_a0 bool, _a1 error) *MockUserServiceInterface_RecordFailedLogin_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockUserServiceInterface_RecordFailedLogin_Call) RunAndReturn(run func(context.Context, uuid.UUID) (bool, error)) *MockUserServiceInterface_RecordFailedLogin_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ReleaseFailedLogin provides a mock function with given fields: ctx, userID
+func (_m *MockUserServiceInterface) ReleaseFailedLogin(ctx context.Context, userID uuid.UUID) error {
+	ret := _m.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReleaseFailedLogin")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = rf(ctx, userID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockUserServiceInterface_ReleaseFailedLogin_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReleaseFailedLogin'
+type MockUserServiceInterface_ReleaseFailedLogin_Call struct {
+	*mock.Call
+}
+
+// ReleaseFailedLogin is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+func (_e *MockUserServiceInterface_Expecter) ReleaseFailedLogin(ctx interface{}, userID interface{}) *MockUserServiceInterface_ReleaseFailedLogin_Call {
+	return &MockUserServiceInterface_ReleaseFailedLogin_Call{Call: _e.mock.On("ReleaseFailedLogin", ctx, userID)}
+}
+
+func (_c *MockUserServiceInterface_ReleaseFailedLogin_Call) Run(run func(ctx context.Context, userID uuid.UUID)) *MockUserServiceInterface_ReleaseFailedLogin_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(uuid.UUID))
+	})
+	return _c
+}
+
+func (_c *MockUserServiceInterface_ReleaseFailedLogin_Call) Return(_a0 error) *MockUserServiceInterface_ReleaseFailedLogin_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockUserServiceInterface_ReleaseFailedLogin_Call) RunAndReturn(run func(context.Context, uuid.UUID) error) *MockUserServiceInterface_ReleaseFailedLogin_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ResetFailedLogins provides a mock function with given fields: ctx, userID
+func (_m *MockUserServiceInterface) ResetFailedLogins(ctx context.Context, userID uuid.UUID) error {
+	ret := _m.Called(ctx, userID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ResetFailedLogins")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = rf(ctx, userID)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockUserServiceInterface_ResetFailedLogins_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ResetFailedLogins'
+type MockUserServiceInterface_ResetFailedLogins_Call struct {
+	*mock.Call
+}
+
+// ResetFailedLogins is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+func (_e *MockUserServiceInterface_Expecter) ResetFailedLogins(ctx interface{}, userID interface{}) *MockUserServiceInterface_ResetFailedLogins_Call {
+	return &MockUserServiceInterface_ResetFailedLogins_Call{Call: _e.mock.On("ResetFailedLogins", ctx, userID)}
+}
+
+func (_c *MockUserServiceInterface_ResetFailedLogins_Call) Run(run func(ctx context.Context, userID uuid.UUID)) *MockUserServiceInterface_ResetFailedLogins_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(uuid.UUID))
+	})
+	return _c
+}
+
+func (_c *MockUserServiceInterface_ResetFailedLogins_Call) Return(_a0 error) *MockUserServiceInterface_ResetFailedLogins_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockUserServiceInterface_ResetFailedLogins_Call) RunAndReturn(run func(context.Context, uuid.UUID) error) *MockUserServiceInterface_ResetFailedLogins_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateOAuthProfile provides a mock function with given fields: ctx, user
+func (_m *MockUserServiceInterface) UpdateOAuthProfile(ctx context.Context, user *models.User) error {
+	ret := _m.Called(ctx, user)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateOAuthProfile")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, *models.User) error); ok {
+		r0 = rf(ctx, user)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockUserServiceInterface_UpdateOAuthProfile_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateOAuthProfile'
+type MockUserServiceInterface_UpdateOAuthProfile_Call struct {
+	*mock.Call
+}
+
+// UpdateOAuthProfile is a helper method to define mock.On call
+//   - ctx context.Context
+//   - user *models.User
+func (_e *MockUserServiceInterface_Expecter) UpdateOAuthProfile(ctx interface{}, user interface{}) *MockUserServiceInterface_UpdateOAuthProfile_Call {
+	return &MockUserServiceInterface_UpdateOAuthProfile_Call{Call: _e.mock.On("UpdateOAuthProfile", ctx, user)}
+}
+
+func (_c *MockUserServiceInterface_UpdateOAuthProfile_Call) Run(run func(ctx context.Context, user *models.User)) *MockUserServiceInterface_UpdateOAuthProfile_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(*models.User))
+	})
+	return _c
+}
+
+func (_c *MockUserServiceInterface_UpdateOAuthProfile_Call) Return(_a0 error) *MockUserServiceInterface_UpdateOAuthProfile_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockUserServiceInterface_UpdateOAuthProfile_Call) RunAndReturn(run func(context.Context, *models.User) error) *MockUserServiceInterface_UpdateOAuthProfile_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // UpdateUser provides a mock function with given fields: ctx, user
 func (_m *MockUserServiceInterface) UpdateUser(ctx context.Context, user *models.User) error {
 	ret := _m.Called(ctx, user)

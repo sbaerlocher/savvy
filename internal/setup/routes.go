@@ -63,6 +63,9 @@ func RegisterRoutes(rc *RouteConfig) {
 	// ========================================
 	if cfg.IsOAuthEnabled() {
 		oauthHandler := handlers.NewOAuthHandler(serviceContainer.UserService, rc.OAuthProvider, cfg)
+		if serviceContainer.TOTPService != nil {
+			oauthHandler.SetTOTPService(serviceContainer.TOTPService)
+		}
 		e.GET("/auth/oauth/login", oauthHandler.Login)
 		e.GET("/auth/oauth/callback", oauthHandler.Callback)
 	}
@@ -301,7 +304,7 @@ func registerAPIRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *servi
 
 	var totpAPIHandler *api.TOTPHandler
 	if serviceContainer.TOTPService != nil {
-		totpAPIHandler = api.NewTOTPHandler(serviceContainer.TOTPService)
+		totpAPIHandler = api.NewTOTPHandler(serviceContainer.TOTPService, serviceContainer.UserService)
 		authAPIHandler.SetTOTPService(serviceContainer.TOTPService)
 	}
 

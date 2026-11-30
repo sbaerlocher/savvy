@@ -615,10 +615,27 @@ func (s *SMTPEmailService) sendMailTLS(addr string, auth smtp.Auth, from, to str
 	return client.Quit()
 }
 
-// LogEmailService logs emails instead of sending them (for development).
-type LogEmailService struct{}
+// LogEmailService logs emails instead of sending them. It is the fallback
+// whenever SMTP is not configured, in every environment.
+type LogEmailService struct {
+	// LogLinks writes the links of an email (password reset, verification,
+	// unsubscribe) to the log. They carry one-time tokens, so this is for
+	// development only; everywhere else the links are redacted.
+	LogLinks bool
+}
 
-// NewLogEmailService creates a new log-based email service.
+// redactedLink replaces a token-bearing link in the log outside development.
+const redactedLink = "[redacted]"
+
+// link returns the log value for a token-bearing URL.
+func (s *LogEmailService) link(u string) string {
+	if !s.LogLinks {
+		return redactedLink
+	}
+	return logsafe.String(u)
+}
+
+// NewLogEmailService creates a new log-based email service that redacts links.
 func NewLogEmailService() *LogEmailService {
 	return &LogEmailService{}
 }
@@ -628,7 +645,7 @@ func (s *LogEmailService) SendPasswordReset(_ context.Context, toEmail, toName, 
 	slog.Info("Email: Password Reset",
 		"to", logsafe.String(toEmail),
 		"name", logsafe.String(toName),
-		"reset_url", logsafe.String(resetURL),
+		"reset_url", s.link(resetURL),
 		"expires_in", logsafe.String(expiresIn),
 		"language", logsafe.String(language),
 	)
@@ -640,7 +657,7 @@ func (s *LogEmailService) SendEmailVerification(_ context.Context, toEmail, toNa
 	slog.Info("Email: Email Verification",
 		"to", logsafe.String(toEmail),
 		"name", logsafe.String(toName),
-		"verify_url", logsafe.String(verifyURL),
+		"verify_url", s.link(verifyURL),
 		"language", logsafe.String(language),
 	)
 	return nil
@@ -667,7 +684,7 @@ func (s *LogEmailService) SendExpiryReminder(_ context.Context, toEmail, toName 
 		"expires_at", data.ExpiresAt,
 		"code", logsafe.String(data.Code),
 		"value", data.Value,
-		"unsubscribe_url", logsafe.String(unsubscribeURL),
+		"unsubscribe_url", s.link(unsubscribeURL),
 		"language", logsafe.String(language),
 	)
 	return nil
@@ -682,7 +699,7 @@ func (s *LogEmailService) SendValidityStart(_ context.Context, toEmail, toName s
 		"valid_from", data.ValidFrom,
 		"code", logsafe.String(data.Code),
 		"value", data.Value,
-		"unsubscribe_url", logsafe.String(unsubscribeURL),
+		"unsubscribe_url", s.link(unsubscribeURL),
 		"language", logsafe.String(language),
 	)
 	return nil
@@ -700,7 +717,7 @@ func (s *LogEmailService) SendShareNotification(_ context.Context, toEmail, toNa
 		"amount", amount,
 		"currency", logsafe.String(currency),
 		"resource_url", logsafe.String(resourceURL),
-		"unsubscribe_url", logsafe.String(unsubscribeURL),
+		"unsubscribe_url", s.link(unsubscribeURL),
 		"language", logsafe.String(language),
 	)
 	return nil
@@ -718,7 +735,7 @@ func (s *LogEmailService) SendTransferNotification(_ context.Context, toEmail, t
 		"amount", amount,
 		"currency", logsafe.String(currency),
 		"resource_url", logsafe.String(resourceURL),
-		"unsubscribe_url", logsafe.String(unsubscribeURL),
+		"unsubscribe_url", s.link(unsubscribeURL),
 		"language", logsafe.String(language),
 	)
 	return nil
