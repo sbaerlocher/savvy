@@ -133,6 +133,38 @@ function createPushStore() {
 			}
 		},
 
+		/**
+		 * Detach this browser from the signed-in user on logout, so the next
+		 * user of the device does not receive the previous user's notifications.
+		 * Never throws and never waits for a service worker that does not exist.
+		 */
+		async releaseDevice(): Promise<void> {
+			if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+				return;
+			}
+
+			try {
+				const registration = await navigator.serviceWorker.getRegistration();
+				const subscription = await registration?.pushManager?.getSubscription();
+				if (!subscription) return;
+
+				try {
+					await pushApi.unsubscribe(subscription.endpoint);
+				} catch (error) {
+					pushLogger.warn('Failed to remove push subscription on server', {
+						error
+					});
+				}
+
+				// Dropping the browser subscription stops delivery even when the
+				// server call failed; the server prunes the dead endpoint on 410.
+				await subscription.unsubscribe();
+				update((s) => ({ ...s, isSubscribed: false }));
+			} catch (error) {
+				pushLogger.warn('Failed to release push subscription', { error });
+			}
+		},
+
 		async toggle(): Promise<boolean> {
 			const state = get({ subscribe });
 			if (state.isSubscribed) {

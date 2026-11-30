@@ -14,7 +14,7 @@
 		type BarcodeDetectorWrapper
 	} from '#lib/utils/barcode-detector.js';
 	import { portal } from '#lib/actions/portal.js';
-	import { tick } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 
 	const componentLogger = logger.child('BarcodeScanner');
 
@@ -68,6 +68,14 @@
 		}
 	});
 
+	// Covers unmounting while the scanner is open (route change, browser back).
+	onDestroy(() => stopScanning());
+
+	function releaseStream() {
+		mediaStream?.getTracks().forEach((track) => track.stop());
+		mediaStream = null;
+	}
+
 	async function startScanning() {
 		if (isScanning) return;
 
@@ -101,6 +109,13 @@
 					height: { ideal: 720 }
 				}
 			});
+
+			// The scanner was closed or unmounted while the permission prompt was
+			// pending: stopScanning() ran before the stream existed.
+			if (!open || !isScanning) {
+				releaseStream();
+				return;
+			}
 
 			if (!videoElement) {
 				throw new Error('Video element not found');
@@ -139,6 +154,11 @@
 				};
 			});
 
+			if (!open || !isScanning || !videoElement) {
+				releaseStream();
+				return;
+			}
+
 			componentLogger.info('Video ready:', {
 				width: videoElement.videoWidth,
 				height: videoElement.videoHeight,
@@ -164,6 +184,7 @@
 			startScanningLoop();
 			checkTorchSupport();
 		} catch (err) {
+			releaseStream();
 			componentLogger.error('Scanner error:', err);
 			const errorName = err instanceof Error ? err.name : '';
 			const errorMessage =

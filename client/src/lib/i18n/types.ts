@@ -158,6 +158,7 @@ export type TranslationKeys = {
 		security: string;
 		notifications: string;
 		logout: string;
+		logoutFailed: string;
 		more: string;
 		admin: string;
 		adminUsers: string;

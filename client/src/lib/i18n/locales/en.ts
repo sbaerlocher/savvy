@@ -170,6 +170,8 @@ export const en: TranslationKeys = {
 		security: 'Security',
 		notifications: 'Notifications',
 		logout: 'Logout',
+		logoutFailed:
+			'Logout failed. You are still signed in. Please check your connection and try again.',
 		more: 'More',
 		admin: 'Administration',
 		adminUsers: 'Users',

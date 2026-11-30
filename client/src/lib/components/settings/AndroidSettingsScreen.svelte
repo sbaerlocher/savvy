@@ -68,7 +68,12 @@
 	// Below `sm` DesktopNav's logout does not exist, so /profile is the only
 	// way to sign out — same full reload as the other platform branches.
 	async function handleLogout() {
-		await authStore.logout();
+		try {
+			await authStore.logout();
+		} catch {
+			// Still signed in; logout() has already shown the error toast
+			return;
+		}
 		window.location.href = '/login';
 	}
 

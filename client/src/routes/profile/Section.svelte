@@ -38,7 +38,12 @@
 	// Profile is the bottom nav's account destination, so the action belongs
 	// here. Same full reload as the desktop one, to drop all in-memory state.
 	async function handleLogout() {
-		await authStore.logout();
+		try {
+			await authStore.logout();
+		} catch {
+			// Still signed in; logout() has already shown the error toast
+			return;
+		}
 		window.location.href = '/login';
 	}
 

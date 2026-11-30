@@ -5,6 +5,7 @@
 	import { toastStore } from '#lib/stores/toast.js';
 	import { logger } from '#lib/utils/logger.js';
 	import Modal from '#lib/components/ui/Modal.svelte';
+	import Barcode from '#lib/components/Barcode.svelte';
 
 	const componentLogger = logger.child('TwoFactorSettings');
 	const tr = (key: string, params?: Record<string, string | number>) =>
@@ -302,11 +303,16 @@
 				<p class="text-sm font-medium text-text-ink2 mb-2">
 					{tr('settings.twoFactor.scanQrCode')}
 				</p>
-				<img
-					src={qrCodeUrl}
-					alt="QR Code"
-					class="w-48 h-48 border rounded-lg"
-				/>
+				<!-- The API returns the otpauth:// provisioning URI, not an image:
+				     render it as a QR code client-side. White padding keeps the
+				     quiet zone scannable. -->
+				<div
+					role="img"
+					aria-label="QR Code"
+					class="w-56 max-w-full border rounded-lg bg-white p-3"
+				>
+					<Barcode value={qrCodeUrl} type="QR" width={3} />
+				</div>
 				<button
 					type="button"
 					onclick={() => {

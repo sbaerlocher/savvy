@@ -175,6 +175,8 @@ export const de: TranslationKeys = {
 		security: 'Sicherheit',
 		notifications: 'Benachrichtigungen',
 		logout: 'Abmelden',
+		logoutFailed:
+			'Abmelden fehlgeschlagen. Sie sind weiterhin angemeldet. Bitte prüfen Sie Ihre Verbindung und versuchen Sie es erneut.',
 		more: 'Mehr',
 		admin: 'Administration',
 		adminUsers: 'Benutzer',

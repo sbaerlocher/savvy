@@ -1,5 +1,6 @@
 import { browser } from '$app/env';
 import { ApiError, authApi } from '#lib/api/index.js';
+import { authStore } from '#lib/stores/auth.js';
 import { logger } from '#lib/utils/logger.js';
 import { redirect } from '@sveltejs/kit';
 
@@ -35,6 +36,7 @@ export async function load({ url, fetch }) {
 		'/forgot-password',
 		'/reset-password',
 		'/verify-email',
+		'/unsubscribe',
 		'/auth/oauth/login',
 		'/auth/oauth/callback'
 	];
@@ -61,6 +63,8 @@ export async function load({ url, fetch }) {
 		// Online: fetch user from API (using SvelteKit's fetch)
 		try {
 			const { user } = await authApi.me({ fetch });
+			// Before anything renders: drop a cache left behind by another user
+			await authStore.claimOfflineData(user.id);
 			return { user };
 		} catch (error) {
 			// Handle authentication errors
@@ -71,6 +75,7 @@ export async function load({ url, fetch }) {
 					layoutLogger.warn(
 						`Auth failed (${error.status}): redirecting to /login`
 					);
+					await authStore.clearOfflineData();
 					throw redirect(
 						303,
 						`/login?redirect=${encodeURIComponent(url.pathname)}`

@@ -339,7 +339,9 @@
 				confirmation: deleteConfirmation
 			});
 			toastStore.success(tr('settings.dangerZone.deleteSuccess'));
-			await authStore.logout();
+			// The account is gone either way: a failed logout must not be
+			// reported as a failed deletion, and /login is the only place left.
+			await authStore.logout().catch(() => {});
 			window.location.href = '/login';
 		} catch {
 			toastStore.error(tr('settings.dangerZone.deleteError'));
@@ -394,7 +396,12 @@
 	];
 
 	async function handleLogout() {
-		await authStore.logout();
+		try {
+			await authStore.logout();
+		} catch {
+			// Still signed in; logout() has already shown the error toast
+			return;
+		}
 		window.location.href = '/login';
 	}
 

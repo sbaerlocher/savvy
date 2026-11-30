@@ -166,19 +166,30 @@
 		}
 
 		try {
+			// valid_from is mandatory on the server; an emptied field falls back to
+			// today, as on the create page.
+			const today = new Date().toISOString().split('T')[0];
+
 			const response = await vouchersApi.update(voucherId, {
-				merchant_id: editMerchantId || undefined,
+				// Empty values are sent on purpose: the API keeps a field that is
+				// absent and clears one that is empty.
+				// Only sent when changed: '' removes the merchant, and resources that
+				// carry just a merchant name must not lose it on an unrelated edit.
+				merchant_id:
+					editMerchantId !== (voucher.merchant?.id || '')
+						? editMerchantId
+						: undefined,
 				code: editCode,
 				type: editType,
 				value: editValue,
 				currency: editCurrency || undefined,
-				min_purchase_amount: editMinPurchaseAmount || undefined,
+				min_purchase_amount: editMinPurchaseAmount || 0,
 				barcode_type: editBarcodeType,
 				usage_limit_type: editUsageLimitType,
-				valid_from: editValidFrom ? `${editValidFrom}T00:00:00Z` : undefined,
+				valid_from: `${editValidFrom || today}T00:00:00Z`,
 				valid_until: `${editValidUntil}T23:59:59Z`,
 				status: editStatus,
-				description: editDescription || undefined
+				description: editDescription
 			});
 
 			// Ensure permissions are set from the response

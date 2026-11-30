@@ -21,6 +21,8 @@
 	// Stat tiles beside the title row (desktop mockup), fed by the section's
 	// dashboard load through the binding below.
 	let desktopStats = $state<DashboardResponse['stats'] | null>(null);
+	// Per-currency balance text, computed by the section from the gift cards.
+	let balanceLabel = $state('');
 	const desktopEntries = $derived(
 		desktopStats
 			? desktopStats.cards_count +
@@ -54,7 +56,7 @@
 		<div class="flex items-center gap-2.5">
 			<div data-testid="dashboard-stat-balance" class={STAT_TILE}>
 				<span class={STAT_VALUE}>
-					CHF {Math.round(desktopStats?.total_balance ?? 0)}
+					{balanceLabel}
 				</span>
 				<span class={STAT_LABEL}>{$t('dashboard.totalBalanceShort')}</span>
 			</div>
@@ -87,5 +89,5 @@
 			</span>
 		{/if}
 	{/snippet}
-	<Section bind:isRefreshing bind:stats={desktopStats} />
+	<Section bind:isRefreshing bind:stats={desktopStats} bind:balanceLabel />
 </PageShell>

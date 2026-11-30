@@ -100,7 +100,8 @@
 				currency,
 				pin: pin || undefined,
 				barcode_type: barcodeType || undefined,
-				expires_at: expiresAt ? `${expiresAt}T00:00:00Z` : undefined,
+				// End of day, so the card stays valid through its last day (as vouchers).
+				expires_at: expiresAt ? `${expiresAt}T23:59:59Z` : undefined,
 				notes: notes || undefined,
 				share_with_email: shareEmail || undefined,
 				share_can_edit: shareEmail ? canEdit : undefined,
