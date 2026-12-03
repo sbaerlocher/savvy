@@ -551,14 +551,14 @@ func (s *SMTPEmailService) sendMail(to, subject, htmlBody string) error {
 	}
 
 	if s.config.UseTLS {
-		return s.sendMailTLS(addr, auth, s.config.FromEmail, to, []byte(msg.String()))
+		return s.sendMailTLS(addr, auth, s.config.FromEmail, to, []byte(msg.String()), true)
 	}
 
-	return smtp.SendMail(addr, auth, s.config.FromEmail, []string{to}, []byte(msg.String()))
+	return s.sendMailTLS(addr, auth, s.config.FromEmail, to, []byte(msg.String()), false)
 }
 
-func (s *SMTPEmailService) sendMailTLS(addr string, auth smtp.Auth, from, to string, msg []byte) error {
-	// Connect via plain TCP first (required for STARTTLS on port 587)
+func (s *SMTPEmailService) sendMailTLS(addr string, auth smtp.Auth, from, to string, msg []byte, useTLS bool) error {
+	// Connect via plain TCP first, then optionally upgrade with STARTTLS.
 	conn, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", addr)
 	if err != nil {
 		return fmt.Errorf("failed to connect to SMTP server: %w", err)
@@ -571,18 +571,24 @@ func (s *SMTPEmailService) sendMailTLS(addr string, auth smtp.Auth, from, to str
 	}
 	defer func() { _ = client.Close() }()
 
+	return s.sendMailWithClient(client, auth, from, to, msg, useTLS)
+}
+
+func (s *SMTPEmailService) sendMailWithClient(client *smtp.Client, auth smtp.Auth, from, to string, msg []byte, useTLS bool) error {
 	// Send EHLO with our own domain (not the SMTP server's hostname)
 	if err := client.Hello(s.ehloHost); err != nil {
 		return fmt.Errorf("SMTP EHLO failed: %w", err)
 	}
 
-	// Upgrade to TLS using STARTTLS (required for port 587)
-	tlsConfig := &tls.Config{
-		ServerName: s.config.Host,
-		MinVersion: tls.VersionTLS12,
-	}
-	if err := client.StartTLS(tlsConfig); err != nil {
-		return fmt.Errorf("STARTTLS failed: %w", err)
+	if useTLS {
+		// Upgrade to TLS using STARTTLS (required for port 587).
+		tlsConfig := &tls.Config{
+			ServerName: s.config.Host,
+			MinVersion: tls.VersionTLS12,
+		}
+		if err := client.StartTLS(tlsConfig); err != nil {
+			return fmt.Errorf("STARTTLS failed: %w", err)
+		}
 	}
 
 	if auth != nil {

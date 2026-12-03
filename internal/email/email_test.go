@@ -1,13 +1,91 @@
 package email
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"log/slog"
+	"net"
+	"net/smtp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 )
+
+func TestSendMailWithClientUsesSenderDomainForEHLOWithoutTLS(t *testing.T) {
+	clientConn, serverConn := net.Pipe()
+	defer clientConn.Close()
+	defer serverConn.Close()
+
+	commands := make(chan string, 8)
+	serverErr := make(chan error, 1)
+	go func() {
+		reader := bufio.NewReader(serverConn)
+		write := func(response string) error {
+			_, err := serverConn.Write([]byte(response + "\r\n"))
+			return err
+		}
+		if err := write("220 relay.test ESMTP"); err != nil {
+			serverErr <- err
+			return
+		}
+
+		for {
+			line, err := reader.ReadString('\n')
+			if err != nil {
+				serverErr <- err
+				return
+			}
+			line = strings.TrimRight(line, "\r\n")
+			commands <- line
+
+			switch {
+			case strings.HasPrefix(line, "EHLO "):
+				err = write("250 relay.test")
+			case strings.HasPrefix(line, "MAIL FROM:") || strings.HasPrefix(line, "RCPT TO:"):
+				err = write("250 accepted")
+			case line == "DATA":
+				err = write("354 send message")
+				for err == nil {
+					var bodyLine string
+					bodyLine, err = reader.ReadString('\n')
+					if strings.TrimRight(bodyLine, "\r\n") == "." {
+						break
+					}
+				}
+				if err == nil {
+					err = write("250 queued")
+				}
+			case line == "QUIT":
+				serverErr <- write("221 closing")
+				return
+			default:
+				serverErr <- assert.AnError
+				return
+			}
+			if err != nil {
+				serverErr <- err
+				return
+			}
+		}
+	}()
+
+	client, err := smtp.NewClient(clientConn, "relay.test")
+	if !assert.NoError(t, err) {
+		return
+	}
+
+	service := &SMTPEmailService{config: SMTPConfig{Host: "relay.test"}, ehloHost: "example.com"}
+	err = service.sendMailWithClient(client, nil, "sender@example.com", "recipient@example.com", []byte("Subject: test\r\n\r\nbody"), false)
+	assert.NoError(t, err)
+	assert.Equal(t, "EHLO example.com", <-commands)
+	assert.Equal(t, "MAIL FROM:<sender@example.com>", <-commands)
+	assert.Equal(t, "RCPT TO:<recipient@example.com>", <-commands)
+	assert.Equal(t, "DATA", <-commands)
+	assert.Equal(t, "QUIT", <-commands)
+	assert.NoError(t, <-serverErr)
+}
 
 func TestSanitizeHeader(t *testing.T) {
 	tests := []struct {
