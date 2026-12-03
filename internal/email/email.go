@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"embed"
+	"errors"
 	"fmt"
 	"html/template"
 	"log/slog"
@@ -550,14 +551,10 @@ func (s *SMTPEmailService) sendMail(to, subject, htmlBody string) error {
 		auth = smtp.PlainAuth("", s.config.Username, s.config.Password, s.config.Host)
 	}
 
-	if s.config.UseTLS {
-		return s.sendMailTLS(addr, auth, s.config.FromEmail, to, []byte(msg.String()), true)
-	}
-
-	return s.sendMailTLS(addr, auth, s.config.FromEmail, to, []byte(msg.String()), false)
+	return s.sendMailSMTP(addr, auth, s.config.FromEmail, to, []byte(msg.String()), s.config.UseTLS)
 }
 
-func (s *SMTPEmailService) sendMailTLS(addr string, auth smtp.Auth, from, to string, msg []byte, useTLS bool) error {
+func (s *SMTPEmailService) sendMailSMTP(addr string, auth smtp.Auth, from, to string, msg []byte, useTLS bool) error {
 	// Connect via plain TCP first, then optionally upgrade with STARTTLS.
 	conn, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", addr)
 	if err != nil {
@@ -580,8 +577,9 @@ func (s *SMTPEmailService) sendMailWithClient(client *smtp.Client, auth smtp.Aut
 		return fmt.Errorf("SMTP EHLO failed: %w", err)
 	}
 
-	if useTLS {
-		// Upgrade to TLS using STARTTLS (required for port 587).
+	if useTLS || supportsExtension(client, "STARTTLS") {
+		// Use TLS when required by configuration, and opportunistically when
+		// the server offers it, matching net/smtp.SendMail's behavior.
 		tlsConfig := &tls.Config{
 			ServerName: s.config.Host,
 			MinVersion: tls.VersionTLS12,
@@ -592,6 +590,9 @@ func (s *SMTPEmailService) sendMailWithClient(client *smtp.Client, auth smtp.Aut
 	}
 
 	if auth != nil {
+		if !supportsExtension(client, "AUTH") {
+			return errors.New("smtp: server doesn't support AUTH")
+		}
 		if err := client.Auth(auth); err != nil {
 			return fmt.Errorf("SMTP authentication failed: %w", err)
 		}
@@ -619,6 +620,11 @@ func (s *SMTPEmailService) sendMailWithClient(client *smtp.Client, auth smtp.Aut
 	}
 
 	return client.Quit()
+}
+
+func supportsExtension(client *smtp.Client, extension string) bool {
+	ok, _ := client.Extension(extension)
+	return ok
 }
 
 // LogEmailService logs emails instead of sending them. It is the fallback

@@ -4,11 +4,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"net/smtp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -21,6 +23,7 @@ func TestSendMailWithClientUsesSenderDomainForEHLOWithoutTLS(t *testing.T) {
 	commands := make(chan string, 8)
 	serverErr := make(chan error, 1)
 	go func() {
+		defer close(commands)
 		reader := bufio.NewReader(serverConn)
 		write := func(response string) error {
 			_, err := serverConn.Write([]byte(response + "\r\n"))
@@ -61,7 +64,7 @@ func TestSendMailWithClientUsesSenderDomainForEHLOWithoutTLS(t *testing.T) {
 				serverErr <- write("221 closing")
 				return
 			default:
-				serverErr <- assert.AnError
+				serverErr <- errors.New("unexpected SMTP command")
 				return
 			}
 			if err != nil {
@@ -79,12 +82,81 @@ func TestSendMailWithClientUsesSenderDomainForEHLOWithoutTLS(t *testing.T) {
 	service := &SMTPEmailService{config: SMTPConfig{Host: "relay.test"}, ehloHost: "example.com"}
 	err = service.sendMailWithClient(client, nil, "sender@example.com", "recipient@example.com", []byte("Subject: test\r\n\r\nbody"), false)
 	assert.NoError(t, err)
-	assert.Equal(t, "EHLO example.com", <-commands)
-	assert.Equal(t, "MAIL FROM:<sender@example.com>", <-commands)
-	assert.Equal(t, "RCPT TO:<recipient@example.com>", <-commands)
-	assert.Equal(t, "DATA", <-commands)
-	assert.Equal(t, "QUIT", <-commands)
+	clientConn.Close()
+	assert.Equal(t, "EHLO example.com", receiveSMTPCommand(t, commands))
+	assert.Equal(t, "MAIL FROM:<sender@example.com>", receiveSMTPCommand(t, commands))
+	assert.Equal(t, "RCPT TO:<recipient@example.com>", receiveSMTPCommand(t, commands))
+	assert.Equal(t, "DATA", receiveSMTPCommand(t, commands))
+	assert.Equal(t, "QUIT", receiveSMTPCommand(t, commands))
 	assert.NoError(t, <-serverErr)
+}
+
+func TestSendMailWithClientUsesSTARTTLSBeforeAuthWhenAvailable(t *testing.T) {
+	clientConn, serverConn := net.Pipe()
+	commands := make(chan string, 2)
+	go func() {
+		defer close(commands)
+		defer serverConn.Close()
+		reader := bufio.NewReader(serverConn)
+		_, _ = serverConn.Write([]byte("220 relay.test ESMTP\r\n"))
+		line, _ := reader.ReadString('\n')
+		commands <- strings.TrimRight(line, "\r\n")
+		_, _ = serverConn.Write([]byte("250-relay.test\r\n250-STARTTLS\r\n250 AUTH PLAIN\r\n"))
+		line, _ = reader.ReadString('\n')
+		commands <- strings.TrimRight(line, "\r\n")
+		_, _ = serverConn.Write([]byte("220 ready to start TLS\r\n"))
+	}()
+
+	client, err := smtp.NewClient(clientConn, "relay.test")
+	if !assert.NoError(t, err) {
+		clientConn.Close()
+		return
+	}
+	service := &SMTPEmailService{config: SMTPConfig{Host: "relay.test"}, ehloHost: "example.com"}
+	err = service.sendMailWithClient(client, smtp.PlainAuth("", "user", "secret", "relay.test"), "sender@example.com", "recipient@example.com", nil, false)
+	clientConn.Close()
+	assert.ErrorContains(t, err, "STARTTLS failed")
+	assert.Equal(t, "EHLO example.com", receiveSMTPCommand(t, commands))
+	assert.Equal(t, "STARTTLS", receiveSMTPCommand(t, commands))
+}
+
+func TestSendMailWithClientReportsMissingAUTHExtension(t *testing.T) {
+	clientConn, serverConn := net.Pipe()
+	commands := make(chan string, 1)
+	go func() {
+		defer close(commands)
+		defer serverConn.Close()
+		reader := bufio.NewReader(serverConn)
+		_, _ = serverConn.Write([]byte("220 relay.test ESMTP\r\n"))
+		line, _ := reader.ReadString('\n')
+		commands <- strings.TrimRight(line, "\r\n")
+		_, _ = serverConn.Write([]byte("250 relay.test\r\n"))
+	}()
+
+	client, err := smtp.NewClient(clientConn, "relay.test")
+	if !assert.NoError(t, err) {
+		clientConn.Close()
+		return
+	}
+	service := &SMTPEmailService{config: SMTPConfig{Host: "relay.test"}, ehloHost: "example.com"}
+	err = service.sendMailWithClient(client, smtp.PlainAuth("", "user", "secret", "relay.test"), "sender@example.com", "recipient@example.com", nil, false)
+	clientConn.Close()
+	assert.EqualError(t, err, "smtp: server doesn't support AUTH")
+	assert.Equal(t, "EHLO example.com", receiveSMTPCommand(t, commands))
+}
+
+func receiveSMTPCommand(t *testing.T, commands <-chan string) string {
+	t.Helper()
+	select {
+	case command, ok := <-commands:
+		if !ok {
+			t.Fatal("SMTP server stopped before sending the expected command")
+		}
+		return command
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for SMTP command")
+		return ""
+	}
 }
 
 func TestSanitizeHeader(t *testing.T) {
