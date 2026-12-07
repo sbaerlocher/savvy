@@ -218,6 +218,14 @@ Alle Secrets werden via External Secrets Operator aus Bitwarden synchronisiert:
 2. **savvy-db-password** - Database Password
 3. **savvy-oauth-secret** - OAuth Client Secret (Production only)
 
+All overlays pass the database connection as separate variables
+(`DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_USER`, `DATABASE_NAME`,
+`DATABASE_SSLMODE` from the ConfigMap, `DATABASE_PASSWORD` from the `savvy-db`
+secret), not as a `DATABASE_URL` with a password placeholder: Kubernetes does not
+expand `$(VAR)` in values read via `configMapKeyRef`. An overlay changes the
+database by patching these keys, e.g. `DATABASE_NAME`; development also sets
+`DATABASE_PASSWORD` directly for its in-cluster PostgreSQL.
+
 **Setup**:
 
 ```bash

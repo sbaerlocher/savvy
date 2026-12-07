@@ -5,7 +5,6 @@ metadata:
   name: savvy
 data:
   ENVIRONMENT: "production"
-  DATABASE_NAME: "savvy"
   ENABLE_LOCAL_LOGIN: "false"
   ENABLE_REGISTRATION: "false"
   TIMEZONE: "Europe/Zurich"
