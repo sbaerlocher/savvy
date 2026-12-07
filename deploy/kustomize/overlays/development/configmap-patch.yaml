@@ -5,7 +5,9 @@ metadata:
   name: savvy
 data:
   ENVIRONMENT: "development"
-  DATABASE_URL: "postgres://savvy:devpassword@dev-postgres:5432/savvy_dev?sslmode=disable"
+  DATABASE_HOST: "dev-postgres"
+  DATABASE_NAME: "savvy_dev"
+  DATABASE_SSLMODE: "disable"
   ENABLE_LOCAL_LOGIN: "true"
   ENABLE_REGISTRATION: "true"
   TIMEZONE: "Europe/Zurich"

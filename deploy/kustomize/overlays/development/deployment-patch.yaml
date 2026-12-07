@@ -11,6 +11,11 @@ spec:
         - name: savvy
           image: ghcr.io/sbaerlocher/container/savvy:dev
           imagePullPolicy: Always
+          env:
+            # Password of the in-cluster dev-postgres (postgres.yaml), not the savvy-db secret
+            - name: DATABASE_PASSWORD
+              value: devpassword
+              valueFrom: null
           resources:
             limits:
               cpu: "500m"
