@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **PWA icons match their manifest sizes** - `icon-192.png` and `icon-512.png`
+  were 180x180 although the manifest declared 192x192 and 512x512. Both are
+  regenerated at their declared size as `any` icons, and separate
+  `icon-maskable-192.png`/`icon-maskable-512.png` with a white background and
+  safe-zone margin serve as `maskable` icons, so launchers no longer crop the
+  logo.
 - **Duplicate checks run before merchant creation (#519, #525)** - Creating a
   card, voucher or gift card with a `new_merchant_name` created the merchant
   before the duplicate checks returned 409, leaving an orphaned merchant that
