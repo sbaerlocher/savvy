@@ -65,11 +65,31 @@ spec:
                 secretKeyRef:
                   name: savvy-db
                   key: password
-            - name: DATABASE_URL
+            - name: DATABASE_HOST
               valueFrom:
                 configMapKeyRef:
                   name: savvy
-                  key: DATABASE_URL
+                  key: DATABASE_HOST
+            - name: DATABASE_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: savvy
+                  key: DATABASE_PORT
+            - name: DATABASE_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: savvy
+                  key: DATABASE_USER
+            - name: DATABASE_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: savvy
+                  key: DATABASE_NAME
+            - name: DATABASE_SSLMODE
+              valueFrom:
+                configMapKeyRef:
+                  name: savvy
+                  key: DATABASE_SSLMODE
             - name: SESSION_SECRET
               valueFrom:
                 secretKeyRef:

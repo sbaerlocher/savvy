@@ -5,7 +5,7 @@ metadata:
   name: savvy
 data:
   ENVIRONMENT: "staging"
-  DATABASE_URL: "postgres://savvy:$(DATABASE_PASSWORD)@postgres.database.svc.cluster.local:5432/savvy_staging?sslmode=require"
+  DATABASE_NAME: "savvy_staging"
   ENABLE_LOCAL_LOGIN: "false"
   ENABLE_REGISTRATION: "false"
   TIMEZONE: "Europe/Zurich"

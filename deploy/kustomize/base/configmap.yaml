@@ -7,7 +7,11 @@ metadata:
     app.kubernetes.io/name: savvy
 data:
   ENVIRONMENT: "production"
-  DATABASE_URL: "postgres://savvy:$(DATABASE_PASSWORD)@postgres.database.svc.cluster.local:5432/savvy?sslmode=require"
+  DATABASE_HOST: "postgres.database.svc.cluster.local"
+  DATABASE_PORT: "5432"
+  DATABASE_USER: "savvy"
+  DATABASE_NAME: "savvy"
+  DATABASE_SSLMODE: "require"
   ENABLE_CARDS: "true"
   ENABLE_VOUCHERS: "true"
   ENABLE_GIFT_CARDS: "true"

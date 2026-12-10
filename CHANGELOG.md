@@ -49,6 +49,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   concurrent admin merchant creates and resource inserts that hit a unique
   index return 409 instead of 500. Concurrent `new_merchant_name` requests
   reuse the existing active merchant.
+- **Kustomize overlays connect to the database** - The Kustomize ConfigMaps
+  set `DATABASE_URL` with a `$(DATABASE_PASSWORD)` placeholder, which
+  Kubernetes does not expand in values read via `configMapKeyRef`, so the app
+  used the placeholder as its password. The manifests now pass `DATABASE_HOST`,
+  `DATABASE_PORT`, `DATABASE_USER`, `DATABASE_NAME` and `DATABASE_SSLMODE` from
+  the ConfigMap and `DATABASE_PASSWORD` from the `savvy-db` secret. Custom
+  overlays that patch `DATABASE_URL` need to patch these keys instead.
 
 ### Security
 
