@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.9.0] - 2026-12-10
 
+### Upgrading from 1.8.x
+
+Check these points before the new version serves traffic:
+
+- **Configure `OAUTH_ADMIN_GROUP` first if admins come from
+  `OAUTH_ADMIN_EMAILS` and the provider does not send `email_verified=true`.**
+  No account is bound to an OAuth subject yet, so the first login after the
+  upgrade binds it, and that login drops a list-based admin role without a
+  verified email (Authentik sends `false` by default, Entra ID sends no claim).
+  The same applies again after resetting `oauth_subject` for an issuer change.
+- **Apply the two new migrations when `AUTO_MIGRATE=false`** -
+  `202611300001_add_user_oauth_subject` and
+  `202611300002_add_totp_last_used_step`. Run `go run ./cmd/migrate up` with
+  the production `DATABASE_URL` (in the dev stack:
+  `dde project:db:migrate-up`), or start the new version once with
+  `AUTO_MIGRATE=true`.
+- **Keep `OAUTH_ISSUER` unchanged.** After the first login binds an account,
+  a different issuer URL answers `account_conflict`. Recovery: restore the
+  issuer, or set `oauth_subject` and `oauth_issuer` to NULL for the affected
+  users so they are bound again by email on their next login.
+- **Linking an OAuth login to an existing local account** requires
+  `email_verified=true`; otherwise the login answers `email_not_verified`.
+- **CSV imports above 500 rows** are rejected; split larger files.
+
 ### Changed
 
 - **OAuth accounts are bound to issuer and subject (#559)** - OAuth users are
@@ -17,14 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `OAUTH_ADMIN_EMAILS` requires `email_verified=true`. Without a verified email
   the list grants nothing; an existing admin keeps the role only while the
   stored email is still on the list and the account was bound before that
-  login. Setups whose provider does not send `email_verified=true` should
-  grant admin through `OAUTH_ADMIN_GROUP`. Existing accounts are bound on their
-  next login. A changed `OAUTH_ISSUER` answers `account_conflict`; restore the
-  issuer, or set `oauth_subject` and `oauth_issuer` to NULL for the affected
-  users so they are bound again by email.
-- **Two new migrations (#559)** - `202611300001_add_user_oauth_subject` and
-  `202611300002_add_totp_last_used_step`. With `AUTO_MIGRATE=false`, apply both
-  before the new version serves traffic.
+  login. Existing accounts are bound on their next login. See "Upgrading from
+  1.8.x" above.
 - **Import and gift card limits (#559)** - CSV import accepts at most 500 rows,
   and changing a gift card's initial balance needs the transaction permission.
   The 2FA setup QR code is rendered in the browser.
@@ -35,6 +53,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer needs a running `api` stack. Go sources, `go.mod`/`go.sum` and files
   embedded via `go:embed` still trigger it. `lefthook.yml` now requires
   lefthook 2.0 or newer (`min_version`).
+- **Development stack starts through dde (#534, #552, #558)** - The `just`
+  recipes and the docs use `dde project:up` instead of local dev servers. The
+  dde `ensure-db` hook starts the stock postgres service when it is missing,
+  and the postgres helper shared with `e2e:reset-db` retries the lookup and
+  probes readiness over TCP.
+- **Database tests skip without `DATABASE_URL` (#538)** - `go test` skips the
+  tests that need PostgreSQL instead of failing when `DATABASE_URL` is unset,
+  so a run without the variable passes without covering them.
 
 ### Fixed
 
@@ -120,13 +146,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#522).
 - Updated all non-major dependencies (#541, #543, #546, #551, #553, #554,
   #560, #565, #567, #571, #578) including `golang.org/x/crypto` 0.60.0,
-  OpenTelemetry 1.48.0, echo 5.4.7, `@sveltejs/kit` 3.5.0, svelte 5.60.2
-  (#566), vite 8.4.1 (#557) and svelte-check 4.7.9 (#564), plus lock file
-  maintenance (#561, #562).
+  OpenTelemetry 1.48.0, echo 5.4.7, `@sveltejs/kit` 3.5.0, svelte 5.60.2,
+  vite 8.4.1 and svelte-check 4.7.9, plus svelte 5.60.0 (#566), vite 8.4.0
+  (#557), svelte-check (#564) and lock file maintenance (#561, #562).
 - Replaced `gopkg.in/yaml.v3` with `go.yaml.in/yaml/v4` in the Helm tests
   (#532, #536, #537) and updated `@testing-library/jest-dom` to 8 (#550).
-- Updated Node.js in the Docker images to 26.15.0 (#545, #573, #575) and the
-  Alpine release stage to 3.25 (#572).
+- Updated Node.js in the Docker images from 26.13.0 to 26.15.0 (#545, #573,
+  #575); `.nvmrc` stays at 26.13.1. Updated the Alpine release stage to 3.25
+  (#572).
 - Updated Docker images: `golang:1.27-alpine` digest (#530, #547, #575),
   `alpine:3.24` digest (#539), `grafana/grafana:13.0` digest (#523, #549,
   #570) and the Docker Compose images (#544, #555, #576) including
