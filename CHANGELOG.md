@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Redrawn mascot** - The logo, favicons, Apple touch icon and PWA icons show
+  a redrawn bear. The file names stay the same, so no references change.
 - **pre-push `go-test` only runs for affected files** - The hook skips pushes
   that only touch Markdown or files under `client/`, so a Markdown-only push no
   longer needs a running `api` stack. Go sources, `go.mod`/`go.sum` and files
@@ -18,8 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **PWA icons match their manifest sizes** - `icon-192.png` and `icon-512.png`
-  were 180x180 although the manifest declared 192x192 and 512x512. Both are
-  regenerated at their declared size as `any` icons, and separate
+  were 180x180 although the manifest declared 192x192 and 512x512. Both now
+  ship at their declared size as `any` icons, and separate
   `icon-maskable-192.png`/`icon-maskable-512.png` with a white background and
   safe-zone margin serve as `maskable` icons, so launchers no longer crop the
   logo.
