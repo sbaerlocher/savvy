@@ -7,11 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-10
+
 ### Changed
 
-- **Redrawn mascot** - The logo, favicons, Apple touch icon and PWA icons show
+- **OAuth accounts are bound to issuer and subject (#559)** - OAuth users are
+  identified by the `iss` and `sub` claims instead of their email, and a bound
+  account is never rebound. Linking a local account or granting admin through
+  `OAUTH_ADMIN_EMAILS` requires `email_verified=true`. Without a verified email
+  the list grants nothing; an existing admin keeps the role only while the
+  stored email is still on the list and the account was bound before that
+  login. Setups whose provider does not send `email_verified=true` should
+  grant admin through `OAUTH_ADMIN_GROUP`. Existing accounts are bound on their
+  next login. A changed `OAUTH_ISSUER` answers `account_conflict`; restore the
+  issuer, or set `oauth_subject` and `oauth_issuer` to NULL for the affected
+  users so they are bound again by email.
+- **Two new migrations (#559)** - `202611300001_add_user_oauth_subject` and
+  `202611300002_add_totp_last_used_step`. With `AUTO_MIGRATE=false`, apply both
+  before the new version serves traffic.
+- **Import and gift card limits (#559)** - CSV import accepts at most 500 rows,
+  and changing a gift card's initial balance needs the transaction permission.
+  The 2FA setup QR code is rendered in the browser.
+- **Redrawn mascot (#574)** - The logo, favicons, Apple touch icon and PWA icons show
   a redrawn bear. The file names stay the same, so no references change.
-- **pre-push `go-test` only runs for affected files** - The hook skips pushes
+- **pre-push `go-test` only runs for affected files (#518)** - The hook skips pushes
   that only touch Markdown or files under `client/`, so a Markdown-only push no
   longer needs a running `api` stack. Go sources, `go.mod`/`go.sum` and files
   embedded via `go:embed` still trigger it. `lefthook.yml` now requires
@@ -19,7 +38,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **PWA icons match their manifest sizes** - `icon-192.png` and `icon-512.png`
+- **2FA challenge and impersonation no longer fail with 403 (#559)** - The
+  CSRF token is rotated whenever the session is regenerated. A user with TOTP
+  enabled is sent to `/login/2fa` after the OAuth provider login.
+- **Data handling (#559)** - Dashboard favorites only show resources the user
+  still owns or has shared, JSON import restores gift card transactions, and
+  expiry reminders are claimed before sending, so several replicas no longer
+  send duplicates.
+- **Client (#559)** - A logout that does not reach the server keeps the user
+  signed in, cleared form fields are saved, gift cards stay valid through their
+  last day, and balances are shown per currency.
+- **Plaintext SMTP greets with the sender domain (#563)** - With
+  `SMTP_USE_TLS=false`, mail was sent with an `EHLO localhost` greeting, which
+  some relays reject. Both modes now use the domain of `SMTP_FROM_EMAIL`, and
+  the plaintext mode still upgrades via STARTTLS when the server offers it.
+- **Gift cards require a merchant before duplicate checks (#540)** - Gift card
+  creation without `merchant_id` or `new_merchant_name` returns
+  `missing_merchant` like cards and vouchers.
+- **PWA icons match their manifest sizes (#574)** - `icon-192.png` and `icon-512.png`
   were 180x180 although the manifest declared 192x192 and 512x512. Both now
   ship at their declared size as `any` icons, and separate
   `icon-maskable-192.png`/`icon-maskable-512.png` with a white background and
@@ -49,7 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   concurrent admin merchant creates and resource inserts that hit a unique
   index return 409 instead of 500. Concurrent `new_merchant_name` requests
   reuse the existing active merchant.
-- **Kustomize overlays connect to the database** - The Kustomize ConfigMaps
+- **Kustomize overlays connect to the database (#569)** - The Kustomize ConfigMaps
   set `DATABASE_URL` with a `$(DATABASE_PASSWORD)` placeholder, which
   Kubernetes does not expand in values read via `configMapKeyRef`, so the app
   used the placeholder as its password. The manifests now pass `DATABASE_HOST`,
@@ -65,6 +101,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `golang:1.27-alpine` build stages.
 - Updated `golang.org/x/crypto` to 0.59.0 (#526), tagged as a security update
   by Renovate.
+- **TOTP and login hardening (#559)** - A TOTP code or backup code is accepted
+  once, also across replicas (`user_totps.last_used_step`). Failed codes count
+  on the account lockout, and failed logins are counted with an atomic update.
+- **Less sensitive data at rest and in logs (#559)** - Account deletion leaves
+  no resource snapshots in the audit log, gift card PINs are redacted in
+  snapshots, and request logs and the mail log fallback no longer contain
+  tokens. The offline cache is wiped when another user signs in or the session
+  ends.
 
 ### Dependencies
 
@@ -74,9 +118,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated all non-major dependencies (#530) including Go 1.27.4, pgx 5.13.0,
   `@sveltejs/kit` 3.2.0 and Node.js 26.13.1, and `golang.org/x/oauth2` 0.38.0
   (#522).
-- Updated Docker images: `golang:1.27-alpine` digest (#530) and
-  `grafana/grafana:13.0` digest (#523).
-- Updated `sbaerlocher/.github` to v2026-11-10 (#521).
+- Updated all non-major dependencies (#541, #543, #546, #551, #553, #554,
+  #560, #565, #567, #571, #578) including `golang.org/x/crypto` 0.60.0,
+  OpenTelemetry 1.48.0, echo 5.4.7, `@sveltejs/kit` 3.5.0, svelte 5.60.2
+  (#566), vite 8.4.1 (#557) and svelte-check 4.7.9 (#564), plus lock file
+  maintenance (#561, #562).
+- Replaced `gopkg.in/yaml.v3` with `go.yaml.in/yaml/v4` in the Helm tests
+  (#532, #536, #537) and updated `@testing-library/jest-dom` to 8 (#550).
+- Updated Node.js in the Docker images to 26.15.0 (#545, #573, #575) and the
+  Alpine release stage to 3.25 (#572).
+- Updated Docker images: `golang:1.27-alpine` digest (#530, #547, #575),
+  `alpine:3.24` digest (#539), `grafana/grafana:13.0` digest (#523, #549,
+  #570) and the Docker Compose images (#544, #555, #576) including
+  `grafana/tempo` 3.1.2.
+- Updated `sbaerlocher/.github` to v2026-11-10 (#521), v2026-11-16 (#542),
+  v2026-11-21 (#548), v2026-11-29 (#556), v2026-12-07 (#568) and v2026-12-10
+  (#577).
 
 ## [1.8.1] - 2026-11-07
 
@@ -985,7 +1042,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Service Worker path and registration issues resolved
 - PWA update banner i18n translations corrected
 
-[Unreleased]: https://github.com/sbaerlocher/savvy/compare/v1.8.1...HEAD
+[Unreleased]: https://github.com/sbaerlocher/savvy/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/sbaerlocher/savvy/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/sbaerlocher/savvy/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/sbaerlocher/savvy/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/sbaerlocher/savvy/compare/v1.7.0...v1.7.1
