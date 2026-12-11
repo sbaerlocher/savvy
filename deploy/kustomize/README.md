@@ -14,6 +14,11 @@ kustomize/
 │   ├── externalsecret.yaml       # External Secrets
 │   └── kustomization.yaml        # Base Kustomization
 │
+├── components/                    # Optional Components (per overlay)
+│   ├── pdb/                      # PodDisruptionBudget (staging, production)
+│   ├── networkpolicy/            # NetworkPolicy (production)
+│   └── priorityclass/            # PriorityClass (production)
+│
 ├── overlays/
 │   ├── development/              # Development Overlay
 │   │   ├── kustomization.yaml   # Dev Kustomization

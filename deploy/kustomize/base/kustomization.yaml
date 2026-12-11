@@ -14,10 +14,9 @@ resources:
   - externalsecret.yaml
   - deployment.yaml
   - service.yaml
+  # NetworkPolicy, PodDisruptionBudget and PriorityClass live in
+  # ../components/ and are enabled per overlay via `components:`.
   # Optional resources (add in overlays as needed):
-  # - networkpolicy.yaml
-  # - poddisruptionbudget.yaml
-  # - priorityclass.yaml
   # - role.yaml
   # - rolebinding.yaml
 
@@ -31,7 +30,7 @@ labels:
 
 images:
   - name: ghcr.io/sbaerlocher/container/savvy
-    newTag: 1.8.1
+    newTag: 1.9.0
 
 configMapGenerator:
   - name: savvy-version
