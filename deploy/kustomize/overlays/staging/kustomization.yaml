@@ -14,8 +14,10 @@ resources:
   - ../../base
   - ingress.yaml
   - hpa.yaml
-  # High-Availability Features for Staging
-  - ../../base/poddisruptionbudget.yaml
+
+# High-Availability Features for Staging
+components:
+  - ../../components/pdb
 
 patches:
   - path: deployment-patch.yaml

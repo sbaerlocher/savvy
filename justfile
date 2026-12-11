@@ -279,6 +279,15 @@ kustomize-preview-prod:
     @echo "🔍 Previewing production manifests..."
     kubectl kustomize deploy/kustomize/overlays/production
 
+# Build all overlays (fails on any build error)
+kustomize-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for o in development staging production; do
+        echo "🔍 Building $o..."
+        kubectl kustomize "deploy/kustomize/overlays/$o" > /dev/null
+    done
+
 # ==============================================================================
 # MAINTENANCE
 # ==============================================================================
