@@ -1,5 +1,10 @@
 @import 'tailwindcss';
 
+/* Shared theme for savvy and sift: tokens, element base and building blocks. */
+@import '@sbaerlocher/design/theme.css';
+@import '@sbaerlocher/design/base.css';
+@import '@sbaerlocher/design/components.css';
+
 /* Self-hosted fonts (offline-safe PWA — no external CDN). Matches the mockup:
    Instrument Sans for UI, IBM Plex Mono for codes/numeric readouts. */
 @import '@fontsource-variable/instrument-sans';
@@ -7,42 +12,10 @@
 @import '@fontsource/ibm-plex-mono/500.css';
 @import '@fontsource/ibm-plex-mono/600.css';
 
-/* Design tokens — single source of truth extracted from the design files. */
+/* savvy-only design tokens, after the theme so they win. */
 @import './tokens.css';
 
 @layer base {
-	html {
-		-webkit-tap-highlight-color: transparent;
-		overflow-y: scroll;
-		scrollbar-gutter: stable;
-	}
-
-	body {
-		@apply font-sans text-text;
-		/* App ground from the design tokens. */
-		background-color: var(--color-ground);
-		-webkit-font-smoothing: antialiased;
-	}
-
-	/* Global select normalization — intentionally applies to all <select> elements
-	   for consistent cross-browser appearance (all selects in the app use this styling) */
-	select {
-		appearance: none;
-		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%236b7280'%3E%3Cpath fill-rule='evenodd' d='M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z' clip-rule='evenodd'/%3E%3C/svg%3E");
-		background-repeat: no-repeat;
-		background-position: right 0.5rem center;
-		background-size: 1.25rem;
-		padding-right: 2.25rem;
-	}
-
-	/* Edge still ships its own reveal/clear controls inside password inputs.
-	   They stack on top of the app's own visibility toggle and swallow its
-	   clicks, so they are suppressed globally. */
-	input[type='password']::-ms-reveal,
-	input[type='password']::-ms-clear {
-		display: none;
-	}
-
 	/* iOS floating nav offset – single source of truth for nav, batch panel and
 	   main content. --mobile-nav-offset is defined in exactly one place (here,
 	   plus the standalone override below), so layer order never has to arbitrate
@@ -111,115 +84,61 @@
 	}
 }
 
-@layer components {
-	/* Button Base Styles - Consistent sizing, typography, and transitions */
-	.btn {
-		@apply px-4 py-2 text-sm font-medium rounded-md transition-colors duration-150 inline-flex items-center justify-center gap-2;
-		@apply disabled:opacity-50 disabled:cursor-not-allowed;
-	}
+/* savvy's own button tones on top of the theme's `btn`. They are @utility,
+   like `btn` itself: a components-layer class always loses to a utility, so
+   the `px-0` of the text buttons would lose against the theme's `btn`
+   padding. Padding therefore goes through the theme's --btn-px property. */
+@utility btn-secondary {
+	@apply bg-border text-text hover:bg-border-field focus-visible:ring-2 focus-visible:ring-text-faint focus-visible:ring-offset-2;
+}
 
-	/* Button Sizes */
-	.btn-sm {
-		@apply px-3 py-1.5 text-sm font-medium;
-	}
+@utility btn-success {
+	@apply bg-green-600 text-white hover:bg-green-700 focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2;
+}
 
-	.btn-xs {
-		@apply px-3 py-1 text-xs font-medium;
-	}
+/* Warning actions (e.g., transfer) */
+@utility btn-warning {
+	@apply bg-orange-600 text-white hover:bg-orange-700 focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2;
+}
 
-	/* Button Colors - Primary Actions */
-	.btn-primary {
-		@apply bg-accent text-white hover:bg-accent-hover focus:ring-2 focus:ring-offset-2 focus:ring-accent;
-	}
+@utility btn-transfer {
+	@apply bg-transfer-600 text-white hover:bg-transfer-700 focus-visible:ring-2 focus-visible:ring-transfer-600 focus-visible:ring-offset-2;
+}
 
-	/* Button Colors - Secondary Actions */
-	.btn-secondary {
-		@apply bg-border text-text hover:bg-border-field focus:ring-2 focus:ring-offset-2 focus:ring-text-faint;
-	}
+@utility btn-gray {
+	@apply bg-text-muted text-white hover:bg-text-ink2 focus-visible:ring-2 focus-visible:ring-text-subtle focus-visible:ring-offset-2;
+}
 
-	/* Button Colors - Danger/Delete Actions */
-	.btn-danger {
-		@apply bg-red-600 text-white hover:bg-red-700 focus:ring-2 focus:ring-offset-2 focus:ring-red-500;
-	}
+@utility btn-favorite {
+	@apply rounded bg-border-soft text-sm text-text-muted transition hover:bg-border;
 
-	/* Button Colors - Success Actions */
-	.btn-success {
-		@apply bg-green-600 text-white hover:bg-green-700 focus:ring-2 focus:ring-offset-2 focus:ring-green-500;
-	}
-
-	/* Button Colors - Warning Actions (e.g., Transfer) */
-	.btn-warning {
-		@apply bg-orange-600 text-white hover:bg-orange-700 focus:ring-2 focus:ring-offset-2 focus:ring-orange-500;
-	}
-
-	/* Button Colors - Transfer Actions */
-	.btn-transfer {
-		@apply bg-transfer-600 text-white hover:bg-transfer-700 focus:ring-2 focus:ring-offset-2 focus:ring-transfer-600;
-	}
-
-	/* Button Colors - Gray Actions */
-	.btn-gray {
-		@apply bg-text-muted text-white hover:bg-text-ink2 focus:ring-2 focus:ring-offset-2 focus:ring-text-subtle;
-	}
-
-	/* Button Colors - Ghost/Outline */
-	.btn-ghost {
-		@apply bg-white text-text-ink2 border border-border-field hover:bg-surface-1 focus:ring-2 focus:ring-offset-2 focus:ring-text-faint;
-	}
-
-	/* Button Colors - Favorite Toggle */
-	.btn-favorite {
-		@apply bg-border-soft text-text-muted hover:bg-border rounded text-sm transition;
-	}
-
-	.btn-favorite.active {
+	&.active {
 		@apply bg-yellow-100 text-yellow-600 hover:bg-yellow-200;
 	}
+}
 
-	/* Button Colors - Text Only */
-	.btn-text {
-		@apply bg-transparent text-accent hover:text-accent-800 px-0;
+/* Text-only buttons sit flush with the copy around them, at every size. */
+@utility btn-text {
+	@apply bg-transparent text-accent hover:text-accent-800;
+
+	/* .btn.btn-text outranks btn-sm/btn-xs, which set --btn-px too; Tailwind
+	   orders utilities by property, not by source, so a plain rule could lose. */
+	&.btn {
+		--btn-px: 0;
 	}
+}
 
-	.btn-text-danger {
-		@apply bg-transparent text-red-600 hover:text-red-800 px-0;
+@utility btn-text-danger {
+	@apply bg-transparent text-red-600 hover:text-red-800;
+
+	/* .btn.btn-text outranks btn-sm/btn-xs, which set --btn-px too; Tailwind
+	   orders utilities by property, not by source, so a plain rule could lose. */
+	&.btn {
+		--btn-px: 0;
 	}
+}
 
-	/* Card styles */
-	.card {
-		@apply bg-white rounded-lg shadow-md;
-	}
-
-	/* Input styles */
-	.input {
-		@apply w-full rounded-md border border-border-field bg-white px-3 py-2 text-text placeholder:text-text-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20;
-		/* 16px prevents iOS Safari from zooming the page on input focus; this is
-		   a platform constraint, not a design size, so it stays a literal 1rem. */
-		font-size: 1rem;
-	}
-
-	/* Control height — buttons/toolbar controls that align with .input height.
-	   42px is a platform control size, not a design token, so it stays literal. */
-	.control {
-		height: 42px;
-	}
-
-	/* Title-row action — the one chrome for the right side of every page
-	   title: 42px control, rounded-lg, field border on white. Used by the
-	   wallet toolbar, the merchants filter button, the notification actions,
-	   the merchant-detail edit action and the dashboard stat tiles; state
-	   variants (accent ring, filled primary) override per call site. */
-	.title-action {
-		/* Same 42px as .control — @apply can only inline utilities, not the
-		   component class itself. */
-		height: 42px;
-		@apply flex items-center justify-center gap-2 rounded-lg border border-border-field bg-white px-4 text-label transition-colors hover:bg-surface-1;
-	}
-
-	.label {
-		@apply block text-sm font-medium text-text-ink2 mb-1;
-	}
-
+@layer components {
 	/* Mobile bottom navigation safe area */
 	.mobile-nav {
 		padding-bottom: env(safe-area-inset-bottom);
@@ -299,16 +218,6 @@
 		.liquid-glass-pill {
 			background: var(--color-glass-pill-fallback);
 		}
-	}
-
-	/* Horizontally scrollable chip rows keep the scroll but drop the bar — the
-	   native mockups show a clean chip row, not a scrollbar under it. */
-	.scrollbar-none {
-		scrollbar-width: none;
-	}
-
-	.scrollbar-none::-webkit-scrollbar {
-		display: none;
 	}
 
 	/* Main content spacing when mobile nav is visible */

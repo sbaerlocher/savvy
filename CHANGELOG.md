@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Filled delete buttons use the shared danger red instead of Tailwind's red,
+  and button focus rings only show for keyboard focus (`:focus-visible`). Both
+  come from the shared design theme the client now builds on.
+
 ## [1.9.0] - 2026-12-10
 
 ### Upgrading from 1.8.x
