@@ -14,10 +14,9 @@ resources:
   - externalsecret.yaml
   - deployment.yaml
   - service.yaml
+  # NetworkPolicy, PodDisruptionBudget and PriorityClass live in
+  # ../components/ and are enabled per overlay via `components:`.
   # Optional resources (add in overlays as needed):
-  # - networkpolicy.yaml
-  # - poddisruptionbudget.yaml
-  # - priorityclass.yaml
   # - role.yaml
   # - rolebinding.yaml
 
