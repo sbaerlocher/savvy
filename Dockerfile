@@ -62,9 +62,10 @@ CMD ["/go/bin/air", "-c", ".air.toml"]
 # ==============================================================================
 FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS frontend-dev
 
-# Install wget for healthcheck and su-exec to drop the dev server to the dde
+# Install wget for healthcheck, su-exec to drop the dev server to the dde
 # user (dde's overlay forces the container to start as root; see CMD below)
-RUN apk add --no-cache wget su-exec
+# and git for the @sbaerlocher/design git dependency
+RUN apk add --no-cache wget su-exec git
 
 WORKDIR /app/client
 
@@ -99,6 +100,9 @@ CMD ["sh", "-c", "exec su-exec \"$DDE_UID:$DDE_GID\" npm run dev -- --host 0.0.0
 FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS frontend-builder
 
 WORKDIR /app/client
+
+# git fetches the @sbaerlocher/design git dependency
+RUN apk add --no-cache git
 
 # Copy package files (layer caching optimization)
 COPY client/package.json client/package-lock.json ./
