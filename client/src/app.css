@@ -1,5 +1,10 @@
 @import 'tailwindcss';
 
+/* Shared theme for savvy and sift: tokens, element base and building blocks. */
+@import '@sbaerlocher/design/theme.css';
+@import '@sbaerlocher/design/base.css';
+@import '@sbaerlocher/design/components.css';
+
 /* Self-hosted fonts (offline-safe PWA — no external CDN). Matches the mockup:
    Instrument Sans for UI, IBM Plex Mono for codes/numeric readouts. */
 @import '@fontsource-variable/instrument-sans';
@@ -7,7 +12,7 @@
 @import '@fontsource/ibm-plex-mono/500.css';
 @import '@fontsource/ibm-plex-mono/600.css';
 
-/* Design tokens — single source of truth extracted from the design files. */
+/* savvy-only design tokens, after the theme so they win. */
 @import './tokens.css';
 
 @layer base {
