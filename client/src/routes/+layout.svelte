@@ -27,10 +27,13 @@
 	// iOS select mode: the floating batch bar sits in the nav's own slot
 	// (mockup screen-WalletIOS, Phone 3), so the nav steps aside while it is up.
 	// Android/desktop keep their nav — their batch bar stacks above it.
-	const showMobileNav = $derived(
+	const showAppChrome = $derived(
 		$authStore.isAuthenticated &&
 			!page.url.pathname.startsWith('/login') &&
-			!page.url.pathname.startsWith('/register') &&
+			!page.url.pathname.startsWith('/register')
+	);
+	const showMobileNav = $derived(
+		showAppChrome &&
 			// Native select mode rearranges the bottom chrome: Android swaps the nav
 			// bar and FAB for the M3 contextual top app bar plus batch bottom bar,
 			// iOS lets the floating batch bar take the nav's slot (wallet mockups).
@@ -108,7 +111,7 @@
 <OfflineIndicator />
 
 <!-- Desktop Navigation -->
-{#if $authStore.isAuthenticated && !page.url.pathname.startsWith('/login') && !page.url.pathname.startsWith('/register')}
+{#if showAppChrome}
 	<DesktopNav user={data.user} />
 {/if}
 
@@ -121,6 +124,7 @@
 		platform !== 'android'}
 	class:main-with-mobile-nav-android={showMobileNav && platform === 'android'}
 	class:main-with-mobile-nav-floating={showMobileNav && platform === 'ios'}
+	class:main-ios-top={showAppChrome && platform === 'ios'}
 >
 	{@render children?.()}
 </main>

@@ -235,12 +235,14 @@
 		padding-bottom: calc(4rem + var(--mobile-nav-offset) + 1.5rem) !important;
 	}
 
-	/* Installed PWA on iOS 27: the system blurs the top edge below the status
-	   bar, reaching past the safe-area inset (WebKit bug 301994, comment 20:
-	   text 67px from the top still soft at a 47px inset). Keep the first line
-	   of content below that band. */
-	@media (display-mode: standalone) {
-		.main-with-mobile-nav-floating {
+	/* Installed iOS PWA on phone widths: iOS 27 blurs the top edge below the
+	   status bar, reaching past the safe-area inset (WebKit bug 301994,
+	   comment 20: text 67px from the top still soft at a 47px inset). CSS
+	   cannot detect the iOS version, so older iOS gets the extra spacing too.
+	   Not tied to the bottom nav, so select mode keeps it. From 640px up,
+	   DesktopNav sits above main and already clears the status bar. */
+	@media (display-mode: standalone) and (max-width: 639px) {
+		.main-ios-top {
 			padding-top: calc(env(safe-area-inset-top) + 2.5rem) !important;
 		}
 	}
