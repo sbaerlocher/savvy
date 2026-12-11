@@ -75,6 +75,26 @@ jobs:
       enable-docs-check: false
       concurrency-suffix: "helm"
 
+  # Inline on purpose: no reusable builds plain Kustomize overlays. kubectl
+  # ships with the ubuntu-latest runner image, so no setup step is needed.
+  kustomize-build:
+    name: Kustomize Build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build overlays
+        run: |
+          kubectl version --client
+          for o in development staging production; do
+            echo "::group::$o"
+            kubectl kustomize "deploy/kustomize/overlays/$o" > /dev/null
+            echo "::endgroup::"
+          done
+
   e2e:
     name: E2E Tests
     uses: sbaerlocher/.github/.github/workflows/e2e-dde.yml@2026-12-10
