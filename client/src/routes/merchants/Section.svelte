@@ -20,7 +20,18 @@
 	import { get } from 'svelte/store';
 	import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
 	import MerchantFilters from '#lib/components/MerchantFilters.svelte';
-	import { ICON_CLOSE, ICON_FILTER_LINES, ICON_SEARCH } from '#lib/icons.js';
+	import {
+		ICON_CLOSE,
+		ICON_FILTER_LINES,
+		ICON_SEARCH,
+		ICON_STOREFRONT
+	} from '#lib/icons.js';
+	import { MERCHANT_DEFAULT_COLOR } from '#lib/utils/merchant-color.js';
+	import {
+		TILE_CARD_CLASS,
+		TILE_ICON_CLASS,
+		tileEdgeStyle
+	} from '#lib/components/ui/ResourceTile.svelte';
 	import { platform } from '#lib/utils/platform.js';
 
 	// Bound up to the page: the count eyebrow renders in the PageShell title
@@ -370,9 +381,7 @@
      header search — this is the only one, so the panel renders at every desktop
      width and the bottom sheet stays closed there. -->
 {#snippet searchField()}
-	<label
-		class="mb-4.5 flex items-center gap-2.25 control rounded-md border border-border-field bg-surface px-3.5"
-	>
+	<label class="search-field mt-4">
 		<svg
 			class="h-4 w-4 shrink-0 text-text-faint"
 			fill="none"
@@ -399,13 +408,7 @@
      for the inactive/expired ones. Android steps the chip up to the M3 size
      from the mockup; the other platforms keep the smaller pill. -->
 {#snippet countChip(count: number, label: string, active: boolean)}
-	<span
-		class="inline-flex items-center rounded-full {IS_ANDROID || IOS
-			? 'max-sm:text-chip max-sm:px-2.75 max-sm:py-1 px-2.5 py-0.5 text-xs font-medium'
-			: 'px-2.5 py-0.5 text-xs font-medium'} {active
-			? 'bg-surface-1 border border-border text-text-muted'
-			: 'bg-border-soft text-text-faint'}"
-	>
+	<span class="badge {active ? 'badge-accent' : 'badge-neutral'}">
 		{count}
 		{label}
 	</span>
@@ -686,8 +689,8 @@
      the branch chain. Svelte does not share DOM across if-branches, so a panel
      rendered per branch would remount its search input whenever a keystroke
      crossed the zero-results boundary — dropping focus mid-word. -->
-<div class="grid grid-cols-1 {panelOpen ? 'lg:grid-cols-3' : ''} gap-6">
-	<div class={panelOpen ? 'lg:col-span-2' : ''}>
+<div class={panelOpen ? 'layout-2-1' : ''}>
+	<div>
 		<!-- Loading -->
 		{#if isLoading}
 			<LoadingSpinner />
@@ -720,133 +723,102 @@
 				</p>
 			</div>
 		{:else}
+			<!-- Same tile as the wallet (ResourceTile): chrome, edge, icon tile,
+			     name and sub line, amount on the right. -->
 			<div
-				class="grid grid-cols-1 sm:grid-cols-2 {panelOpen
-					? ''
-					: 'lg:grid-cols-3'} {IS_ANDROID || IOS ? 'max-sm:gap-3' : ''} gap-4"
+				class="card-grid sm:max-lg:grid-cols-2 {panelOpen
+					? 'card-grid-narrow'
+					: ''} {IS_ANDROID || IOS ? 'max-md:gap-3' : ''}"
 			>
 				{#each filteredMerchants as merchant (merchant.id)}
-					<!-- Native card: the merchant colour is a bar inside the clipped
-					     corner radius, not a left border on the box — flat and tonal on
-					     Android, bordered on white for iOS (mockups). -->
 					<a
 						href={resolve(`merchants/${merchant.id}`)}
-						class="overflow-hidden group h-full flex flex-col {IS_ANDROID
-							? 'relative max-sm:rounded-m3-lg max-sm:bg-m3-card sm:rounded-lg sm:bg-surface sm:shadow sm:hover:shadow-md sm:transition-shadow'
-							: IS_DESKTOP
-								? 'relative bg-surface rounded-lg shadow-card transition-shadow'
-								: IOS
-									? 'relative max-sm:rounded-[var(--radius-2xl)] max-sm:border max-sm:border-border max-sm:bg-surface max-sm:shadow-sm max-sm:transition-transform max-sm:active:scale-[0.99] sm:rounded-lg sm:bg-surface sm:shadow sm:hover:shadow-md sm:transition-shadow'
-									: 'bg-surface rounded-lg shadow hover:shadow-md transition-shadow'}"
-						style={IS_ANDROID || IS_DESKTOP || IOS
-							? undefined
-							: `border-left: 6px solid ${merchant.color}`}
+						class="group relative flex flex-col overflow-hidden transition {TILE_CARD_CLASS}"
+						style={tileEdgeStyle(merchant.color || MERCHANT_DEFAULT_COLOR)}
 					>
-						{#if IS_ANDROID || IS_DESKTOP || IOS}
-							<span
-								class="absolute inset-y-0 left-0 w-1.5"
-								style="background-color: {merchant.color}"
-							></span>
-						{/if}
-						<div
-							class="flex flex-col flex-1 {IS_ANDROID || IOS
-								? 'max-sm:gap-2.25 max-sm:pt-3.75 max-sm:pr-4 max-sm:pb-3.25 max-sm:pl-5 p-4'
-								: IS_DESKTOP
-									? 'pt-4.25 pr-4.5 pb-3.75 pl-5.5'
-									: 'p-4'}"
-						>
-							<!-- Merchant name -->
-							<h2
-								class="text-text truncate {IS_DESKTOP
-									? 'text-heading'
-									: 'text-lg font-semibold'} {IS_ANDROID
-									? 'max-sm:text-heading'
-									: ''} {IOS ? 'max-sm:-tracking-[0.01em]' : ''}"
-							>
-								{merchant.name}
-							</h2>
-
-							<!-- Active item counts -->
-							{#if merchant.cards_count > 0 || merchant.vouchers_count > 0 || merchant.gift_cards_count > 0}
+						<div class="flex flex-col gap-1 p-4">
+							<div class="flex items-start gap-3">
 								<div
-									class="flex flex-wrap {IS_ANDROID || IOS
-										? 'max-sm:mt-0 max-sm:gap-1.5 mt-3 gap-2'
-										: 'mt-3 gap-2'}"
+									class="flex shrink-0 items-center justify-center {TILE_ICON_CLASS}"
 								>
-									{#if merchant.cards_count > 0}
-										{@render countChip(
-											merchant.cards_count,
-											tr('merchantOverview.cards'),
-											true
-										)}
-									{/if}
-									{#if merchant.vouchers_count > 0}
-										{@render countChip(
-											merchant.vouchers_count,
-											tr('merchantOverview.vouchers'),
-											true
-										)}
-									{/if}
-									{#if merchant.gift_cards_count > 0}
-										{@render countChip(
-											merchant.gift_cards_count,
-											tr('merchantOverview.giftCards'),
-											true
-										)}
-									{/if}
+									<svg
+										class="h-5 w-5"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="1.5"
+										viewBox="0 0 24 24"
+										aria-hidden="true"
+									>
+										<path
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											d={ICON_STOREFRONT}
+										/>
+									</svg>
 								</div>
-							{/if}
-
-							<!-- Inactive/expired item counts (greyed out) -->
-							{#if merchant.cards_inactive_count > 0 || merchant.vouchers_inactive_count > 0 || merchant.gift_cards_inactive_count > 0}
-								<div
-									class="flex flex-wrap {IS_ANDROID || IOS
-										? 'max-sm:mt-0 max-sm:gap-1.5 mt-1.5 gap-2'
-										: 'mt-1.5 gap-2'}"
-								>
-									{#if merchant.cards_inactive_count > 0}
-										{@render countChip(
-											merchant.cards_inactive_count,
-											tr('merchantOverview.cards'),
-											false
-										)}
-									{/if}
-									{#if merchant.vouchers_inactive_count > 0}
-										{@render countChip(
-											merchant.vouchers_inactive_count,
-											tr('merchantOverview.vouchers'),
-											false
-										)}
-									{/if}
-									{#if merchant.gift_cards_inactive_count > 0}
-										{@render countChip(
-											merchant.gift_cards_inactive_count,
-											tr('merchantOverview.giftCards'),
-											false
-										)}
-									{/if}
+								<div class="min-w-0 flex-1">
+									<h2
+										class="truncate font-semibold text-text transition group-hover:text-accent-hover"
+									>
+										{merchant.name}
+									</h2>
+									<p class="truncate text-sm text-text-subtle">
+										{getTotalItems(merchant)}
+										{tr('merchantOverview.items')}
+									</p>
 								</div>
-							{/if}
-
-							<!-- Balance + total items (pushed to bottom) -->
-							<div
-								class="mt-auto flex items-center justify-between text-text-subtle {IS_ANDROID ||
-								IOS
-									? 'max-sm:pt-1.25 max-sm:text-chip max-sm:font-normal pt-3 text-sm'
-									: 'pt-3 text-sm'}"
-							>
-								<span>
-									{getTotalItems(merchant)}
-									{tr('merchantOverview.items')}
-								</span>
 								{#if merchant.total_gift_card_balance > 0}
-									<span
-										class="font-semibold text-text {IS_ANDROID || IOS
-											? 'max-sm:text-label max-sm:tabular-nums'
-											: ''}"
+									<p
+										class="shrink-0 text-right text-lg font-bold tabular-nums text-text"
 									>
 										{formatBalances(merchant.gift_card_balances)}
-									</span>
+									</p>
+								{/if}
+							</div>
+
+							<!-- Active counts, then inactive/expired ones greyed out -->
+							<div class="mt-1 flex flex-wrap gap-1.5">
+								{#if merchant.cards_count > 0}
+									{@render countChip(
+										merchant.cards_count,
+										tr('merchantOverview.cards'),
+										true
+									)}
+								{/if}
+								{#if merchant.vouchers_count > 0}
+									{@render countChip(
+										merchant.vouchers_count,
+										tr('merchantOverview.vouchers'),
+										true
+									)}
+								{/if}
+								{#if merchant.gift_cards_count > 0}
+									{@render countChip(
+										merchant.gift_cards_count,
+										tr('merchantOverview.giftCards'),
+										true
+									)}
+								{/if}
+								{#if merchant.cards_inactive_count > 0}
+									{@render countChip(
+										merchant.cards_inactive_count,
+										tr('merchantOverview.cards'),
+										false
+									)}
+								{/if}
+								{#if merchant.vouchers_inactive_count > 0}
+									{@render countChip(
+										merchant.vouchers_inactive_count,
+										tr('merchantOverview.vouchers'),
+										false
+									)}
+								{/if}
+								{#if merchant.gift_cards_inactive_count > 0}
+									{@render countChip(
+										merchant.gift_cards_inactive_count,
+										tr('merchantOverview.giftCards'),
+										false
+									)}
 								{/if}
 							</div>
 						</div>
@@ -870,11 +842,11 @@
      the list swaps between results, no-results and empty. -->
 {#snippet filterSidePanel()}
 	<div>
-		<div class="bg-surface rounded-xl shadow-card sticky top-4 overflow-hidden">
+		<div class="filter-panel">
 			<!-- Header -->
-			<div class="px-5 py-4 bg-surface-1 border-b border-border-soft">
-				<div class="flex items-center justify-between">
-					<div class="flex items-center gap-2">
+			<div class="filter-panel-head">
+				<div class="flex flex-1 items-center justify-between">
+					<div class="filter-panel-title">
 						<svg
 							class="w-4 h-4 text-text-subtle"
 							fill="none"
@@ -888,14 +860,12 @@
 								d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"
 							></path>
 						</svg>
-						<h3 class="text-sm font-semibold text-text">
+						<h3>
 							{tr('common.filter')}
 						</h3>
 					</div>
 					<div class="flex items-center gap-2.5">
-						<span
-							class="text-xs text-text-subtle bg-surface px-2.5 py-1 rounded-full border border-border tabular-nums"
-						>
+						<span class="count-pill">
 							{tr('common.results', { count: filteredMerchants.length })}
 						</span>
 						<button
@@ -922,7 +892,7 @@
 				</div>
 			</div>
 
-			<div class="p-5">
+			<div class="filter-panel-body">
 				{@render searchField()}
 				<MerchantFilters
 					bind:typeFilter

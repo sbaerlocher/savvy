@@ -98,12 +98,12 @@
 {/snippet}
 
 <!-- Desktop Side-Panel -->
-<div class="hidden lg:block lg:col-span-1">
-	<div class="bg-surface rounded-xl shadow-card sticky top-4 overflow-hidden">
+<div class="hidden lg:block">
+	<div class="filter-panel">
 		<!-- Header -->
-		<div class="px-5 py-4 bg-surface-1/80 border-b border-border-soft">
-			<div class="flex items-center justify-between">
-				<div class="flex items-center gap-2">
+		<div class="filter-panel-head">
+			<div class="flex flex-1 items-center justify-between">
+				<div class="filter-panel-title">
 					<svg
 						class="w-4 h-4 text-text-subtle"
 						fill="none"
@@ -117,14 +117,12 @@
 							d={ICON_CLIPBOARD_CHECK}
 						></path>
 					</svg>
-					<h3 class="text-sm font-semibold text-text">
+					<h3>
 						{tr('batch.selectMode')}
 					</h3>
 				</div>
 				<div class="flex items-center gap-2.5">
-					<span
-						class="text-xs text-text-subtle bg-surface px-2.5 py-1 rounded-full border border-border tabular-nums"
-					>
+					<span class="count-pill">
 						{selectedCount} / {totalCount}
 					</span>
 					<button
@@ -510,7 +508,7 @@
 	{:else}
 		<!-- Top row: header matching filter style -->
 		<div class="px-6 py-3 flex items-center justify-between">
-			<div class="flex items-center gap-2">
+			<div class="filter-panel-title">
 				<svg
 					class="w-4 h-4 text-text-subtle"
 					fill="none"
@@ -524,7 +522,7 @@
 						d={ICON_CLIPBOARD_CHECK}
 					></path>
 				</svg>
-				<h3 class="text-sm font-semibold text-text">
+				<h3>
 					{tr('batch.selectMode')}
 				</h3>
 			</div>

@@ -1543,19 +1543,13 @@
 			</div>
 		{:else}
 			<!-- Grid with optional Side-Panel -->
-			<div
-				class="grid grid-cols-1 {showFilterMenu || selectMode
-					? 'lg:grid-cols-3'
-					: ''} gap-6"
-			>
+			<div class={showFilterMenu || selectMode ? 'layout-2-1' : ''}>
 				<!-- Items (mixed grid, sorted: cards → vouchers → gift cards) -->
-				<div class={showFilterMenu || selectMode ? 'lg:col-span-2' : ''}>
+				<div>
 					<div
-						class="grid grid-cols-1 md:grid-cols-2 {showFilterMenu || selectMode
-							? ''
-							: 'lg:grid-cols-3'} {IS_ANDROID || IOS
-							? 'gap-3 md:gap-6'
-							: 'gap-6'}"
+						class="card-grid md:max-lg:grid-cols-2 {showFilterMenu || selectMode
+							? 'card-grid-narrow'
+							: ''} {IS_ANDROID || IOS ? 'max-md:gap-3' : ''}"
 					>
 						<!-- Cards -->
 						{@render tileGrid(cardTiles)}
@@ -1570,16 +1564,12 @@
 
 				<!-- Filter Side-Panel (Desktop only) -->
 				{#if showFilterMenu && !selectMode}
-					<div class="hidden lg:block lg:col-span-1">
-						<div
-							class="bg-surface rounded-xl shadow-card sticky top-4 overflow-hidden"
-						>
+					<div class="hidden lg:block">
+						<div class="filter-panel">
 							<!-- Header -->
-							<div
-								class="px-5 py-4 bg-surface-1/80 border-b border-border-soft"
-							>
-								<div class="flex items-center justify-between">
-									<div class="flex items-center gap-2">
+							<div class="filter-panel-head">
+								<div class="flex flex-1 items-center justify-between">
+									<div class="filter-panel-title">
 										<svg
 											class="w-4 h-4 text-text-subtle"
 											fill="none"
@@ -1593,14 +1583,12 @@
 												d={ICON_FUNNEL}
 											/>
 										</svg>
-										<h3 class="text-sm font-semibold text-text">
+										<h3>
 											{tr('common.filter')}
 										</h3>
 									</div>
 									<div class="flex items-center gap-2.5">
-										<span
-											class="text-xs text-text-subtle bg-surface px-2.5 py-1 rounded-full border border-border tabular-nums"
-										>
+										<span class="count-pill">
 											{tr('common.results', { count: totalFiltered })}
 										</span>
 										<button
@@ -1627,7 +1615,7 @@
 								</div>
 							</div>
 
-							<div class="p-5">
+							<div class="filter-panel-body">
 								{@render merchantFilterPanel(`${idPrefix}-desktop`)}
 							</div>
 						</div>

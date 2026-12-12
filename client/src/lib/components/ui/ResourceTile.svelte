@@ -1,3 +1,35 @@
+<script module lang="ts">
+	import { platform as tilePlatform } from '#lib/utils/platform.js';
+
+	// Tile chrome per platform, shared by every wallet-style tile (resources
+	// and the merchant overview): iOS outlined on the 15px tile radius, Android
+	// M3 tonal, desktop the package's card with a coloured edge. `platform` is
+	// a module constant, so these are plain consts.
+	export const TILE_CARD_CLASS =
+		tilePlatform === 'ios'
+			? 'border border-border bg-surface rounded-2xl'
+			: tilePlatform === 'android'
+				? 'bg-m3-card rounded-[var(--radius-m3-lg)]'
+				: // Hover tints --card-border, not border-color: a border-color
+					// utility would also repaint the left side over card-edge.
+					'card card-edge p-0! hover:[--card-border:var(--color-border-field)]';
+
+	// Type-icon tile: Android M3 uses the secondary container on the small
+	// shape (mockup); iOS and desktop take the package's icon-tile.
+	export const TILE_ICON_CLASS =
+		tilePlatform === 'android'
+			? 'h-8.5 w-8.5 rounded-[var(--radius-m3-sm)] bg-m3-secondary-container text-m3-on-secondary-container'
+			: 'icon-tile';
+
+	/** Merchant colour on the tile's left edge: card-edge's --edge on desktop,
+	 *  a plain 3px border on the native chrome. */
+	export function tileEdgeStyle(color: string): string {
+		return tilePlatform === 'other'
+			? `--edge: ${color}`
+			: `border-left: 3px solid color-mix(in srgb, ${color} 70%, transparent)`;
+	}
+</script>
+
 <script lang="ts">
 	import { ICON_LOCK } from '#lib/icons.js';
 	import { t } from '#lib/stores/i18n.js';
@@ -49,19 +81,6 @@
 	// to scan). On desktop the inline barcode is enough — no modal.
 	const barcodeEnlargeable = $derived(!!onShowBarcode && platform !== 'other');
 
-	// Card chrome per platform: iOS outlined white on the 15px tile radius
-	// (mockup non-m3), Android M3 tonal, Desktop solid — mirrors the
-	// BottomSheet.svelte platform-switch pattern. `platform` is a module-level
-	// constant, so these never change: plain consts, not $derived. Each carries
-	// its own hover affordance so it stays with the chrome that defines it
-	// (none on Android, field border on desktop).
-	const CARD_CLASS =
-		platform === 'ios'
-			? 'border border-border bg-surface rounded-2xl'
-			: platform === 'android'
-				? 'bg-m3-card rounded-[var(--radius-m3-lg)]'
-				: 'border border-border/80 bg-surface shadow-[var(--shadow-card)] rounded-xl hover:border-border-field';
-
 	// Barcode chip sits one elevation step above the card: an inset --surface-2
 	// box on iOS (tile mockup), card-chip over the white container on Android,
 	// surface-1 over surface on desktop. Android is borderless with the M3
@@ -73,22 +92,13 @@
 				? 'bg-m3-card-chip rounded-[var(--radius-m3-sm)]'
 				: 'bg-surface-1 rounded-lg border border-border-soft';
 
-	// Type-icon tile: Android M3 uses the secondary container on the small
-	// shape (mockup); iOS/desktop take the neutral tile tint the mockup
-	// specifies for the non-m3 chrome.
-	const ICON_TILE_CLASS =
-		platform === 'android'
-			? 'h-8.5 w-8.5 rounded-[var(--radius-m3-sm)] bg-m3-secondary-container text-m3-on-secondary-container'
-			: 'h-9 w-9 rounded-lg bg-tile-tint text-text-subtle';
-
 	// iOS select mode marks the tile with a round checkbox in the corner and
 	// scales it down slightly, rather than only drawing a ring (mockup
 	// screen-WalletIOS, Phone 3).
 	const IOS = platform === 'ios';
 
-	// Badge shape: Android M3 extra-small corners, others stay pills (mockup).
-	const BADGE_RADIUS =
-		platform === 'android' ? 'rounded-[var(--radius-m3-xs)]' : 'rounded-full';
+	// The package badge is a pill; Android M3 takes extra-small corners (mockup).
+	const BADGE_RADIUS = platform === 'android' ? 'rounded-m3-xs!' : '';
 	const STATUS_BADGE_RADIUS =
 		platform === 'android' ? 'rounded-[var(--radius-m3-sm)]' : 'rounded-full';
 
@@ -100,12 +110,12 @@
 </script>
 
 <div
-	class="group relative flex flex-col overflow-hidden transition {CARD_CLASS} {selectMode &&
+	class="group relative flex flex-col overflow-hidden transition {TILE_CARD_CLASS} {selectMode &&
 	selected &&
 	!IS_ANDROID
 		? 'ring-2 ring-accent'
 		: ''} {IOS && selectMode && selected ? 'scale-96' : ''}"
-	style="border-left: 3px solid color-mix(in srgb, {model.merchantColor} 70%, transparent)"
+	style={tileEdgeStyle(model.merchantColor)}
 >
 	<!-- Android select mode marks the tile with an M3 checkbox in the top-left
 	     corner instead of a selection ring (wallet mockup). -->
@@ -175,7 +185,7 @@
 	{#snippet tileBody()}
 		<!-- Header: icon + type label + merchant name | amount + expiry -->
 		<div class="flex items-start gap-3">
-			<div class="flex shrink-0 items-center justify-center {ICON_TILE_CLASS}">
+			<div class="flex shrink-0 items-center justify-center {TILE_ICON_CLASS}">
 				<svg
 					class="h-5 w-5"
 					fill="none"
@@ -269,16 +279,14 @@
 				{/if}
 				{#if model.expiryBadge}
 					<span
-						class="{BADGE_RADIUS} px-2 py-0.5 text-[length:var(--text-eyebrow)] font-medium {model.expiryUrgent
-							? 'bg-warning-50 text-warning-700'
-							: 'bg-border-soft text-text-subtle'}"
+						class="badge {BADGE_RADIUS} {model.expiryUrgent
+							? 'badge-warning'
+							: 'badge-neutral'}"
 					>
 						{model.expiryBadge}
 					</span>
 				{:else if model.notYetValid}
-					<span
-						class="{BADGE_RADIUS} bg-border-soft px-2 py-0.5 text-[length:var(--text-eyebrow)] font-medium text-text-subtle"
-					>
+					<span class="badge badge-neutral {BADGE_RADIUS}">
 						{model.notYetValid}
 					</span>
 				{/if}

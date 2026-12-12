@@ -51,22 +51,16 @@
 		options.find((o) => o.value === value)?.label ?? ''
 	);
 
-	// Android and Desktop render the same chip markup; only the chip class
-	// differs (M3 tonal/outlined vs. neutral). Keep one branch, vary the class.
-	const chipShape = platform === 'android' ? 'rounded-m3-sm' : 'rounded-lg';
+	// Android M3 chips; desktop renders the package's chip instead.
+	const chipShape = 'rounded-m3-sm';
 	// Android selected chip is the accent tint, not the secondary container —
 	// the sheet itself is already tonal, so a tonal chip would not read as
 	// selected against it (wallet mockup).
 	const chipSelected = 'bg-accent-100 text-accent-850';
 	const chipUnselected =
-		platform === 'android'
-			? 'border border-border-chip bg-transparent text-text-muted hover:bg-surface-1'
-			: 'border border-border bg-surface text-text-muted hover:bg-surface-1';
+		'border border-border-chip bg-transparent text-text-muted hover:bg-surface-1';
 	// Android: 8px/14px inset with a 13px semibold label (M3 small chip).
-	const chipSize =
-		platform === 'android'
-			? 'px-3.5 py-2 text-label'
-			: 'px-3 py-1.5 text-sm font-medium';
+	const chipSize = 'px-3.5 py-2 text-label';
 
 	// Accordion state lives in the parent (openGroup), so opening one group
 	// collapses its siblings. Only one row is ever expanded.
@@ -238,7 +232,7 @@
 {:else}
 	<!-- Android (M3 tonal/outlined chips) and Desktop (neutral chips) share
 	     this markup; only chipShape/chipSelected/chipUnselected differ. -->
-	<div class={platform === 'android' ? '' : 'py-4'}>
+	<div class={platform === 'android' ? '' : 'filter-group'}>
 		{#if plainLabel}
 			<span id={groupId} class="mb-2.5 block text-label text-text-ink2">
 				{label}
@@ -254,32 +248,46 @@
 		>
 			{#each options as opt (opt.value)}
 				{@const selected = value === opt.value}
-				<button
-					type="button"
-					role="radio"
-					aria-checked={selected}
-					onclick={() => (value = opt.value)}
-					class="inline-flex items-center gap-1.5 {chipShape} {chipSize} transition-colors {selected
-						? chipSelected
-						: chipUnselected}"
-				>
-					{#if selected}
-						<svg
-							class="h-3.5 w-3.5"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2.4"
-							viewBox="0 0 24 24"
-						>
-							<path
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								d="M20 6L9 17l-5-5"
-							/>
-						</svg>
-					{/if}
-					{opt.label}
-				</button>
+				{#if platform === 'other'}
+					<!-- Desktop: the package's chip on a radio input. -->
+					<label class="chip">
+						<input
+							type="radio"
+							name={groupId}
+							value={opt.value}
+							checked={selected}
+							onchange={() => (value = opt.value)}
+						/>
+						{opt.label}
+					</label>
+				{:else}
+					<button
+						type="button"
+						role="radio"
+						aria-checked={selected}
+						onclick={() => (value = opt.value)}
+						class="inline-flex items-center gap-1.5 {chipShape} {chipSize} transition-colors {selected
+							? chipSelected
+							: chipUnselected}"
+					>
+						{#if selected}
+							<svg
+								class="h-3.5 w-3.5"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2.4"
+								viewBox="0 0 24 24"
+							>
+								<path
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									d="M20 6L9 17l-5-5"
+								/>
+							</svg>
+						{/if}
+						{opt.label}
+					</button>
+				{/if}
 			{/each}
 		</div>
 	</div>
