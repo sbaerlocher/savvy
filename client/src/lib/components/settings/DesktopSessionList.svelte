@@ -55,7 +55,7 @@
 
 <div class="card card-flat">
 	<div class="mb-4 flex items-center justify-between gap-3">
-		<h3 class="text-subheading font-semibold text-text">
+		<h3 class="card-title">
 			{$t('settings.sessions.title')}
 		</h3>
 		{#if sessions.length > 1}
@@ -87,15 +87,11 @@
 	{:else}
 		<div class="flex flex-col gap-2.5">
 			{#each sessions as session (session.id)}
-				<div
-					class="flex items-start gap-3 rounded-xl p-3 {session.is_current
-						? 'border border-accent-200 bg-accent-50'
-						: 'bg-surface-1'}"
-				>
+				<div class="session-row" data-current={session.is_current || undefined}>
 					<span
-						class="flex h-8.5 w-8.5 flex-none items-center justify-center rounded-md {session.is_current
+						class="icon-tile {session.is_current
 							? 'bg-accent-100 text-accent-850'
-							: 'bg-tile-tint text-text-subtle'}"
+							: ''}"
 					>
 						{#if isMobile(session)}
 							<svg
@@ -137,9 +133,7 @@
 									: ''}
 							</span>
 							{#if session.is_current}
-								<span
-									class="rounded-full bg-accent-100 px-2 py-px text-tag font-semibold text-accent-850"
-								>
+								<span class="tag">
 									{$t('settings.sessions.current')}
 								</span>
 							{/if}

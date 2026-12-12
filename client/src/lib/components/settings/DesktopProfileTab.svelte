@@ -110,7 +110,7 @@
 	<div class="flex min-w-0 flex-1 flex-col gap-5">
 		<!-- Personal details -->
 		<div class="card card-flat">
-			<h3 class="mb-4 text-heading font-semibold text-text">
+			<h3 class="card-heading">
 				{$t('settings.profile.title')}
 			</h3>
 
@@ -123,10 +123,7 @@
 			<form onsubmit={handleSaveProfile}>
 				<div class="mb-4 grid grid-cols-2 gap-4">
 					<div>
-						<label
-							for="firstName"
-							class="mb-1.5 block text-label font-medium text-text-ink2"
-						>
+						<label for="firstName" class="label">
 							{$t('settings.profile.firstName')}
 						</label>
 						<input
@@ -141,10 +138,7 @@
 						/>
 					</div>
 					<div>
-						<label
-							for="lastName"
-							class="mb-1.5 block text-label font-medium text-text-ink2"
-						>
+						<label for="lastName" class="label">
 							{$t('settings.profile.lastName')}
 						</label>
 						<input
@@ -163,37 +157,28 @@
 				<!-- Email row carries the verification state inline, the way the
 				     mockup shows it, instead of a separate account-card block. -->
 				<div class="mb-5">
-					<label
-						for="email"
-						class="mb-1.5 block text-label font-medium text-text-ink2"
-					>
+					<label for="email" class="label">
 						{$t('settings.profile.email')}
 					</label>
 					<!-- The mockup shows the verification badge inside the field. The
 					     email stays a real disabled input for semantics; the badge is a
 					     flex sibling rather than an overlay, so it reserves its own
 					     width in every language instead of relying on fixed padding. -->
-					<div
-						class="input flex h-11 items-center gap-3 bg-surface-1 py-0 pr-3.5"
-					>
+					<div class="readonly-field">
 						<input
 							id="email"
 							type="email"
 							value={profile.email}
 							disabled
-							class="min-w-0 flex-1 cursor-not-allowed border-0 bg-transparent p-0 text-text-muted focus:outline-none"
+							class="min-w-0 flex-1 cursor-not-allowed bg-transparent focus:outline-none"
 						/>
 						<span class="flex flex-none items-center">
 							{#if profile.email_verified}
-								<span
-									class="inline-flex shrink-0 items-center gap-1 rounded-full bg-success-100 px-2 py-0.5 text-eyebrow font-semibold text-success-800"
-								>
+								<span class="badge badge-success">
 									{$t('settings.emailVerification.verified')}
 								</span>
 							{:else}
-								<span
-									class="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning-100 px-2 py-0.5 text-eyebrow font-semibold text-warning-800"
-								>
+								<span class="badge badge-warning">
 									{$t('settings.emailVerification.notVerified')}
 								</span>
 							{/if}

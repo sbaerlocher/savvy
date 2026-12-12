@@ -86,8 +86,8 @@
 	}
 </script>
 
-<div class="rounded-xl border-2 border-danger-200 bg-surface p-6">
-	<h3 class="mb-1.5 text-subheading font-semibold text-danger-600">
+<div class="card card-danger">
+	<h3 class="card-heading mb-1.5 text-danger-600">
 		{$t('settings.dangerZone.title')}
 	</h3>
 	<p class="mb-4 text-label font-normal text-text-muted">
@@ -96,7 +96,7 @@
 	<button
 		type="button"
 		onclick={() => (showDeleteModal = true)}
-		class="btn btn-ghost border-danger-300 text-danger-600 hover:bg-danger-50"
+		class="btn btn-danger"
 	>
 		{$t('settings.dangerZone.deleteButton')}
 	</button>
