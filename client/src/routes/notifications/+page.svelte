@@ -85,7 +85,7 @@
 			{#if $notificationStore.unreadCount > 0}
 				<button
 					type="button"
-					class="title-action whitespace-nowrap border-accent-600 bg-accent-600 font-semibold text-on-accent hover:bg-accent-700"
+					class="title-action title-action-primary whitespace-nowrap font-semibold"
 					onclick={() => section?.handleMarkAllAsRead()}
 				>
 					{tr('notifications.markAllAsRead')}

@@ -545,8 +545,7 @@
 					></path>
 				</svg>
 				{#if hasActiveFilters}
-					<span class="absolute -top-1 -right-1 w-3 h-3 bg-accent rounded-full"
-					></span>
+					<span class="dot-badge"></span>
 				{/if}
 			</button>
 			{#if isAdmin}
@@ -607,8 +606,7 @@
 					></path>
 				</svg>
 				{#if hasActiveFilters}
-					<span class="absolute -top-1 -right-1 w-3 h-3 bg-accent rounded-full"
-					></span>
+					<span class="dot-badge"></span>
 				{/if}
 			</button>
 			{#if isAdmin}

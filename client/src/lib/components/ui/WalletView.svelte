@@ -810,8 +810,7 @@
 <!-- Active-filter dot on the filter button (desktop + mobile). -->
 {#snippet activeFilterDot()}
 	{#if hasActiveFilters}
-		<span class="absolute -top-1 -right-1 w-3 h-3 bg-accent rounded-full"
-		></span>
+		<span class="dot-badge"></span>
 	{/if}
 {/snippet}
 

@@ -76,7 +76,7 @@
 	// falls back to the shared grey button from `sm` up (mockup).
 	// Desktop/sm+: the shared title-row action chrome; the native max-sm
 	// overrides below keep their own chip shapes.
-	const EDIT_BUTTON = 'title-action whitespace-nowrap text-text-muted';
+	const EDIT_BUTTON = 'title-action whitespace-nowrap';
 	const EDIT_ACTION_CLASS = IS_ANDROID
 		? `max-sm:inline-flex max-sm:h-8 max-sm:shrink-0 max-sm:items-center max-sm:gap-1.25 max-sm:rounded-m3-full max-sm:border-none max-sm:bg-m3-card max-sm:px-3.5 max-sm:text-label max-sm:text-text-ink2 ${EDIT_BUTTON}`
 		: IOS
