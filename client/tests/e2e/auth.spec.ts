@@ -69,7 +69,10 @@ test.describe('Authentication', () => {
 		await logoutButton.waitFor({ state: 'visible', timeout: 10000 });
 		await logoutButton.click();
 
-		await expect(page).toHaveURL('/login', { timeout: 10000 });
+		await expect(page).toHaveURL('/logged-out', { timeout: 10000 });
+		await expect(
+			page.getByRole('link', { name: /Wieder anmelden|Sign in again/i })
+		).toHaveAttribute('href', '/login');
 		await page.goto('/dashboard');
 		await expect(page).toHaveURL('/login');
 	});

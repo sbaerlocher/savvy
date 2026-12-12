@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { logoutToConfirmation } from '#lib/utils/logout.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { profileApi, type ProfileDTO } from '#lib/api/index.js';
@@ -32,20 +33,6 @@
 	let isLoadingProfile = $state(true);
 	let isReregistering = $state(false);
 	let swSupported = $state(false);
-
-	// The only other logout is DesktopNav's logout button, which is
-	// `hidden sm:flex` — so below `sm` there was no way to sign out at all.
-	// Profile is the bottom nav's account destination, so the action belongs
-	// here. Same full reload as the desktop one, to drop all in-memory state.
-	async function handleLogout() {
-		try {
-			await authStore.logout();
-		} catch {
-			// Still signed in; logout() has already shown the error toast
-			return;
-		}
-		window.location.href = '/login';
-	}
 
 	onMount(async () => {
 		swSupported = 'serviceWorker' in navigator;
@@ -134,7 +121,7 @@
 		<div class="mt-5 sm:hidden">
 			<button
 				type="button"
-				onclick={handleLogout}
+				onclick={logoutToConfirmation}
 				class="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-sm font-medium text-danger-600 transition-colors hover:bg-surface-1"
 			>
 				<svg

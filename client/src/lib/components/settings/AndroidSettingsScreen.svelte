@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { logoutToConfirmation } from '#lib/utils/logout.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { profileApi, type ProfileDTO } from '#lib/api/index.js';
@@ -63,18 +64,6 @@
 	function handleProfileUpdated(updatedProfile: ProfileDTO) {
 		profile = updatedProfile;
 		authStore.checkAuth();
-	}
-
-	// Below `sm` DesktopNav's logout does not exist, so /profile is the only
-	// way to sign out — same full reload as the other platform branches.
-	async function handleLogout() {
-		try {
-			await authStore.logout();
-		} catch {
-			// Still signed in; logout() has already shown the error toast
-			return;
-		}
-		window.location.href = '/login';
 	}
 
 	async function handleReregister() {
@@ -142,7 +131,7 @@
 			icon={ICON_LOGOUT}
 			title={tr('nav.logout')}
 			danger
-			onclick={handleLogout}
+			onclick={logoutToConfirmation}
 		/>
 	{/if}
 </div>

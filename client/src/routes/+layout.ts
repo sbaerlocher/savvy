@@ -32,6 +32,7 @@ export async function load({ url, fetch }) {
 	// Public routes that don't require authentication
 	const publicRoutes = [
 		'/login',
+		'/logged-out',
 		'/register',
 		'/forgot-password',
 		'/reset-password',

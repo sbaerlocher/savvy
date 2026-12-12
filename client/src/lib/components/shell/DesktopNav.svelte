@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { logoutToConfirmation } from '#lib/utils/logout.js';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
@@ -18,16 +19,6 @@
 	let { user }: { user?: UserDTO } = $props();
 
 	let desktopSearch = $state('');
-
-	async function handleLogout() {
-		try {
-			await authStore.logout();
-		} catch {
-			// Still signed in; logout() has already shown the error toast
-			return;
-		}
-		window.location.href = '/login';
-	}
 
 	// Desktop search submits into Wallet (single global search entry).
 	function submitDesktopSearch(e: SubmitEvent) {
@@ -284,7 +275,7 @@
 				{#if !$authStore.user?.is_impersonating}
 					<button
 						type="button"
-						onclick={handleLogout}
+						onclick={logoutToConfirmation}
 						class="hidden items-center text-sm text-text-subtle transition-colors hover:text-danger-600 sm:flex"
 						aria-label={$t('nav.logout')}
 						title={$t('nav.logout')}

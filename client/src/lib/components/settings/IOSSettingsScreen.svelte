@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { logoutToConfirmation } from '#lib/utils/logout.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import {
@@ -394,16 +395,6 @@
 		{ code: 'en', name: 'English' },
 		{ code: 'fr', name: 'Français' }
 	];
-
-	async function handleLogout() {
-		try {
-			await authStore.logout();
-		} catch {
-			// Still signed in; logout() has already shown the error toast
-			return;
-		}
-		window.location.href = '/login';
-	}
 
 	function goBack() {
 		if (history.length > 1) {
@@ -1106,7 +1097,7 @@
 	<div class="mt-6 overflow-hidden rounded-inset bg-surface">
 		<button
 			type="button"
-			onclick={handleLogout}
+			onclick={logoutToConfirmation}
 			class="w-full px-4 py-3.5 text-center text-[length:var(--text-code)] font-semibold text-danger-600"
 		>
 			{tr('nav.logout')}

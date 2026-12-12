@@ -747,6 +747,11 @@ export const en: TranslationKeys = {
 				'Share cards with family and friends - everything in one place',
 			securityNote: 'Your data is transmitted encrypted and stored securely'
 		},
+		loggedOut: {
+			title: 'Signed out',
+			message: 'You have been signed out securely.',
+			loginAgain: 'Sign in again'
+		},
 		register: {
 			title: 'Create Account',
 			email: 'Email Address',

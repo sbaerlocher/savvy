@@ -766,6 +766,11 @@ export const fr: TranslationKeys = {
 			securityNote:
 				'Vos données sont transmises de manière cryptée et stockées en toute sécurité'
 		},
+		loggedOut: {
+			title: 'Déconnecté',
+			message: 'Vous avez été déconnecté en toute sécurité.',
+			loginAgain: 'Se reconnecter'
+		},
 		register: {
 			title: 'Créer un compte',
 			email: 'Adresse e-mail',
