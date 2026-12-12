@@ -12,7 +12,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('giftCards.newGiftCard')} - {tr('common.appName')}</title>
+	<title>{tr('giftCards.newGiftCard')} · {tr('common.appName')}</title>
 </svelte:head>
 
 <PageShell title={tr('giftCards.newGiftCard')} mobileActions={false}>

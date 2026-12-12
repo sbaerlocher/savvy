@@ -23,7 +23,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('merchantOverview.title')} - {tr('common.appName')}</title>
+	<title>{tr('merchantOverview.title')} · {tr('common.appName')}</title>
 </svelte:head>
 
 <!-- Desktop chrome row action: the lone filter button beside the title (mockup

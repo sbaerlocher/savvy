@@ -47,7 +47,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('notifications.title')} - {tr('common.appName')}</title>
+	<title>{tr('notifications.title')} · {tr('common.appName')}</title>
 </svelte:head>
 
 {#if IS_DESKTOP}

@@ -14,7 +14,7 @@
 </script>
 
 <svelte:head>
-	<title>{$t('auth.loggedOut.title')} - {$t('common.appName')}</title>
+	<title>{$t('auth.loggedOut.title')} · {$t('common.appName')}</title>
 </svelte:head>
 
 {#if IOS}
@@ -35,24 +35,12 @@
 			class="bg-m3-card rounded-m3-lg w-full max-w-88 px-[var(--spacing-card)] pt-6.5 pb-6"
 		>
 			<div class="mb-6 flex flex-col items-center text-center">
-				<span
-					class="bg-accent-600 rounded-m3-md shadow-accent mb-3.5 flex h-13 w-13 items-center justify-center"
-				>
-					<svg
-						class="text-on-accent h-7 w-7"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						viewBox="0 0 24 24"
-						aria-hidden="true"
-					>
-						<rect x="2" y="5" width="20" height="14" rx="3"></rect>
-						<path d="M2 10h20"></path>
-						<path d="M6 15h4"></path>
-					</svg>
-				</span>
+				<img
+					src="/logo.png"
+					alt=""
+					aria-hidden="true"
+					class="mb-3.5 h-13 w-13 shrink-0"
+				/>
 				<h1 class="text-heading text-text">{$t('auth.loggedOut.title')}</h1>
 				<p class="text-label text-text-muted mt-1 font-normal">
 					{$t('auth.loggedOut.message')}
@@ -74,28 +62,12 @@
 				<div
 					class="mb-4 flex items-center gap-4 {isDesktop ? 'lg:gap-3.5' : ''}"
 				>
-					{#if isDesktop}
-						<span
-							class="flex h-13 w-13 flex-none items-center justify-center rounded-lg bg-accent shadow-accent"
-						>
-							<svg
-								class="h-7 w-7 text-on-accent"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								aria-hidden="true"
-							>
-								<rect x="2" y="5" width="20" height="14" rx="3"></rect>
-								<path d="M2 10h20"></path>
-								<path d="M6 15h4"></path>
-							</svg>
-						</span>
-					{:else}
-						<img src="/logo.png" alt="Savvy Logo" class="h-12 sm:h-16" />
-					{/if}
+					<img
+						src="/logo.png"
+						alt=""
+						aria-hidden="true"
+						class="h-13 w-13 shrink-0"
+					/>
 					<h1
 						class="font-bold text-text {isDesktop
 							? 'text-3xl lg:text-screen-title'

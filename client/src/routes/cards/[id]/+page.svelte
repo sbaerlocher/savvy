@@ -174,8 +174,8 @@
 <svelte:head>
 	<title
 		>{card
-			? `${card.merchant?.name || tr('cards.title')} - ${tr('common.appName')}`
-			: `${tr('cards.title')} - ${tr('common.appName')}`}</title
+			? `${card.merchant?.name || tr('cards.title')} · ${tr('common.appName')}`
+			: `${tr('cards.title')} · ${tr('common.appName')}`}</title
 	>
 </svelte:head>
 

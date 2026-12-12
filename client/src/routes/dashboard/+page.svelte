@@ -39,7 +39,7 @@
 </script>
 
 <svelte:head>
-	<title>{$t('dashboard.title')} - {$t('common.appName')}</title>
+	<title>{$t('dashboard.title')} · {$t('common.appName')}</title>
 </svelte:head>
 
 <!-- Stats beside the title row (desktop mockup). Native renders its stats

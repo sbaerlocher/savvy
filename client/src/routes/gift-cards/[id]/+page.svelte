@@ -188,8 +188,8 @@
 <svelte:head>
 	<title
 		>{giftCard
-			? `${giftCard.merchant?.name || tr('giftCards.title')} - ${tr('common.appName')}`
-			: `${tr('giftCards.title')} - ${tr('common.appName')}`}</title
+			? `${giftCard.merchant?.name || tr('giftCards.title')} · ${tr('common.appName')}`
+			: `${tr('giftCards.title')} · ${tr('common.appName')}`}</title
 	>
 </svelte:head>
 

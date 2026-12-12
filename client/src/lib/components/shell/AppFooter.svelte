@@ -9,7 +9,15 @@
 		<div class="footer-grid">
 			<!-- App Info -->
 			<div class="space-y-4">
-				<h3 class="text-lg font-bold text-text">{$t('common.appName')}</h3>
+				<h3 class="flex items-center gap-2 text-lg font-bold text-text">
+					<img
+						src="/logo.png"
+						alt=""
+						aria-hidden="true"
+						class="h-7.5 w-7.5 shrink-0"
+					/>
+					{$t('common.appName')}
+				</h3>
 				<p class="text-sm text-text-muted leading-relaxed">
 					{$t('footer.description')}
 				</p>

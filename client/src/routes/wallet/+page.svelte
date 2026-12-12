@@ -222,7 +222,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('nav.wallet')} - {tr('common.appName')}</title>
+	<title>{tr('nav.wallet')} · {tr('common.appName')}</title>
 </svelte:head>
 
 <!-- Desktop toolbar on the title row: Select · Filter · Barcodes · Import

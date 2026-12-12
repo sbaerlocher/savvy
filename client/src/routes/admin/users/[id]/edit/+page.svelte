@@ -16,7 +16,7 @@
 </script>
 
 <svelte:head>
-	<title>{$t('admin.users.editUser')} - {$t('common.appName')}</title>
+	<title>{$t('admin.users.editUser')} · {$t('common.appName')}</title>
 </svelte:head>
 
 {#snippet backLine()}

@@ -17,7 +17,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('admin.users.createUser')} - {tr('common.appName')}</title>
+	<title>{tr('admin.users.createUser')} · {tr('common.appName')}</title>
 </svelte:head>
 
 {#snippet backLine()}

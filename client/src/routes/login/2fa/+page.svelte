@@ -80,7 +80,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('auth.twoFactor.title')} - {tr('common.appName')}</title>
+	<title>{tr('auth.twoFactor.title')} · {tr('common.appName')}</title>
 </svelte:head>
 
 {#if IOS}

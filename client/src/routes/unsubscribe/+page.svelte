@@ -62,7 +62,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('unsubscribe.title')} - {tr('common.appName')}</title>
+	<title>{tr('unsubscribe.title')} · {tr('common.appName')}</title>
 </svelte:head>
 
 <div class="min-h-screen py-12 px-4 sm:px-6 lg:px-8">

@@ -12,7 +12,7 @@
 </script>
 
 <svelte:head>
-	<title>{$t('admin.merchants.createMerchant')} - {$t('common.appName')}</title>
+	<title>{$t('admin.merchants.createMerchant')} · {$t('common.appName')}</title>
 </svelte:head>
 
 {#snippet backLine()}

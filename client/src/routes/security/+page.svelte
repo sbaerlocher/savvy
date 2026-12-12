@@ -15,7 +15,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('nav.security')} - {tr('common.appName')}</title>
+	<title>{tr('nav.security')} · {tr('common.appName')}</title>
 </svelte:head>
 
 {#snippet settingsTabs()}

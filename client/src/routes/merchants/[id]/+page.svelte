@@ -123,7 +123,7 @@
 
 <svelte:head>
 	<title
-		>{merchant?.name ?? tr('merchantOverview.detail.title')} - {tr(
+		>{merchant?.name ?? tr('merchantOverview.detail.title')} · {tr(
 			'common.appName'
 		)}</title
 	>

@@ -12,7 +12,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('vouchers.newVoucher')} - {tr('common.appName')}</title>
+	<title>{tr('vouchers.newVoucher')} · {tr('common.appName')}</title>
 </svelte:head>
 
 <PageShell title={tr('vouchers.newVoucher')} mobileActions={false}>

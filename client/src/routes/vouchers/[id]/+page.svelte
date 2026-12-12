@@ -212,8 +212,8 @@
 <svelte:head>
 	<title
 		>{voucher
-			? `${voucher.merchant?.name || tr('common.voucher')} - ${tr('common.appName')}`
-			: `${tr('common.voucher')} - ${tr('common.appName')}`}</title
+			? `${voucher.merchant?.name || tr('common.voucher')} · ${tr('common.appName')}`
+			: `${tr('common.voucher')} · ${tr('common.appName')}`}</title
 	>
 </svelte:head>
 
