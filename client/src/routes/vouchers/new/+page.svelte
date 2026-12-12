@@ -12,13 +12,13 @@
 </script>
 
 <svelte:head>
-	<title>{tr('vouchers.newVoucher')} - {tr('common.appName')}</title>
+	<title>{tr('vouchers.newVoucher')} · {tr('common.appName')}</title>
 </svelte:head>
 
 <PageShell title={tr('vouchers.newVoucher')} mobileActions={false}>
 	<Section />
 	{#snippet back()}
-		<a href={resolve('vouchers')} class="text-text-subtle hover:text-text-ink2">
+		<a href={resolve('vouchers')} class="back-link">
 			{tr('common.backToOverview')}
 		</a>
 	{/snippet}

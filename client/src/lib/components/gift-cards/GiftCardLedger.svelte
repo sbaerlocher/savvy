@@ -135,10 +135,10 @@
 	class={isAndroid
 		? 'rounded-m3-lg bg-m3-card p-5'
 		: IS_DESKTOP
-			? 'rounded-2xl border border-border bg-white p-5'
+			? 'rounded-2xl border border-border bg-surface p-5'
 			: IS_IOS
 				? 'rounded-[var(--radius-inset)] bg-surface p-5'
-				: 'rounded-xl border border-border bg-white p-6'}
+				: 'rounded-xl border border-border bg-surface p-6'}
 >
 	<!-- Balance Display -->
 	<div class={isAndroid || IS_DESKTOP ? 'mb-0' : 'mb-6'}>
@@ -291,7 +291,7 @@
 						max={todayInputValue()}
 						class={isAndroid
 							? 'text-subheading rounded-m3-sm border-border-field bg-m3-card text-text w-full border px-3 py-2.5 font-normal'
-							: 'input w-full text-base bg-white'}
+							: 'input w-full text-base bg-surface'}
 					/>
 				</div>
 
@@ -311,7 +311,7 @@
 						bind:value={transactionAmount}
 						class={isAndroid
 							? 'text-subheading rounded-m3-sm border-border-field bg-m3-card text-text w-full border px-3 py-2.5 font-normal'
-							: 'input bg-white'}
+							: 'input bg-surface'}
 						placeholder="10.00"
 					/>
 				</div>
@@ -329,7 +329,7 @@
 						bind:value={transactionDescription}
 						class={isAndroid
 							? 'text-subheading rounded-m3-sm border-border-field bg-m3-card text-text w-full border px-3 py-2.5 font-normal'
-							: 'input bg-white'}
+							: 'input bg-surface'}
 						placeholder={tr('giftCards.transactions.descriptionPlaceholder')}
 					/>
 				</div>

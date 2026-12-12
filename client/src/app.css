@@ -4,6 +4,8 @@
 @import '@sbaerlocher/design/theme.css';
 @import '@sbaerlocher/design/base.css';
 @import '@sbaerlocher/design/components.css';
+/* Native phone chrome: liquid glass, Material 3, mobile nav offsets, form skins. */
+@import '@sbaerlocher/design/platform.css';
 
 /* Self-hosted fonts (offline-safe PWA — no external CDN). Matches the mockup:
    Instrument Sans for UI, IBM Plex Mono for codes/numeric readouts. */
@@ -14,75 +16,6 @@
 
 /* savvy-only design tokens, after the theme so they win. */
 @import './tokens.css';
-
-@layer base {
-	/* iOS floating nav offset – single source of truth for nav, batch panel and
-	   main content. --mobile-nav-offset is defined in exactly one place (here,
-	   plus the standalone override below), so layer order never has to arbitrate
-	   a competing declaration; keeping it in @layer base just expresses the
-	   intent that custom-property definitions live there. */
-	:root {
-		--mobile-nav-offset: calc(env(safe-area-inset-bottom) + 1rem);
-	}
-
-	/* PWA standalone: safe-area is larger without Safari toolbar, reduce extra spacing */
-	@media (display-mode: standalone) {
-		:root {
-			--mobile-nav-offset: calc(env(safe-area-inset-bottom) + 0.5rem);
-		}
-	}
-}
-
-/* Apple Liquid Glass (iOS 26). Safari-safe: backdrop blur + saturate, a
-   translucent tint so content behind shows through, a bright hairline border and
-   an inset specular highlight. No SVG displacement (unsupported in
-   Safari/WebView). Two tints: --color-glass-surface (deeper, the panel) and
-   --color-glass-surface-3 (lighter milky insets that sit on the sheet).
-
-   These are @utility, not @layer components: a components-layer class produces
-   no variant copies, so `max-sm:liquid-glass-card` would silently emit nothing
-   and no `sm:` utility could take the glass back off again. The native screens
-   need both — the chrome is phone-only and the desktop panel is flat. */
-@utility liquid-glass-surface {
-	background: var(--color-glass-surface);
-	backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
-	-webkit-backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
-	border: 1px solid var(--color-glass-edge);
-	box-shadow: var(--shadow-glass);
-
-	@supports not (backdrop-filter: blur(1px)) {
-		background: var(--color-surface);
-	}
-}
-
-/* iOS grouped-inset card groups: flat (no drop shadow), only the inset light
-   edge. Lighter, more opaque fill than the floating surface. */
-@utility liquid-glass-card {
-	background: var(--color-glass-surface-3);
-	backdrop-filter: blur(18px) saturate(180%) brightness(1.06);
-	-webkit-backdrop-filter: blur(18px) saturate(180%) brightness(1.06);
-	border: 1px solid var(--color-glass-edge);
-	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
-
-	@supports not (backdrop-filter: blur(1px)) {
-		background: var(--color-surface);
-	}
-}
-
-/* Pull-down menu: an iOS context menu is deliberately near-opaque so its text
-   stays readable — denser than the flat glass surfaces. A dark hairline (not the
-   white glass edge) delineates it against the light page. */
-@utility liquid-glass-menu {
-	background: var(--color-glass-menu);
-	backdrop-filter: blur(30px) saturate(180%) brightness(1.06);
-	-webkit-backdrop-filter: blur(30px) saturate(180%) brightness(1.06);
-	border: 1px solid var(--color-glass-menu-edge);
-	box-shadow: var(--shadow-glass);
-
-	@supports not (backdrop-filter: blur(1px)) {
-		background: var(--color-surface);
-	}
-}
 
 /* savvy's own button tones on top of the theme's `btn`. They are @utility,
    like `btn` itself: a components-layer class always loses to a utility, so
@@ -139,37 +72,12 @@
 }
 
 @layer components {
-	/* Mobile bottom navigation safe area */
-	.mobile-nav {
-		padding-bottom: env(safe-area-inset-bottom);
-	}
-
-	/* iOS floating nav: use margin for safe area instead of padding */
-	.mobile-nav-floating {
-		padding-bottom: 0;
-		margin-bottom: var(--mobile-nav-offset);
-	}
-
 	/* iOS floating batch bar: takes the nav's own slot instead of stacking above
 	   it — in select mode the nav is hidden and this bar replaces it. Same
-	   bottom offset as .mobile-nav-floating so the bottom edge does not shift
-	   when the two swap. */
+	   bottom offset as mobile-nav-floating (platform.css) so the bottom edge
+	   does not shift when the two swap. */
 	.batch-panel-floating {
 		bottom: var(--mobile-nav-offset);
-	}
-
-	/* Floating action button (new / edit): sit above the bottom nav and clear
-	   the home indicator / gesture bar. Shares the nav offset token so it never
-	   collides with the safe area. Call sites must not set a Tailwind bottom-* . */
-	.mobile-nav-fab {
-		bottom: calc(4rem + var(--mobile-nav-offset) + 0.5rem);
-	}
-
-	/* Android M3 nav bar is taller (80px: icon pill + label + paddings) and the
-	   FAB floats 18px above its top edge (mockup ui-AndroidNav: 56px FAB at
-	   top -74px). 6.125rem = 80px bar + 18px gap. */
-	.mobile-nav-fab-android {
-		bottom: calc(6.125rem + env(safe-area-inset-bottom));
 	}
 
 	/* Android batch panel: edge-to-edge at the viewport bottom. Select mode
@@ -179,75 +87,16 @@
 		bottom: 0;
 	}
 
-	/* Apple Liquid Glass: active tab pill indicator */
-	.liquid-glass-pill {
-		position: absolute;
-		inset-inline: -0.375rem;
-		top: 0.25rem;
-		bottom: 0.25rem;
-		border-radius: 9999px;
-		background: linear-gradient(
-			to bottom,
-			var(--color-glass-pill-highlight),
-			var(--color-glass-pill-fill)
-		);
-		backdrop-filter: blur(20px) saturate(180%) brightness(1.06);
-		-webkit-backdrop-filter: blur(20px) saturate(180%) brightness(1.06);
-		border: 0.5px solid var(--color-glass-edge);
-		box-shadow: var(--shadow-glass-pill);
-		z-index: -1;
-	}
-
-	/* First and last nav items: pull pill inward to stay within nav rounding */
-	.grid > a:first-child .liquid-glass-pill {
-		inset-inline-start: 0.1rem;
-	}
-
-	.grid > a:last-child .liquid-glass-pill {
-		inset-inline-end: 0.1rem;
-	}
-
 	/* Fallback for browsers without backdrop-filter support */
 	@supports not (backdrop-filter: blur(1px)) {
 		.mobile-nav,
 		.batch-panel-floating {
-			background-color: white;
-			border-top-color: rgb(229 231 235);
-		}
-
-		.liquid-glass-pill {
-			background: var(--color-glass-pill-fallback);
+			background-color: var(--color-surface);
+			border-top-color: var(--color-border);
 		}
 	}
 
-	/* Main content spacing when mobile nav is visible */
-	.main-with-mobile-nav {
-		padding-bottom: calc(4rem + env(safe-area-inset-bottom) + 1rem) !important;
-	}
-
-	/* Android: clear the taller 80px M3 nav bar */
-	.main-with-mobile-nav-android {
-		padding-bottom: calc(5rem + env(safe-area-inset-bottom) + 1rem) !important;
-	}
-
-	/* Extra spacing for floating nav (iOS) */
-	.main-with-mobile-nav-floating {
-		padding-bottom: calc(4rem + var(--mobile-nav-offset) + 1.5rem) !important;
-	}
-
-	/* Installed iOS PWA on phone widths: iOS 27 blurs the top edge below the
-	   status bar, reaching past the safe-area inset (WebKit bug 301994,
-	   comment 20: text 67px from the top still soft at a 47px inset). CSS
-	   cannot detect the iOS version, so older iOS gets the extra spacing too.
-	   Not tied to the bottom nav, so select mode keeps it. From 640px up,
-	   DesktopNav sits above main and already clears the status bar. */
-	@media (display-mode: standalone) and (max-width: 639px) {
-		.main-ios-top {
-			padding-top: calc(env(safe-area-inset-top) + 2.5rem) !important;
-		}
-	}
-
-	/* Toast positioning above mobile nav (uses --mobile-nav-offset from :root) */
+	/* Toast positioning above mobile nav (--mobile-nav-offset from platform.css) */
 	.toast-container {
 		bottom: calc(4rem + var(--mobile-nav-offset) + 0.5rem);
 	}
@@ -259,56 +108,8 @@
 	}
 }
 
-/* iOS inline edit forms (settings rows, delete dialog): the shared
-   .input/.btn classes go liquid glass — milky translucent fields with the
-   glass hairline and an inset highlight, buttons as full-round pills. Same
-   mechanism as .m3-filled-form below: a scoped override on the wrapper, so
-   the forms themselves gain no platform branch. */
-.ios-glass-form input.input,
-.ios-glass-form select.input,
-.ios-glass-form textarea.input {
-	border-radius: var(--radius-xl);
-	border: 1px solid var(--color-glass-edge);
-	background: var(--color-glass-surface-3);
-	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
-}
-
-.ios-glass-form .btn {
-	border-radius: 9999px;
-}
-
-/* Android resource-detail edit forms (screen-ResourceDetailAndroid, frames
-   4-6) use M3 *filled* fields: tonal tile-tint fill, rounded top corners
-   only and a bottom indicator that thickens to accent on focus. The three
-   per-kind forms are shared with iOS/desktop and keep their .input/.label
-   markup — this scoped override restyles them where the Android detail card
-   wraps them, so no form gains a platform branch. */
-.m3-filled-form input.input,
-.m3-filled-form select.input,
-.m3-filled-form textarea.input {
-	border-radius: var(--radius-m3-xs) var(--radius-m3-xs) 0 0;
-	border-top: none;
-	border-inline: none;
-	border-bottom: 1.5px solid var(--color-border-strong);
-	background-color: var(--color-tile-tint);
-	padding: 0.5rem 0.875rem 0.5625rem;
-}
-
-.m3-filled-form input.input:focus,
-.m3-filled-form select.input:focus,
-.m3-filled-form textarea.input:focus {
-	border-bottom: 2px solid var(--color-accent-600);
-	box-shadow: none;
-	outline: none;
-}
-
-.m3-filled-form .label {
-	font-size: var(--text-eyebrow);
-	font-weight: 400;
-	letter-spacing: normal;
-	color: var(--color-text-subtle);
-	margin-bottom: 0.1875rem;
-}
+/* Form skins (.ios-glass-form, .m3-filled-form, .m3-outlined-form) come from
+   platform.css. Below are only savvy's additions to them. */
 
 /* The shared forms end in a stretched submit/cancel pair. Android's mockup
    puts them right-aligned as an M3 text button plus a filled pill, so the
@@ -338,61 +139,6 @@
 	border-color: transparent;
 	box-shadow: none;
 	order: -1;
-}
-
-/* Android batch dialog (screen-BatchShareAndroid) uses M3 *outlined* fields
-   and square M3 checkboxes, where the resource-detail forms above use filled
-   ones. EmailAutocomplete and SharePermissions are shared with iOS/desktop and
-   keep their .input/checkbox markup — this scoped override restyles them where
-   the Android batch dialog wraps them, so neither shared component gains a
-   platform branch. The mockup's 10px field radius has no token; the M3 shape
-   scale's --radius-m3-md is the nearest step Android already uses elsewhere. */
-.m3-outlined-form input.input {
-	height: 3.25rem;
-	border-radius: var(--radius-m3-md);
-	border: 1px solid var(--color-border-field);
-	background-color: var(--color-surface-2);
-	font-size: var(--text-body);
-}
-
-.m3-outlined-form input.input:focus {
-	border-color: var(--color-accent-600);
-	box-shadow: 0 0 0 1px var(--color-accent-600);
-	outline: none;
-}
-
-/* Field label only — the permission rows below are labels too, and a bare
-   `label` selector would give each of them the field label's bottom margin
-   on top of the row stack's own gap. The field label is the one bound to an
-   input by id; the permission rows wrap their checkbox instead. */
-.m3-outlined-form label[for] {
-	font-size: var(--text-body-sm);
-	font-weight: 600;
-	color: var(--color-text-ink2);
-	margin-bottom: 0.4375rem;
-}
-
-/* M3 checkbox: 20px square on the M3 shape scale, 2px outline, accent fill
-   when checked. accent-color paints the native control, so the checked fill
-   and its check mark need no custom markup. */
-.m3-outlined-form input[type='checkbox'] {
-	appearance: none;
-	width: 1.25rem;
-	height: 1.25rem;
-	flex: none;
-	margin-top: 0.0625rem;
-	border: 2px solid var(--color-border-field);
-	border-radius: var(--radius-m3-xs);
-	background-color: var(--color-surface);
-}
-
-.m3-outlined-form input[type='checkbox']:checked {
-	border-color: var(--color-accent-600);
-	background-color: var(--color-accent-600);
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E");
-	background-size: 0.8125rem;
-	background-position: center;
-	background-repeat: no-repeat;
 }
 
 /* Permission rows: the mockup spaces box and copy wider than the shared

@@ -445,7 +445,7 @@
 			}
 		}}
 	>
-		<div class="bg-white rounded-lg scanner-container w-full m-4 p-4 md:p-6">
+		<div class="bg-surface rounded-lg scanner-container w-full m-4 p-4 md:p-6">
 			<div class="flex justify-between items-center mb-4">
 				<h3 id="scanner-title" class="text-lg font-semibold">
 					{$t('common.scanningTitle')}

@@ -23,7 +23,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('merchantOverview.title')} - {tr('common.appName')}</title>
+	<title>{tr('merchantOverview.title')} · {tr('common.appName')}</title>
 </svelte:head>
 
 <!-- Desktop chrome row action: the lone filter button beside the title (mockup
@@ -36,9 +36,7 @@
 			e.stopPropagation();
 			filterOpen = !filterOpen;
 		}}
-		class="title-action relative {filtersActive
-			? 'border-accent text-accent-hover ring-2 ring-accent'
-			: 'text-text-muted'}"
+		class="title-action"
 		title={tr('common.filter')}
 		aria-label={tr('common.filter')}
 		aria-expanded={filterOpen}
@@ -58,9 +56,7 @@
 			/>
 		</svg>
 		{#if filtersActive}
-			<span
-				class="absolute -top-1 -right-1 h-3 w-3 rounded-full border-2 border-paper bg-accent"
-			></span>
+			<span class="dot-badge"></span>
 		{/if}
 	</button>
 {/snippet}

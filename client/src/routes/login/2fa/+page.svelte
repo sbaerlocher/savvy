@@ -80,7 +80,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('auth.twoFactor.title')} - {tr('common.appName')}</title>
+	<title>{tr('auth.twoFactor.title')} · {tr('common.appName')}</title>
 </svelte:head>
 
 {#if IOS}
@@ -367,11 +367,7 @@
 {:else}
 	<div class="min-h-screen py-12 px-4 sm:px-6 lg:px-8">
 		<div class="max-w-md mx-auto">
-			<div
-				class={isDesktop
-					? 'bg-surface rounded-lg lg:rounded-2xl shadow-lg lg:shadow-card p-6 sm:p-8 lg:p-10'
-					: 'bg-white rounded-lg shadow-lg p-6 sm:p-8'}
-			>
+			<div class={isDesktop ? 'card sm:p-8 lg:p-10' : 'card sm:p-8'}>
 				<div class="mb-6 text-center {isDesktop ? 'lg:mb-7' : ''}">
 					<div
 						class="mx-auto bg-accent-100 rounded-full flex items-center justify-center mb-4 {isDesktop
@@ -432,7 +428,7 @@
 								required
 								bind:value={backupCode}
 								disabled={isLoading}
-								class="w-full px-4 py-2 bg-white border border-border-field rounded-md focus:ring-accent focus:border-accent font-mono {isDesktop
+								class="w-full px-4 py-2 bg-surface border border-border-field rounded-md focus:ring-accent focus:border-accent font-mono {isDesktop
 									? 'lg:h-15 lg:rounded-lg lg:py-0 lg:text-center lg:text-body lg:font-semibold'
 									: ''}"
 								placeholder={tr('auth.twoFactor.backupCodePlaceholder')}
@@ -458,7 +454,7 @@
 								required
 								bind:value={code}
 								disabled={isLoading}
-								class="w-full px-4 py-3 bg-white border border-border-field rounded-md focus:ring-accent focus:border-accent text-center font-mono tracking-widest {isDesktop
+								class="w-full px-4 py-3 bg-surface border border-border-field rounded-md focus:ring-accent focus:border-accent text-center font-mono tracking-widest {isDesktop
 									? 'text-2xl lg:h-15 lg:rounded-lg lg:py-0 lg:text-stat lg:font-semibold lg:tracking-[0.32em]'
 									: 'text-2xl'}"
 								placeholder={tr('auth.twoFactor.codePlaceholder')}

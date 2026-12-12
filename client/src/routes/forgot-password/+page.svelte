@@ -17,7 +17,7 @@
 		get(t)(key, params);
 
 	// Desktop mockup (screen-PasswordResetDesktop) wraps the split in a raised
-	// panel and swaps the logo for an accent card tile. Mobile keeps its layout.
+	// panel. Mobile keeps its layout.
 	const isDesktop = platform === 'other';
 
 	// Android mockup (screen-PasswordResetAndroid) replaces the split with a
@@ -67,7 +67,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('auth.forgotPassword.title')} - {tr('common.appName')}</title>
+	<title>{tr('auth.forgotPassword.title')} · {tr('common.appName')}</title>
 </svelte:head>
 
 {#if IOS}
@@ -169,23 +169,12 @@
 		{:else}
 			<div class="bg-m3-card rounded-m3-lg w-full max-w-88 px-card pt-6 pb-6">
 				<div class="mb-4.5 flex flex-col items-center text-center">
-					<span
-						class="bg-accent-600 rounded-m3-md shadow-accent mb-3.5 flex h-13 w-13 items-center justify-center"
-					>
-						<svg
-							class="text-on-accent h-7 w-7"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							viewBox="0 0 24 24"
-						>
-							<rect x="2" y="5" width="20" height="14" rx="3"></rect>
-							<path d="M2 10h20"></path>
-							<path d="M6 15h4"></path>
-						</svg>
-					</span>
+					<img
+						src="/logo.png"
+						alt=""
+						aria-hidden="true"
+						class="mb-3.5 h-13 w-13 shrink-0"
+					/>
 					<h1 class="text-heading text-text">
 						{tr('auth.forgotPassword.title')}
 					</h1>
@@ -232,14 +221,10 @@
 {:else}
 	<div class="min-h-screen py-12 px-4 sm:px-6 lg:px-8">
 		<div class="max-w-5xl mx-auto">
-			<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+			<div class="layout-2-1">
 				<!-- Left column: Form (2/3 width) -->
-				<div class="lg:col-span-2">
-					<div
-						class={isDesktop
-							? 'bg-surface rounded-lg lg:rounded-2xl shadow-lg lg:shadow-card p-6 sm:p-8 lg:p-10'
-							: 'bg-white rounded-lg shadow-lg p-6 sm:p-8'}
-					>
+				<div>
+					<div class={isDesktop ? 'card sm:p-8 lg:p-10' : 'card sm:p-8'}>
 						<div
 							class="mb-8 flex items-center gap-4 {isDesktop
 								? submitted
@@ -247,27 +232,12 @@
 									: 'lg:mb-6 lg:gap-3.5'
 								: ''}"
 						>
-							{#if isDesktop}
-								<span
-									class="flex h-13 w-13 flex-none items-center justify-center rounded-lg bg-accent shadow-accent"
-								>
-									<svg
-										class="h-7 w-7 text-on-accent"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									>
-										<rect x="2" y="5" width="20" height="14" rx="3"></rect>
-										<path d="M2 10h20"></path>
-										<path d="M6 15h4"></path>
-									</svg>
-								</span>
-							{:else}
-								<img src="/logo.png" alt="Savvy Logo" class="h-12 sm:h-16" />
-							{/if}
+							<img
+								src="/logo.png"
+								alt=""
+								aria-hidden="true"
+								class="h-13 w-13 shrink-0"
+							/>
 							<h1
 								class="font-bold text-text {isDesktop
 									? 'text-2xl lg:text-screen-title'
@@ -401,12 +371,8 @@
 				</div>
 
 				<!-- Right column: Info (1/3 width) -->
-				<div class="lg:col-span-1">
-					<div
-						class={isDesktop
-							? 'bg-surface rounded-lg lg:rounded-2xl shadow-lg lg:shadow-card p-6 lg:p-7'
-							: 'bg-white rounded-lg shadow-lg p-6'}
-					>
+				<div>
+					<div class={isDesktop ? 'card lg:p-7' : 'card'}>
 						<h2
 							class="font-bold text-text {isDesktop
 								? 'text-xl lg:text-heading mb-4 lg:mb-1.5'

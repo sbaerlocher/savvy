@@ -66,8 +66,8 @@
 		platform === 'android'
 			? 'rounded-[var(--radius-m3-lg)] bg-m3-card px-6 py-8.5'
 			: platform === 'ios'
-				? 'rounded-xl border border-border bg-white px-card py-8.5'
-				: 'rounded-2xl border border-border bg-white px-6 py-11';
+				? 'rounded-xl border border-border bg-surface px-card py-8.5'
+				: 'rounded-2xl border border-border bg-surface px-6 py-11';
 	// Empty-state type per platform (Android mockup: 15px title, 12.5px hint,
 	// accent-700 CTA; iOS mockup: 14px title, 12.5px hint, accent CTA; desktop
 	// mockup: 16px title — nearest token is --text-subheading at 15.5px — and a

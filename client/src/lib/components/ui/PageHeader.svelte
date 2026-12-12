@@ -61,21 +61,24 @@
 	// and the header renders inline on several screens (WalletView's chrome
 	// row, the admin panels) that a shell-level column gap cannot reach.
 	const NATIVE = platform === 'android' || platform === 'ios';
-	const HEADER_MB = NATIVE ? 'mb-5' : 'mb-8';
-	const EYEBROW_BASE = 'text-eyebrow text-text-subtle';
-	// Uppercase is the kicker treatment; user-entered eyebrows opt out.
+	// Desktop takes the package's page-header (mb-8); the native mockups close
+	// the header up to 20px.
+	const HEADER_MB = NATIVE ? 'mb-5!' : '';
+	// Uppercase is the kicker treatment (`eyebrow`); user-entered eyebrows
+	// opt out and keep only its type step.
 	const eyebrowClass = $derived(
-		eyebrowVerbatim ? EYEBROW_BASE : `${EYEBROW_BASE} uppercase`
+		eyebrowVerbatim ? 'text-eyebrow text-text-subtle' : 'eyebrow'
 	);
-	// `truncate`: the title is a single line on every platform; without it a
-	// long resource name pushes under the title-row actions (seen on the iOS
-	// detail once its actions became five glass circles).
+	// iOS uses its own 28px screen title; Android and desktop the package's
+	// page-title (single line, truncates before the title-row actions).
 	const TITLE_CLASS =
-		platform === 'ios'
-			? 'truncate text-screen-title text-text'
-			: 'mt-0.5 truncate text-title text-text';
-	const ACTIONS_GAP =
-		platform === 'android' ? 'gap-1' : platform === 'ios' ? 'gap-0' : 'gap-2.5';
+		platform === 'ios' ? 'truncate text-screen-title text-text' : 'page-title';
+	const ACTIONS_CLASS =
+		platform === 'android'
+			? 'flex shrink-0 items-center gap-1'
+			: platform === 'ios'
+				? 'flex shrink-0 items-center gap-0'
+				: 'page-actions';
 
 	// iOS renders back as a floating 36px liquid-glass circle (mockup
 	// screen-ResourceDetailIOS); the other platforms keep the flat chevron.
@@ -134,7 +137,9 @@
 {#if searchActive}
 	<!-- Inline M3 docked search field replacing the header row (Android). -->
 	<div
-		class="{HEADER_MB} flex h-12 items-center gap-3 rounded-full border border-border bg-white px-4"
+		class="{NATIVE
+			? 'mb-5'
+			: 'mb-8'} flex h-12 items-center gap-3 rounded-full border border-border bg-surface px-4"
 	>
 		<svg
 			class="h-5 w-5 shrink-0 text-text-muted"
@@ -176,12 +181,12 @@
 	</div>
 {:else}
 	<!-- Page header: plain type hierarchy, no left accent bar (mockup). -->
-	<!-- `sm:flex-wrap`: pages with labelled action buttons (the wallet's desktop
+	<!-- page-header wraps from `sm` up: pages with labelled action buttons (the wallet's desktop
 	     toolbar) do not shrink them, so in a narrow window the actions take a
 	     second line rather than overflowing the page. Only from `sm` up — on a
 	     phone the title truncates instead, keeping the actions on the title row
 	     (iOS/Android mockups). -->
-	<div class="{HEADER_MB} flex items-start justify-between gap-4 sm:flex-wrap">
+	<div class="page-header {HEADER_MB}">
 		<div
 			class="flex min-w-0 {platform === 'ios'
 				? 'items-start gap-[11px]'
@@ -221,7 +226,7 @@
 				{:else if eyebrowSnippet}
 					<!-- Same slot, same type step — no uppercase, the snippet carries
 					     real copy (the back link), not a kicker. -->
-					<div class="flex items-center gap-2 {EYEBROW_BASE}">
+					<div class="flex items-center gap-2">
 						{@render eyebrowSnippet()}
 					</div>
 				{/if}
@@ -229,7 +234,7 @@
 			</div>
 		</div>
 		{#if actions || mobileActions || (showSearch && platform === 'android')}
-			<div class="flex shrink-0 items-center {ACTIONS_GAP}">
+			<div class={ACTIONS_CLASS}>
 				{#if showSearch && platform === 'android'}
 					<button
 						type="button"

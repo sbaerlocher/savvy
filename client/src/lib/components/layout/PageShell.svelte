@@ -146,7 +146,7 @@
 			{#if subtitle}
 				<!-- Sits under the title inside PageHeader's own bottom gap, so the
 				     spacing stays a property of the header, not of each page. -->
-				<p class="-mt-4 mb-8 text-text-subtle">{subtitle}</p>
+				<p class="page-subtitle">{subtitle}</p>
 			{/if}
 		</div>
 	{/if}

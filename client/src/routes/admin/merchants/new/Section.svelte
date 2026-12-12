@@ -70,13 +70,13 @@
 </script>
 
 <!-- 2-Column Layout -->
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="layout-2-1">
 	<!-- Left column: Form (2/3 width) -->
-	<div class="lg:col-span-2">
+	<div>
 		<div
 			class={IS_ANDROID
 				? 'm3-filled-form rounded-m3-lg bg-m3-card border border-border p-4'
-				: 'bg-white rounded-lg shadow-lg p-6'}
+				: 'card card-flat'}
 		>
 			<!-- Form -->
 			<form
@@ -206,11 +206,11 @@
 	</div>
 
 	<!-- Right column: Info (1/3 width) -->
-	<div class="lg:col-span-1">
+	<div>
 		<div
 			class={IS_ANDROID
 				? 'rounded-m3-lg bg-m3-card border border-border p-5'
-				: 'bg-white rounded-lg shadow-lg p-6'}
+				: 'card card-flat'}
 		>
 			<h2 class="text-xl font-bold text-text mb-4">
 				{$t('admin.merchants.title')}

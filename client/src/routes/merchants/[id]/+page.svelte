@@ -76,7 +76,7 @@
 	// falls back to the shared grey button from `sm` up (mockup).
 	// Desktop/sm+: the shared title-row action chrome; the native max-sm
 	// overrides below keep their own chip shapes.
-	const EDIT_BUTTON = 'title-action whitespace-nowrap text-text-muted';
+	const EDIT_BUTTON = 'title-action whitespace-nowrap';
 	const EDIT_ACTION_CLASS = IS_ANDROID
 		? `max-sm:inline-flex max-sm:h-8 max-sm:shrink-0 max-sm:items-center max-sm:gap-1.25 max-sm:rounded-m3-full max-sm:border-none max-sm:bg-m3-card max-sm:px-3.5 max-sm:text-label max-sm:text-text-ink2 ${EDIT_BUTTON}`
 		: IOS
@@ -123,7 +123,7 @@
 
 <svelte:head>
 	<title
-		>{merchant?.name ?? tr('merchantOverview.detail.title')} - {tr(
+		>{merchant?.name ?? tr('merchantOverview.detail.title')} · {tr(
 			'common.appName'
 		)}</title
 	>
@@ -169,10 +169,7 @@
 		mobileActions={false}
 	>
 		{#snippet back()}
-			<a
-				href={resolve('merchants')}
-				class="text-text-subtle hover:text-text-ink2"
-			>
+			<a href={resolve('merchants')} class="back-link">
 				{tr('common.backToOverview')}
 			</a>
 		{/snippet}
@@ -242,7 +239,7 @@
 							bind:value={filters.searchInput}
 							placeholder={tr('common.search')}
 							aria-label={tr('common.search')}
-							class="min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-text-placeholder focus:outline-none"
+							class="search-input"
 						/>
 					</label>
 				{/if}
@@ -268,7 +265,7 @@
 							bind:value={filters.searchInput}
 							placeholder={tr('common.search')}
 							aria-label={tr('common.search')}
-							class="min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-text-placeholder focus:outline-none"
+							class="search-input"
 						/>
 					</div>
 				{/if}
@@ -277,7 +274,7 @@
 						type="search"
 						bind:value={filters.searchInput}
 						placeholder={tr('common.search')}
-						class="w-full px-4 py-2 bg-white border border-border-field rounded-md focus:ring-accent focus:border-accent"
+						class="w-full px-4 py-2 bg-surface border border-border-field rounded-md focus:ring-accent focus:border-accent"
 					/>
 				</div>
 			{/snippet}

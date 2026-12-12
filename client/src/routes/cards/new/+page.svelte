@@ -12,13 +12,13 @@
 </script>
 
 <svelte:head>
-	<title>{tr('cards.newCard')} - {tr('common.appName')}</title>
+	<title>{tr('cards.newCard')} · {tr('common.appName')}</title>
 </svelte:head>
 
 <PageShell title={tr('cards.newCard')} mobileActions={false}>
 	<Section />
 	{#snippet back()}
-		<a href={resolve('cards')} class="text-text-subtle hover:text-text-ink2">
+		<a href={resolve('cards')} class="back-link">
 			{tr('common.backToOverview')}
 		</a>
 	{/snippet}

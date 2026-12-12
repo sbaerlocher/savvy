@@ -62,15 +62,15 @@
 </script>
 
 <svelte:head>
-	<title>{tr('unsubscribe.title')} - {tr('common.appName')}</title>
+	<title>{tr('unsubscribe.title')} · {tr('common.appName')}</title>
 </svelte:head>
 
 <div class="min-h-screen py-12 px-4 sm:px-6 lg:px-8">
 	<div class="max-w-5xl mx-auto">
-		<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+		<div class="layout-2-1">
 			<!-- Left column: Status Content (2/3 width) -->
-			<div class="lg:col-span-2">
-				<div class="bg-white rounded-lg shadow-lg p-6 sm:p-8">
+			<div>
+				<div class="card sm:p-8">
 					<div class="mb-8 flex items-center gap-4">
 						<img src="/logo.png" alt="Savvy Logo" class="h-12 sm:h-16" />
 						<h1 class="text-2xl font-bold text-text">
@@ -171,8 +171,8 @@
 			</div>
 
 			<!-- Right column: Information (1/3 width) -->
-			<div class="lg:col-span-1">
-				<div class="bg-white rounded-lg shadow-lg p-6">
+			<div>
+				<div class="card">
 					<h2 class="text-xl font-bold text-text mb-4">
 						{unsubType === 'reminders'
 							? tr('unsubscribe.infoTitleReminders')

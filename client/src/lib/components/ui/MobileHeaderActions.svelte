@@ -25,7 +25,7 @@
 			? 'inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-1'
 			: IOS
 				? 'inline-flex h-11 w-11 items-center justify-center text-accent'
-				: 'inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-text-muted transition-colors hover:bg-surface-1';
+				: 'inline-flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-surface text-text-muted transition-colors hover:bg-surface-1';
 	const GAP_CLASS =
 		platform === 'android' ? 'gap-1' : IOS ? 'gap-0' : 'gap-2.5';
 	const SEARCH_ICON = platform === 'android' ? 'h-5.5 w-5.5' : 'h-5 w-5';

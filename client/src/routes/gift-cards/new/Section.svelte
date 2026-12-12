@@ -146,10 +146,10 @@
 	}
 </script>
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="layout-2-1">
 	<!-- Left column: Form (2/3 width) -->
-	<div class="lg:col-span-2">
-		<div class="rounded-xl border border-border bg-white p-6">
+	<div>
+		<div class="card card-flat">
 			<DuplicateWarningBanner
 				warning={duplicateWarning}
 				resourceType="gift_card"
@@ -178,7 +178,7 @@
 	<div class="lg:col-span-1 space-y-4">
 		<!-- Sharing Box -->
 
-		<div class="rounded-xl border border-border bg-white p-6">
+		<div class="card card-flat">
 			<h2 class="text-xl font-bold text-text mb-4">
 				{tr('giftCards.sharing.title')}
 			</h2>
@@ -191,10 +191,7 @@
 			>
 				<!-- Email Input with Autocomplete -->
 				<div class="relative">
-					<label
-						for="share_email"
-						class="block text-sm font-medium text-text-ink2 mb-1"
-					>
+					<label for="share_email" class="label">
 						{tr('giftCards.sharing.userEmail')} *
 					</label>
 					<input
@@ -204,7 +201,7 @@
 						oninput={() => fetchSuggestions()}
 						onkeydown={handleKeydown}
 						onblur={hideSuggestions}
-						class="w-full px-3 py-2 bg-white border border-border-field rounded-md focus:ring-accent focus:border-accent"
+						class="w-full px-3 py-2 bg-surface border border-border-field rounded-md focus:ring-accent focus:border-accent"
 						placeholder={tr('giftCards.sharing.emailPlaceholder')}
 						autocomplete="off"
 					/>
@@ -215,7 +212,7 @@
 					<!-- Autocomplete Dropdown -->
 					{#if showSuggestions}
 						<div
-							class="absolute z-10 w-full mt-1 bg-white border border-border-field rounded-lg shadow-lg max-h-60 overflow-y-auto"
+							class="dropdown absolute z-10 mt-1 max-h-60 w-full overflow-y-auto!"
 						>
 							{#each suggestions as suggestion, index (suggestion.id)}
 								<button

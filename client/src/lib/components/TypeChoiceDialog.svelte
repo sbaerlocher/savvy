@@ -91,7 +91,7 @@
 			? 'liquid-glass-surface rounded-t-3xl sm:rounded-2xl'
 			: platform === 'android'
 				? 'bg-m3-surface-container rounded-t-[var(--radius-m3-xl)] sm:rounded-[var(--radius-m3-xl)] shadow-m3-dialog'
-				: 'bg-white border border-border shadow-xl rounded-t-3xl sm:rounded-2xl'}"
+				: 'modal'}"
 	>
 		{#if platform === 'ios'}
 			<div

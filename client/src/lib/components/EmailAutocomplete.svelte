@@ -224,23 +224,17 @@
 			data-lpignore="true"
 			{disabled}
 			class={iosField
-				? 'input h-12 rounded-xl bg-white px-3.5'
-				: 'input bg-white'}
+				? 'input h-12 rounded-xl bg-surface px-3.5'
+				: 'input bg-surface'}
 		/>
 
 		{#if showSuggestions && suggestedUsers.length > 0}
 			<div
 				id="{inputId}-listbox"
 				role="listbox"
-				class="absolute z-10 w-full bg-white border border-border-field max-h-48 overflow-y-auto {dropUp
+				class="dropdown absolute z-10 max-h-48 w-full overflow-y-auto! {dropUp
 					? 'bottom-full'
-					: 'top-full'} {iosField
-					? 'rounded-xl shadow-panel'
-					: 'rounded-md shadow-lg'} {dropUp
-					? 'mb-1.5'
-					: iosField
-						? 'mt-1.5'
-						: 'mt-1'}"
+					: 'top-full'} {dropUp ? 'mb-1.5' : iosField ? 'mt-1.5' : 'mt-1'}"
 			>
 				{#each suggestedUsers as user, index (user.id)}
 					<button

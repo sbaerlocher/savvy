@@ -30,6 +30,7 @@
 	const showAppChrome = $derived(
 		$authStore.isAuthenticated &&
 			!page.url.pathname.startsWith('/login') &&
+			!page.url.pathname.startsWith('/logged-out') &&
 			!page.url.pathname.startsWith('/register')
 	);
 	const showMobileNav = $derived(
@@ -48,9 +49,13 @@
 	// the centered card into a scrolling page.
 	const ANDROID_FULL_BLEED = $derived(
 		platform === 'android' &&
-			['/login', '/register', '/forgot-password', '/reset-password'].some(
-				(route) => page.url.pathname.startsWith(route)
-			)
+			[
+				'/login',
+				'/logged-out',
+				'/register',
+				'/forgot-password',
+				'/reset-password'
+			].some((route) => page.url.pathname.startsWith(route))
 	);
 
 	// Track preload state to prevent duplicate runs
