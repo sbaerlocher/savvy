@@ -63,6 +63,9 @@ func RegisterRoutes(rc *RouteConfig) {
 	// ========================================
 	if cfg.IsOAuthEnabled() {
 		oauthHandler := handlers.NewOAuthHandler(serviceContainer.UserService, rc.OAuthProvider, cfg)
+		if serviceContainer.TOTPService != nil {
+			oauthHandler.SetTOTPService(serviceContainer.TOTPService)
+		}
 		e.GET("/auth/oauth/login", oauthHandler.Login)
 		e.GET("/auth/oauth/callback", oauthHandler.Callback)
 	}

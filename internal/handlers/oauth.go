@@ -28,6 +28,7 @@ var errRedirected = errors.New("already redirected")
 // All OAuth state is held in struct fields (no package-level globals).
 type OAuthHandler struct {
 	userService services.UserServiceInterface
+	totpService services.TOTPServiceInterface
 	provider    *oauth.Provider
 	cfg         *config.Config
 }
@@ -50,6 +51,12 @@ func NewOAuthHandler(userService services.UserServiceInterface, provider *oauth.
 		provider:    provider,
 		cfg:         cfg,
 	}
+}
+
+// SetTOTPService sets the TOTP service (optional, only when TOTP is available).
+// With it set, a local account that has TOTP enabled is not linked to OAuth.
+func (h *OAuthHandler) SetTOTPService(totpService services.TOTPServiceInterface) {
+	h.totpService = totpService
 }
 
 const (
@@ -364,6 +371,24 @@ func (h *OAuthHandler) createOrUpdateUser(c *echo.Context, id oauthIdentity) (*m
 		return nil, errRedirected
 	}
 
+	// The OAuth login does not ask for savvy's TOTP code, so linking an account
+	// that has TOTP enabled would skip its second factor. The user turns 2FA off
+	// after a password login first.
+	if h.totpService != nil {
+		totpEnabled, totpErr := h.totpService.IsEnabled(ctx, user.ID)
+		if totpErr != nil {
+			// Fail closed: without the status the link could skip the second factor.
+			slog.Error("OAuth authentication failed: 2FA status lookup failed", "user_id", user.ID, "error", totpErr)
+			_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
+			return nil, errRedirected
+		}
+		if totpEnabled {
+			slog.Warn("OAuth login rejected: account has 2FA enabled and is not linked to OAuth", "email", maskEmail(id.email))
+			_ = c.Redirect(http.StatusSeeOther, "/login?error=totp_enabled")
+			return nil, errRedirected
+		}
+	}
+
 	return h.updateExistingOAuthUser(c, user, id)
 }
 
@@ -518,8 +543,7 @@ func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.Use
 // saveUserSession regenerates the session and saves user information.
 // There is no TOTP challenge here: TOTP is for accounts without an upstream
 // provider, and the provider owns the second factor for OAuth logins. A local
-// account linked to OAuth keeps its user_totps row, so a password login on it
-// still asks for the code.
+// account with TOTP enabled is never linked (see createOrUpdateUser).
 func (h *OAuthHandler) saveUserSession(c *echo.Context, user *models.User) error {
 	// Create authenticated session (regenerates to prevent session fixation)
 	newSess, err := middleware.CreateUserSession(c, user.ID.String())

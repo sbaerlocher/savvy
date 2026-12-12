@@ -35,6 +35,18 @@ func testIdentity(email string, emailVerified bool) oauthIdentity {
 	return oauthIdentity{issuer: testIssuer, subject: testSubject, email: email, emailVerified: emailVerified}
 }
 
+// stubTOTPService answers IsEnabled only; any other call panics on the nil
+// embedded interface, which is what a test that reaches it should do.
+type stubTOTPService struct {
+	services.TOTPServiceInterface
+	enabled bool
+	err     error
+}
+
+func (s *stubTOTPService) IsEnabled(context.Context, uuid.UUID) (bool, error) {
+	return s.enabled, s.err
+}
+
 func useCookieSessionStore(t *testing.T) {
 	t.Helper()
 	previous := middleware.Store
@@ -106,6 +118,46 @@ func TestOAuthCreateOrUpdateUser_VerifiedEmailLinksLocalAccount(t *testing.T) {
 	require.NotNil(t, user.OAuthSubject)
 	assert.Equal(t, testSubject, *user.OAuthSubject)
 	assert.Equal(t, testIssuer, *user.OAuthIssuer)
+}
+
+// The OAuth login does not ask for savvy's TOTP code, so binding a local
+// account that has TOTP enabled would skip its second factor. Refuse the link.
+func TestOAuthCreateOrUpdateUser_LocalAccountWithTOTPIsNotLinked(t *testing.T) {
+	userService := mocks.NewMockUserServiceInterface(t)
+	local := &models.User{ID: uuid.New(), Email: "user@example.com", Role: roleUser, AuthProvider: "local"}
+	userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(nil, services.ErrUserNotFound)
+	userService.EXPECT().GetUserByEmail(mock.Anything, "user@example.com").Return(local, nil)
+	// No UpdateOAuthProfile expectation: the mock fails the test if the account is touched.
+
+	h := NewOAuthHandler(userService, nil, &config.Config{})
+	h.SetTOTPService(&stubTOTPService{enabled: true})
+	c, rec := newOAuthCallbackContext()
+
+	user, err := h.createOrUpdateUser(c, testIdentity("user@example.com", true))
+
+	require.ErrorIs(t, err, errRedirected)
+	assert.Nil(t, user)
+	assert.Equal(t, "/login?error=totp_enabled", rec.Header().Get("Location"))
+	assert.Equal(t, "local", local.AuthProvider)
+	assert.Nil(t, local.OAuthSubject, "a refused login must not bind the subject")
+}
+
+func TestOAuthCreateOrUpdateUser_TOTPStatusErrorDoesNotLink(t *testing.T) {
+	userService := mocks.NewMockUserServiceInterface(t)
+	local := &models.User{ID: uuid.New(), Email: "user@example.com", Role: roleUser, AuthProvider: "local"}
+	userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(nil, services.ErrUserNotFound)
+	userService.EXPECT().GetUserByEmail(mock.Anything, "user@example.com").Return(local, nil)
+
+	h := NewOAuthHandler(userService, nil, &config.Config{})
+	h.SetTOTPService(&stubTOTPService{err: errors.New("database unavailable")})
+	c, rec := newOAuthCallbackContext()
+
+	user, err := h.createOrUpdateUser(c, testIdentity("user@example.com", true))
+
+	require.ErrorIs(t, err, errRedirected)
+	assert.Nil(t, user)
+	assert.Equal(t, "/login?error=authentication_failed", rec.Header().Get("Location"))
+	assert.Nil(t, local.OAuthSubject)
 }
 
 // The subject identifies the account. A changed email claim must neither pick

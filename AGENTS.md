@@ -433,8 +433,9 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
     or set `oauth_subject` and `oauth_issuer` to NULL for the affected users; they are bound again by
     email on their next login
   - An OAuth login never asks for the savvy TOTP code: TOTP is for accounts without an upstream provider,
-    and the provider owns the second factor. A local account linked to OAuth keeps its `user_totps` row,
-    so a password login on it still asks for the code
+    and the provider owns the second factor. A local account with TOTP enabled is therefore not linked
+    (`totp_enabled`): turn 2FA off after a password login first; with local login disabled, delete the
+    user's `user_totps` row
 - ✅ Two-Factor Authentication (TOTP with AES-256-GCM encrypted secrets)
   - A TOTP code is accepted once (login, enable, disable, backup code regeneration); the claim is a
     conditional UPDATE, so it holds across replicas
