@@ -191,10 +191,7 @@
 
 						<form onsubmit={handleChangePassword} class="space-y-4">
 							<div>
-								<label
-									for="currentPassword"
-									class="block text-sm font-medium text-text-ink2 mb-1"
-								>
+								<label for="currentPassword" class="label">
 									{tr('settings.password.currentPassword')}
 								</label>
 								<input
@@ -209,10 +206,7 @@
 							</div>
 
 							<div>
-								<label
-									for="newPassword"
-									class="block text-sm font-medium text-text-ink2 mb-1"
-								>
+								<label for="newPassword" class="label">
 									{tr('settings.password.newPassword')}
 								</label>
 								<input
@@ -250,10 +244,7 @@
 							</div>
 
 							<div>
-								<label
-									for="confirmPassword"
-									class="block text-sm font-medium text-text-ink2 mb-1"
-								>
+								<label for="confirmPassword" class="label">
 									{tr('settings.password.confirmPassword')}
 								</label>
 								<input

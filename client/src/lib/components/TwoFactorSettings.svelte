@@ -346,10 +346,7 @@
 		<!-- Verify Code -->
 		<form onsubmit={verifyAndEnable} class="space-y-4">
 			<div>
-				<label
-					for="setupCode"
-					class="block text-sm font-medium text-text-ink2 mb-1"
-				>
+				<label for="setupCode" class="label">
 					{tr('settings.twoFactor.enterCode')}
 				</label>
 				<input

@@ -18,10 +18,7 @@
 <PageShell title={tr('giftCards.newGiftCard')} mobileActions={false}>
 	<Section />
 	{#snippet back()}
-		<a
-			href={resolve('gift-cards')}
-			class="text-text-subtle hover:text-text-ink2"
-		>
+		<a href={resolve('gift-cards')} class="back-link">
 			{tr('common.backToOverview')}
 		</a>
 	{/snippet}

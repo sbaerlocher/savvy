@@ -169,10 +169,7 @@
 		mobileActions={false}
 	>
 		{#snippet back()}
-			<a
-				href={resolve('merchants')}
-				class="text-text-subtle hover:text-text-ink2"
-			>
+			<a href={resolve('merchants')} class="back-link">
 				{tr('common.backToOverview')}
 			</a>
 		{/snippet}
@@ -242,7 +239,7 @@
 							bind:value={filters.searchInput}
 							placeholder={tr('common.search')}
 							aria-label={tr('common.search')}
-							class="min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-text-placeholder focus:outline-none"
+							class="search-input"
 						/>
 					</label>
 				{/if}
@@ -268,7 +265,7 @@
 							bind:value={filters.searchInput}
 							placeholder={tr('common.search')}
 							aria-label={tr('common.search')}
-							class="min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-text-placeholder focus:outline-none"
+							class="search-input"
 						/>
 					</div>
 				{/if}

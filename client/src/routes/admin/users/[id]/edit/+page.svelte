@@ -20,7 +20,7 @@
 </svelte:head>
 
 {#snippet backLine()}
-	<button onclick={handleCancel} class="text-text-subtle hover:text-text-ink2">
+	<button onclick={handleCancel} class="back-link">
 		{$t('common.backToOverview')}
 	</button>
 {/snippet}

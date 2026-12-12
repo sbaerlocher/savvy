@@ -53,7 +53,7 @@
 	}
 </script>
 
-<div class="rounded-xl border border-border bg-surface p-6">
+<div class="card card-flat">
 	<div class="mb-4 flex items-center justify-between gap-3">
 		<h3 class="text-subheading font-semibold text-text">
 			{$t('settings.sessions.title')}

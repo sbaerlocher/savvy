@@ -109,7 +109,7 @@
 <div class="flex flex-col items-start gap-6 lg:flex-row">
 	<div class="flex min-w-0 flex-1 flex-col gap-5">
 		<!-- Personal details -->
-		<div class="rounded-xl border border-border bg-surface p-6">
+		<div class="card card-flat">
 			<h3 class="mb-4 text-heading font-semibold text-text">
 				{$t('settings.profile.title')}
 			</h3>
@@ -241,7 +241,7 @@
 
 	<!-- Sidebar: account facts + danger zone -->
 	<div class="flex w-full flex-col gap-5 lg:w-90 lg:flex-none">
-		<div class="rounded-xl border border-border bg-surface p-6">
+		<div class="card card-flat">
 			<h3 class="mb-4 text-subheading font-semibold text-text">
 				{$t('settings.account.title')}
 			</h3>
@@ -289,7 +289,7 @@
 		</div>
 
 		<!-- Data export -->
-		<div class="rounded-xl border border-border bg-surface p-6">
+		<div class="card card-flat">
 			<h3 class="mb-1.5 text-heading font-semibold text-text">
 				{$t('settings.export.title')}
 			</h3>

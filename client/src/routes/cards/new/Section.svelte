@@ -98,10 +98,10 @@
 	}
 </script>
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="layout-2-1">
 	<!-- Left column: Form (2/3 width) -->
-	<div class="lg:col-span-2">
-		<div class="rounded-xl border border-border bg-surface p-6">
+	<div>
+		<div class="card card-flat">
 			<DuplicateWarningBanner
 				warning={duplicateWarning}
 				resourceType="card"
@@ -124,8 +124,8 @@
 	</div>
 
 	<!-- Right column: Sharing (1/3 width) -->
-	<div class="lg:col-span-1">
-		<div class="rounded-xl border border-border bg-surface p-6">
+	<div>
+		<div class="card card-flat">
 			<h2 class="text-xl font-bold text-text mb-4">
 				{tr('cards.sharing.title')}
 			</h2>

@@ -65,10 +65,7 @@
 
 			<form onsubmit={handleSaveProfile} class="space-y-4">
 				<div>
-					<label
-						for="firstName"
-						class="block text-sm font-medium text-text-ink2 mb-1"
-					>
+					<label for="firstName" class="label">
 						{tr('settings.profile.firstName')}
 					</label>
 					<input
@@ -84,10 +81,7 @@
 				</div>
 
 				<div>
-					<label
-						for="lastName"
-						class="block text-sm font-medium text-text-ink2 mb-1"
-					>
+					<label for="lastName" class="label">
 						{tr('settings.profile.lastName')}
 					</label>
 					<input
@@ -103,10 +97,7 @@
 				</div>
 
 				<div>
-					<label
-						for="email"
-						class="block text-sm font-medium text-text-ink2 mb-1"
-					>
+					<label for="email" class="label">
 						{tr('settings.profile.email')}
 					</label>
 					<input

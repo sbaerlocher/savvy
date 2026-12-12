@@ -124,9 +124,9 @@
 {#if isLoadingUser}
 	<LoadingSpinner />
 {:else if user}
-	<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+	<div class="layout-2-1">
 		<!-- Left column: Edit Form (2/3 width) -->
-		<div class="lg:col-span-2">
+		<div>
 			<div
 				class={IS_ANDROID
 					? 'm3-filled-form rounded-m3-lg bg-m3-card border border-border p-4'
@@ -280,7 +280,7 @@
 		</div>
 
 		<!-- Right column: Role Information (1/3 width) -->
-		<div class="lg:col-span-1">
+		<div>
 			<div
 				class={IS_ANDROID
 					? 'rounded-m3-lg bg-m3-card border border-border p-5'

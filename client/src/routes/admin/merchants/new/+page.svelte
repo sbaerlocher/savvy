@@ -16,10 +16,7 @@
 </svelte:head>
 
 {#snippet backLine()}
-	<a
-		href={resolve('admin/merchants')}
-		class="text-text-subtle hover:text-text-ink2 transition-colors"
-	>
+	<a href={resolve('admin/merchants')} class="back-link">
 		{$t('common.backToOverview')}
 	</a>
 {/snippet}

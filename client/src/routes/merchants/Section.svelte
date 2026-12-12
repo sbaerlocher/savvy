@@ -390,7 +390,7 @@
 			bind:value={searchInput}
 			placeholder={tr('common.search')}
 			aria-label={tr('common.search')}
-			class="min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-text-placeholder focus:outline-none"
+			class="search-input"
 		/>
 	</label>
 {/snippet}
@@ -869,7 +869,7 @@
      state chain so its search input keeps its identity — and its focus — while
      the list swaps between results, no-results and empty. -->
 {#snippet filterSidePanel()}
-	<div class="lg:col-span-1">
+	<div>
 		<div class="bg-surface rounded-xl shadow-card sticky top-4 overflow-hidden">
 			<!-- Header -->
 			<div class="px-5 py-4 bg-surface-1 border-b border-border-soft">

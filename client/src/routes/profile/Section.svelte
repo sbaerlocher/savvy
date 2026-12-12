@@ -106,7 +106,7 @@
 				     app, so the desktop tab has to carry it too — in the left column,
 				     under the profile form. -->
 				{#if swSupported}
-					<div class="rounded-xl border border-border bg-surface p-6">
+					<div class="card card-flat">
 						<h3 class="mb-1.5 text-heading font-semibold text-text">
 							{$t('pwa.reregisterTitle')}
 						</h3>

@@ -232,9 +232,9 @@
 {:else}
 	<div class="min-h-screen py-12 px-4 sm:px-6 lg:px-8">
 		<div class="max-w-5xl mx-auto">
-			<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+			<div class="layout-2-1">
 				<!-- Left column: Form (2/3 width) -->
-				<div class="lg:col-span-2">
+				<div>
 					<div
 						class={isDesktop
 							? 'bg-surface rounded-lg lg:rounded-2xl shadow-lg lg:shadow-card p-6 sm:p-8 lg:p-10'
@@ -401,7 +401,7 @@
 				</div>
 
 				<!-- Right column: Info (1/3 width) -->
-				<div class="lg:col-span-1">
+				<div>
 					<div
 						class={isDesktop
 							? 'bg-surface rounded-lg lg:rounded-2xl shadow-lg lg:shadow-card p-6 lg:p-7'

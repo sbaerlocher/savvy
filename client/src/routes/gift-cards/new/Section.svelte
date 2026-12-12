@@ -146,10 +146,10 @@
 	}
 </script>
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+<div class="layout-2-1">
 	<!-- Left column: Form (2/3 width) -->
-	<div class="lg:col-span-2">
-		<div class="rounded-xl border border-border bg-surface p-6">
+	<div>
+		<div class="card card-flat">
 			<DuplicateWarningBanner
 				warning={duplicateWarning}
 				resourceType="gift_card"
@@ -178,7 +178,7 @@
 	<div class="lg:col-span-1 space-y-4">
 		<!-- Sharing Box -->
 
-		<div class="rounded-xl border border-border bg-surface p-6">
+		<div class="card card-flat">
 			<h2 class="text-xl font-bold text-text mb-4">
 				{tr('giftCards.sharing.title')}
 			</h2>
@@ -191,10 +191,7 @@
 			>
 				<!-- Email Input with Autocomplete -->
 				<div class="relative">
-					<label
-						for="share_email"
-						class="block text-sm font-medium text-text-ink2 mb-1"
-					>
+					<label for="share_email" class="label">
 						{tr('giftCards.sharing.userEmail')} *
 					</label>
 					<input
