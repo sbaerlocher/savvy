@@ -241,9 +241,16 @@ test.describe('Vouchers Management', () => {
 		await vouchersListPage.filterButton.click();
 		// One status radio exists per layout — the desktop panel below `lg` is
 		// display:none, which getByRole drops from the accessibility tree — so this
-		// resolves to whichever surface the current viewport renders.
+		// resolves to whichever surface the current viewport renders. On desktop
+		// the radio is a visually hidden input inside its chip <label>, so click
+		// the label the way a user does; the native layouts render the radio
+		// itself as a button. The label precedes its input in document order.
+		const inactiveStatus = page.getByRole('radio', {
+			name: /Inaktiv|Inactive/
+		});
 		await page
-			.getByRole('radio', { name: /Inaktiv|Inactive/ })
+			.locator('label', { has: inactiveStatus })
+			.or(inactiveStatus)
 			.first()
 			.click();
 

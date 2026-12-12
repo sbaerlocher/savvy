@@ -130,7 +130,7 @@ test.describe('Security', () => {
 
 			// At least one session should show browser/device info (sessions load during page mount)
 			const sessionCard = securityPage.page
-				.locator('.bg-accent-50, .bg-surface-1')
+				.locator('.session-row, .bg-accent-50, .bg-surface-1')
 				.filter({
 					hasText: /Chrome|Firefox|Safari|Edge|Unknown|Unbekannt/i
 				})

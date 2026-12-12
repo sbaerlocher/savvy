@@ -80,9 +80,9 @@ export class ProfilePage extends BasePage {
 	}
 
 	get emailVerifiedBadge(): Locator {
-		// Desktop uses rounded-full, the Android M3 badge rounded-m3-full.
+		// Desktop uses the package's .badge, the Android M3 badge rounded-m3-full.
 		return this.page
-			.locator('[class*="rounded"]')
+			.locator('.badge, [class*="rounded"]')
 			.filter({ hasText: /✓|verifiziert|verified/i })
 			.first();
 	}
