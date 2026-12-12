@@ -31,18 +31,15 @@
 			: 0
 	);
 
-	// Desktop stat tile chrome: the shared title-action look (42px, rounded-lg,
-	// field border on white) without its hover — the tiles are read-only. The
-	// taller two-line tiles live in the section with the native layout.
-	const STAT_TILE =
-		'control flex items-center gap-2.5 rounded-lg border border-border-field bg-white px-4';
-	const STAT_VALUE =
-		'font-mono text-lg font-semibold tabular-nums text-text-strong';
-	const STAT_LABEL = 'text-label font-normal text-text-subtle';
+	// Desktop stat tiles are the package's stat-tile; the taller two-line
+	// tiles live in the section with the native layout.
+	const STAT_TILE = 'stat-tile';
+	const STAT_VALUE = 'stat-value';
+	const STAT_LABEL = 'stat-label';
 </script>
 
 <svelte:head>
-	<title>{$t('dashboard.title')} - {$t('common.appName')}</title>
+	<title>{$t('dashboard.title')} · {$t('common.appName')}</title>
 </svelte:head>
 
 <!-- Stats beside the title row (desktop mockup). Native renders its stats
@@ -53,7 +50,7 @@
 	     makes PageShell switch layout branches, which remounts the section and
 	     loops its load. -->
 	{#if desktopStats}
-		<div class="flex items-center gap-2.5">
+		<div class="page-actions">
 			<div data-testid="dashboard-stat-balance" class={STAT_TILE}>
 				<span class={STAT_VALUE}>
 					{balanceLabel}

@@ -284,7 +284,7 @@
 			? 'liquid-glass-surface rounded-[var(--radius-modal)] max-w-lg'
 			: isAndroid
 				? 'bg-m3-surface-container-high rounded-m3-xl shadow-m3-dialog max-w-sm'
-				: 'bg-surface rounded-modal shadow-modal max-w-lg'}"
+				: 'modal max-w-lg! p-0!'}"
 		onclick={(e) => e.stopPropagation()}
 		onkeydown={(e) => e.stopPropagation()}
 		role="document"

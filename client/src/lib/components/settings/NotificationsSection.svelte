@@ -444,7 +444,7 @@
 	</p>
 {:else}
 	<div>
-		<div class="overflow-hidden rounded-xl border border-border bg-white">
+		<div class="overflow-hidden rounded-xl border border-border bg-surface">
 			<div class="p-6">
 				{#if showTitle}
 					<h3 class="text-lg font-semibold text-text mb-4">

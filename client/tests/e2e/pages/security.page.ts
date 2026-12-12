@@ -104,7 +104,7 @@ export class SecurityPage extends BasePage {
 
 	get currentSessionBadge(): Locator {
 		return this.page
-			.locator('.rounded-full')
+			.locator('.tag, .rounded-full')
 			.filter({ hasText: /Aktuell|Current|Actuelle/i })
 			.first();
 	}

@@ -51,7 +51,7 @@
 
 <div class="space-y-6">
 	<!-- Profile Form -->
-	<div class="overflow-hidden rounded-xl border border-border bg-white">
+	<div class="overflow-hidden rounded-xl border border-border bg-surface">
 		<div class="p-6">
 			<h3 class="text-lg font-semibold text-text mb-4">
 				{tr('settings.profile.title')}
@@ -65,10 +65,7 @@
 
 			<form onsubmit={handleSaveProfile} class="space-y-4">
 				<div>
-					<label
-						for="firstName"
-						class="block text-sm font-medium text-text-ink2 mb-1"
-					>
+					<label for="firstName" class="label">
 						{tr('settings.profile.firstName')}
 					</label>
 					<input
@@ -84,10 +81,7 @@
 				</div>
 
 				<div>
-					<label
-						for="lastName"
-						class="block text-sm font-medium text-text-ink2 mb-1"
-					>
+					<label for="lastName" class="label">
 						{tr('settings.profile.lastName')}
 					</label>
 					<input
@@ -103,10 +97,7 @@
 				</div>
 
 				<div>
-					<label
-						for="email"
-						class="block text-sm font-medium text-text-ink2 mb-1"
-					>
+					<label for="email" class="label">
 						{tr('settings.profile.email')}
 					</label>
 					<input

@@ -117,7 +117,7 @@
 	const inactive =
 		platform === 'android'
 			? 'bg-transparent text-text-muted border border-border-chip hover:bg-surface-1'
-			: 'bg-white text-text-muted border border-border hover:bg-surface-1';
+			: 'bg-surface text-text-muted border border-border hover:bg-surface-1';
 	// Android M3 small chip: 8px corners, 14px inset, semibold label with the
 	// count trailing it (wallet mockup). Other platforms keep the pill row.
 	const base = $derived(

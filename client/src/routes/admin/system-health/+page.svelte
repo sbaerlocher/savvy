@@ -23,7 +23,7 @@
 </script>
 
 <svelte:head>
-	<title>{$t('nav.adminSystemHealth')} - {$t('common.appName')}</title>
+	<title>{$t('nav.adminSystemHealth')} · {$t('common.appName')}</title>
 </svelte:head>
 
 {#snippet adminTabs()}

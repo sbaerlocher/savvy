@@ -4,14 +4,20 @@
 	import { t } from '#lib/stores/i18n.js';
 </script>
 
-<footer
-	class="bg-gradient-to-b from-surface-1 to-border-soft border-t border-border mt-12 hidden sm:block"
->
-	<div class="max-w-7xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
-		<div class="grid grid-cols-1 md:grid-cols-4 gap-8">
+<footer class="footer hidden sm:block">
+	<div class="page-container">
+		<div class="footer-grid">
 			<!-- App Info -->
 			<div class="space-y-4">
-				<h3 class="text-lg font-bold text-text">{$t('common.appName')}</h3>
+				<h3 class="flex items-center gap-2 text-lg font-bold text-text">
+					<img
+						src="/logo.png"
+						alt=""
+						aria-hidden="true"
+						class="h-7.5 w-7.5 shrink-0"
+					/>
+					{$t('common.appName')}
+				</h3>
 				<p class="text-sm text-text-muted leading-relaxed">
 					{$t('footer.description')}
 				</p>
@@ -20,7 +26,7 @@
 						href="https://github.com/sbaerlocher/savvy"
 						target="_blank"
 						rel="noopener noreferrer"
-						class="text-text-subtle hover:text-text-ink2 transition-colors"
+						class="text-text-subtle transition-colors hover:text-text-ink2"
 						aria-label={$t('aria.githubLink')}
 					>
 						<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
@@ -36,31 +42,22 @@
 
 			<!-- Quick Links -->
 			<div class="space-y-4">
-				<h3 class="text-sm font-semibold text-text uppercase tracking-wider">
+				<h3 class="footer-heading">
 					{$t('footer.quickLinks')}
 				</h3>
 				<ul class="space-y-2">
 					<li>
-						<a
-							href={resolve('dashboard')}
-							class="text-sm text-text-muted hover:text-accent transition-colors"
-						>
+						<a href={resolve('dashboard')} class="link-muted">
 							{$t('nav.start')}
 						</a>
 					</li>
 					<li>
-						<a
-							href={resolve('wallet')}
-							class="text-sm text-text-muted hover:text-accent transition-colors"
-						>
+						<a href={resolve('wallet')} class="link-muted">
 							{$t('nav.wallet')}
 						</a>
 					</li>
 					<li>
-						<a
-							href={resolve('profile')}
-							class="text-sm text-text-muted hover:text-accent transition-colors"
-						>
+						<a href={resolve('profile')} class="link-muted">
 							{$t('nav.profile')}
 						</a>
 					</li>
@@ -69,7 +66,7 @@
 
 			<!-- Resources -->
 			<div class="space-y-4">
-				<h3 class="text-sm font-semibold text-text uppercase tracking-wider">
+				<h3 class="footer-heading">
 					{$t('footer.resources')}
 				</h3>
 				<ul class="space-y-2">
@@ -78,7 +75,7 @@
 							href="https://github.com/sbaerlocher/savvy#readme"
 							target="_blank"
 							rel="noopener noreferrer"
-							class="text-sm text-text-muted hover:text-accent transition-colors"
+							class="link-muted"
 						>
 							{$t('footer.documentation')}
 						</a>
@@ -88,7 +85,7 @@
 							href="https://github.com/sbaerlocher/savvy/issues"
 							target="_blank"
 							rel="noopener noreferrer"
-							class="text-sm text-text-muted hover:text-accent transition-colors"
+							class="link-muted"
 						>
 							{$t('footer.reportBug')}
 						</a>
@@ -98,7 +95,7 @@
 							href="https://github.com/sbaerlocher/savvy/releases"
 							target="_blank"
 							rel="noopener noreferrer"
-							class="text-sm text-text-muted hover:text-accent transition-colors"
+							class="link-muted"
 						>
 							{$t('footer.changelog')}
 						</a>
@@ -108,7 +105,7 @@
 
 			<!-- Tech Stack -->
 			<div class="space-y-4">
-				<h3 class="text-sm font-semibold text-text uppercase tracking-wider">
+				<h3 class="footer-heading">
 					{$t('footer.builtWith')}
 				</h3>
 				<ul class="space-y-2">
@@ -117,7 +114,7 @@
 							href="https://svelte.dev"
 							target="_blank"
 							rel="noopener noreferrer"
-							class="text-sm text-text-muted hover:text-accent transition-colors"
+							class="link-muted"
 						>
 							SvelteKit
 						</a>
@@ -127,7 +124,7 @@
 							href="https://echo.labstack.com"
 							target="_blank"
 							rel="noopener noreferrer"
-							class="text-sm text-text-muted hover:text-accent transition-colors"
+							class="link-muted"
 						>
 							Echo Framework
 						</a>
@@ -137,7 +134,7 @@
 							href="https://tailwindcss.com"
 							target="_blank"
 							rel="noopener noreferrer"
-							class="text-sm text-text-muted hover:text-accent transition-colors"
+							class="link-muted"
 						>
 							Tailwind CSS
 						</a>
@@ -147,7 +144,7 @@
 							href="https://gorm.io"
 							target="_blank"
 							rel="noopener noreferrer"
-							class="text-sm text-text-muted hover:text-accent transition-colors"
+							class="link-muted"
 						>
 							GORM
 						</a>
@@ -157,13 +154,11 @@
 		</div>
 
 		<!-- Bottom Bar -->
-		<div class="mt-8 pt-8 border-t border-border-field">
+		<div class="footer-bottom">
 			<div
 				class="flex flex-col md:flex-row justify-between items-center space-y-4 md:space-y-0"
 			>
-				<div
-					class="flex flex-col md:flex-row items-center gap-3 text-sm text-text-subtle"
-				>
+				<div class="flex flex-col md:flex-row items-center gap-3">
 					<p>{$t('footer.copyright')}</p>
 					<span class="hidden md:inline">•</span>
 					<p class="flex items-center gap-1.5 font-mono">
@@ -183,7 +178,7 @@
 						<span>v{__APP_VERSION__}</span>
 					</p>
 				</div>
-				<div class="flex items-center space-x-2 text-sm text-text-subtle">
+				<div class="flex items-center space-x-2">
 					<span>{$t('footer.developedWith')}</span>
 					<svg
 						class="w-4 h-4 text-danger-500"

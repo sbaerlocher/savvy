@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { logoutToConfirmation } from '#lib/utils/logout.js';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { goto } from '$app/navigation';
@@ -18,16 +19,6 @@
 	let { user }: { user?: UserDTO } = $props();
 
 	let desktopSearch = $state('');
-
-	async function handleLogout() {
-		try {
-			await authStore.logout();
-		} catch {
-			// Still signed in; logout() has already shown the error toast
-			return;
-		}
-		window.location.href = '/login';
-	}
 
 	// Desktop search submits into Wallet (single global search entry).
 	function submitDesktopSearch(e: SubmitEvent) {
@@ -56,15 +47,15 @@
 
 <nav
 	data-testid="desktop-nav"
-	class="hidden transition-all duration-300 ease-out sm:block sm:border-b sm:border-border-soft sm:bg-surface"
+	class="hidden transition-all duration-300 ease-out sm:block sm:topnav"
 	class:mt-16={$showOfflineBanner}
 	class:sm:mt-12={$showOfflineBanner}
 >
-	<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-		<div class="flex justify-between h-16">
+	<div class="page-container">
+		<div class="topnav-row">
 			<div class="flex items-center">
 				<div class="flex-shrink-0">
-					<a href={resolve('dashboard')} class="flex items-center gap-2.5">
+					<a href={resolve('dashboard')} class="topnav-brand">
 						<!-- The real logo next to the wordmark (the accent initial tile
 						     was a placeholder). -->
 						<img
@@ -73,9 +64,7 @@
 							aria-hidden="true"
 							class="hidden h-7.5 w-7.5 shrink-0 sm:block"
 						/>
-						<span
-							class="hidden sm:inline text-heading font-bold tracking-tight text-text"
-						>
+						<span class="hidden sm:inline">
 							{$t('common.appName')}
 						</span>
 					</a>
@@ -88,50 +77,32 @@
 					<a
 						href={resolve('dashboard')}
 						data-testid="nav-start-desktop"
-						class="relative inline-flex items-center px-3.5 text-sm transition-colors hover:text-text-ink2"
-						class:font-semibold={page.url.pathname.startsWith('/dashboard')}
-						class:font-medium={!page.url.pathname.startsWith('/dashboard')}
-						class:text-text={page.url.pathname.startsWith('/dashboard')}
-						class:text-text-subtle={!page.url.pathname.startsWith('/dashboard')}
+						class="nav-link"
+						aria-current={page.url.pathname.startsWith('/dashboard')
+							? 'page'
+							: undefined}
 					>
 						{$t('nav.start')}
-						{#if page.url.pathname.startsWith('/dashboard')}
-							<span
-								class="absolute inset-x-3.5 -bottom-px h-0.5 rounded-full bg-accent"
-							></span>
-						{/if}
 					</a>
 					<a
 						href={resolve('wallet')}
 						data-testid="nav-wallet-desktop"
-						class="relative inline-flex items-center px-3.5 text-sm transition-colors hover:text-text-ink2"
-						class:font-semibold={page.url.pathname.startsWith('/wallet')}
-						class:font-medium={!page.url.pathname.startsWith('/wallet')}
-						class:text-text={page.url.pathname.startsWith('/wallet')}
-						class:text-text-subtle={!page.url.pathname.startsWith('/wallet')}
+						class="nav-link"
+						aria-current={page.url.pathname.startsWith('/wallet')
+							? 'page'
+							: undefined}
 					>
 						{$t('nav.wallet')}
-						{#if page.url.pathname.startsWith('/wallet')}
-							<span
-								class="absolute inset-x-3.5 -bottom-px h-0.5 rounded-full bg-accent"
-							></span>
-						{/if}
 					</a>
 					<a
 						href={resolve('profile')}
 						data-testid="nav-profile-desktop"
-						class="relative inline-flex items-center px-3.5 text-sm transition-colors hover:text-text-ink2"
-						class:font-semibold={page.url.pathname.startsWith('/profile')}
-						class:font-medium={!page.url.pathname.startsWith('/profile')}
-						class:text-text={page.url.pathname.startsWith('/profile')}
-						class:text-text-subtle={!page.url.pathname.startsWith('/profile')}
+						class="nav-link"
+						aria-current={page.url.pathname.startsWith('/profile')
+							? 'page'
+							: undefined}
 					>
 						{$t('nav.profile')}
-						{#if page.url.pathname.startsWith('/profile')}
-							<span
-								class="absolute inset-x-3.5 -bottom-px h-0.5 rounded-full bg-accent"
-							></span>
-						{/if}
 					</a>
 				</div>
 			</div>
@@ -142,11 +113,11 @@
 				     bordered input. -->
 				<form
 					onsubmit={submitDesktopSearch}
-					class="hidden sm:flex h-10 w-64 items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20"
+					class="hidden w-64 flex-none sm:search-field"
 					role="search"
 				>
 					<svg
-						class="h-4 w-4 shrink-0 text-text-faint"
+						class="h-4 w-4 shrink-0 text-text-subtle"
 						fill="none"
 						stroke="currentColor"
 						stroke-width="2"
@@ -161,14 +132,14 @@
 						bind:value={desktopSearch}
 						placeholder={$t('common.search')}
 						aria-label={$t('common.search')}
-						class="min-w-0 flex-1 bg-transparent text-sm text-text placeholder:text-text-placeholder focus:outline-none"
+						class="search-input"
 					/>
 				</form>
 				<button
 					type="button"
 					onclick={() => ($showNewDialog = true)}
 					data-testid="nav-new-desktop"
-					class="hidden sm:inline-flex h-10 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-label text-white shadow-sm transition-colors hover:bg-accent-hover"
+					class="btn btn-primary h-10 rounded-lg px-3.5 text-label font-semibold shadow-sm max-sm:hidden"
 				>
 					<svg
 						class="w-4 h-4"
@@ -291,7 +262,7 @@
 							<!-- Desktop mockup: the bell is a 40px boxed control on
 							     surface-2, not a bare icon. -->
 							<NotificationPanel
-								triggerClass="notification-bell relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface-2 text-text-muted transition-colors hover:text-text-strong"
+								triggerClass="notification-bell icon-btn"
 								iconClass="w-4.5 h-4.5"
 							/>
 						</div>
@@ -304,7 +275,7 @@
 				{#if !$authStore.user?.is_impersonating}
 					<button
 						type="button"
-						onclick={handleLogout}
+						onclick={logoutToConfirmation}
 						class="hidden items-center text-sm text-text-subtle transition-colors hover:text-danger-600 sm:flex"
 						aria-label={$t('nav.logout')}
 						title={$t('nav.logout')}

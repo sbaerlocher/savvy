@@ -59,7 +59,7 @@
 				/>
 			</div>
 			<div class="flex w-full flex-col gap-5 lg:w-90 lg:flex-none">
-				<div class="rounded-xl border border-border bg-white p-6">
+				<div class="card card-flat">
 					<h3 class="mb-1.5 text-subheading font-semibold text-text">
 						{$t('settings.notifications.hintTitle')}
 					</h3>

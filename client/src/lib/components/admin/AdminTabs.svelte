@@ -65,16 +65,13 @@
 	);
 </script>
 
-<!-- Separate title-row actions, same chrome as the settings tabs and the
-     wallet toolbar; the active tab carries the shared accent-ring state. -->
-<div class="flex items-center gap-2.5">
+<!-- Separate title-row actions, the package's tabs block; aria-current marks the active tab. -->
+<nav class="tabs">
 	{#each tabs as tab (tab.id)}
 		<a
 			href={resolve(tab.path)}
 			aria-current={active === tab.id ? 'page' : undefined}
-			class="title-action whitespace-nowrap {active === tab.id
-				? 'ring-2 ring-accent border-accent font-semibold text-accent-hover'
-				: 'text-text-muted'}"
+			class="tab"
 		>
 			<svg
 				class="h-4 w-4"
@@ -91,4 +88,4 @@
 			{$t(tab.labelKey)}
 		</a>
 	{/each}
-</div>
+</nav>

@@ -183,7 +183,7 @@
 		>
 			<!-- Password Change -->
 			{#if profile.auth_provider === 'local'}
-				<div class="overflow-hidden rounded-xl border border-border bg-white">
+				<div class="overflow-hidden rounded-xl border border-border bg-surface">
 					<div class="p-6">
 						<h3 class="text-lg font-semibold text-text mb-4">
 							{tr('settings.password.title')}
@@ -191,10 +191,7 @@
 
 						<form onsubmit={handleChangePassword} class="space-y-4">
 							<div>
-								<label
-									for="currentPassword"
-									class="block text-sm font-medium text-text-ink2 mb-1"
-								>
+								<label for="currentPassword" class="label">
 									{tr('settings.password.currentPassword')}
 								</label>
 								<input
@@ -209,10 +206,7 @@
 							</div>
 
 							<div>
-								<label
-									for="newPassword"
-									class="block text-sm font-medium text-text-ink2 mb-1"
-								>
+								<label for="newPassword" class="label">
 									{tr('settings.password.newPassword')}
 								</label>
 								<input
@@ -250,10 +244,7 @@
 							</div>
 
 							<div>
-								<label
-									for="confirmPassword"
-									class="block text-sm font-medium text-text-ink2 mb-1"
-								>
+								<label for="confirmPassword" class="label">
 									{tr('settings.password.confirmPassword')}
 								</label>
 								<input
@@ -291,7 +282,7 @@
 					</div>
 				</div>
 			{:else}
-				<div class="overflow-hidden rounded-xl border border-border bg-white">
+				<div class="overflow-hidden rounded-xl border border-border bg-surface">
 					<div class="p-6">
 						<h3 class="text-lg font-semibold text-text mb-4">
 							{tr('settings.password.title')}
@@ -328,7 +319,7 @@
 				/>
 			{:else}
 				<div
-					class="overflow-hidden rounded-xl border border-border bg-white p-6"
+					class="overflow-hidden rounded-xl border border-border bg-surface p-6"
 				>
 					<div class="flex items-center justify-between mb-4">
 						<h3 class="text-lg font-semibold text-text">

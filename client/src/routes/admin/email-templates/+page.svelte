@@ -32,7 +32,7 @@
 </script>
 
 <svelte:head>
-	<title>{$t('nav.adminEmailTemplates')} - {$t('common.appName')}</title>
+	<title>{$t('nav.adminEmailTemplates')} · {$t('common.appName')}</title>
 </svelte:head>
 
 {#snippet adminTabs()}

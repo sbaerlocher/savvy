@@ -222,7 +222,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('nav.wallet')} - {tr('common.appName')}</title>
+	<title>{tr('nav.wallet')} · {tr('common.appName')}</title>
 </svelte:head>
 
 <!-- Desktop toolbar on the title row: Select · Filter · Barcodes · Import
@@ -246,9 +246,7 @@
 			e.stopPropagation();
 			filterOpen = !filterOpen;
 		}}
-		class="title-action relative {hasActiveFilters
-			? 'ring-2 ring-accent border-accent text-accent-hover'
-			: ''}"
+		class="title-action"
 		title={tr('common.filter')}
 		aria-label={activeTypeLabel
 			? `${tr('common.filter')}: ${activeTypeLabel}`
@@ -260,8 +258,7 @@
 			<span class="text-label whitespace-nowrap">{activeTypeLabel}</span>
 		{/if}
 		{#if hasActiveFilters}
-			<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-accent"
-			></span>
+			<span class="dot-badge"></span>
 		{/if}
 	</button>
 	<button

@@ -393,7 +393,7 @@
 {:else}
 	<!-- Sharing Box -->
 	<div
-		class="border border-border bg-white {IS_DESKTOP
+		class="border border-border bg-surface {IS_DESKTOP
 			? `rounded-2xl ${desktopCollapsed ? 'px-5 py-4' : 'p-5'}`
 			: 'rounded-xl p-6'}"
 	>
@@ -478,7 +478,7 @@
 					/>
 				{/if}
 
-				<div class="bg-white border border-accent-200 rounded-lg p-3">
+				<div class="bg-surface border border-accent-200 rounded-lg p-3">
 					<h4 class="font-medium text-accent-900 text-sm mb-2">
 						{tr(c.whatIsShared)}
 					</h4>

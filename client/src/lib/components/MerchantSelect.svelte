@@ -165,7 +165,7 @@
 		<ul
 			id="{id}-listbox"
 			role="listbox"
-			class="absolute z-50 mt-1 max-h-56 w-full overflow-auto rounded-md bg-white py-1 text-sm shadow-lg ring-1 ring-black/5 focus:outline-none"
+			class="dropdown absolute z-50 mt-1 max-h-56 w-full overflow-auto! py-1 text-sm focus:outline-none"
 		>
 			{#if filtered.length === 0}
 				<li

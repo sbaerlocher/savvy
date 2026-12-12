@@ -128,7 +128,7 @@
 			aria-label={tr('common.delete')}
 			class="{BTN} whitespace-nowrap {IS_IOS
 				? 'text-danger-600'
-				: 'border-danger-200 bg-danger-50 text-danger-700 hover:bg-danger-100'} disabled:cursor-not-allowed disabled:opacity-50"
+				: 'title-action-danger'} disabled:cursor-not-allowed disabled:opacity-50"
 		>
 			<svg
 				class="h-4 w-4"

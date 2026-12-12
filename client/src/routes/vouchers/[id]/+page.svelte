@@ -212,8 +212,8 @@
 <svelte:head>
 	<title
 		>{voucher
-			? `${voucher.merchant?.name || tr('common.voucher')} - ${tr('common.appName')}`
-			: `${tr('common.voucher')} - ${tr('common.appName')}`}</title
+			? `${voucher.merchant?.name || tr('common.voucher')} · ${tr('common.appName')}`
+			: `${tr('common.voucher')} · ${tr('common.appName')}`}</title
 	>
 </svelte:head>
 
@@ -224,7 +224,7 @@
 		<button
 			type="button"
 			onclick={() => detail?.cancelEdit()}
-			class="text-text-subtle hover:text-text-ink2"
+			class="back-link"
 		>
 			{tr('common.backToVoucher')}
 		</button>
@@ -232,11 +232,7 @@
 		<!-- history.back() with a wallet fallback: a link to the type route
 		     would redirect through /wallet?type=… and overwrite the user's
 		     wallet filter. -->
-		<button
-			type="button"
-			onclick={() => detail?.goBack()}
-			class="text-text-subtle hover:text-text-ink2"
-		>
+		<button type="button" onclick={() => detail?.goBack()} class="back-link">
 			{tr('common.backToOverview')}
 		</button>
 	{/if}

@@ -73,8 +73,8 @@
 		platform === 'android'
 			? 'rounded-[var(--radius-m3-lg)] bg-m3-card px-4.5 py-4'
 			: platform === 'ios'
-				? 'rounded-xl border border-border bg-white px-4 py-3'
-				: 'rounded-xl border border-border bg-white px-5 py-4 shadow-card lg:min-w-36';
+				? 'rounded-xl border border-border bg-surface px-4 py-3'
+				: 'rounded-xl border border-border bg-surface px-5 py-4 shadow-card lg:min-w-36';
 	// Stat value: iOS mockup uses the 23px mono step, others 24px semibold.
 	const statValueClass =
 		platform === 'ios'
@@ -146,7 +146,7 @@
 </script>
 
 {#if error}
-	<div class="rounded-xl border border-border/80 bg-white p-6 text-center">
+	<div class="rounded-xl border border-border/80 bg-surface p-6 text-center">
 		<p class="mb-4 text-danger-600">{error}</p>
 		<button onclick={loadDashboard} class="btn btn-primary">
 			{$t('common.retry')}

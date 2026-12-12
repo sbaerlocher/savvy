@@ -42,11 +42,8 @@
 		children: Snippet;
 	} = $props();
 
-	// One gap, on every screen. The pages used to carry eight values for the
-	// same kicker (mb-1.5 / mb-2 / mb-2.5 / mb-3.5 / pb-1.5 / pb-2 …), each
-	// traced to a different mockup board. A label above a list is the same
-	// element everywhere, so it keeps the same gap everywhere.
-	const GAP = 'mb-2.5';
+	// Gap, type step and colour come from the package's section-label; the
+	// pages used to carry eight values for the same kicker.
 	// The gutter belongs to the list, not to the label: the kicker lines up
 	// with the rows it captions. The iOS grouped-inset cards indent 6px, the
 	// Android full-bleed rows 20px (`pl-5` on the row itself).
@@ -58,9 +55,7 @@
 
 <p
 	{id}
-	class="{GAP} {INSET} {SPACED} {size === 'label'
-		? 'text-label'
-		: 'text-section-eyebrow'} uppercase text-text-subtle"
+	class="section-label {INSET} {SPACED} {size === 'label' ? 'text-label!' : ''}"
 >
 	{@render children()}
 </p>

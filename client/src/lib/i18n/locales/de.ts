@@ -767,6 +767,11 @@ export const de: TranslationKeys = {
 			securityNote:
 				'Ihre Daten werden verschlüsselt übertragen und sicher gespeichert'
 		},
+		loggedOut: {
+			title: 'Abgemeldet',
+			message: 'Sie wurden sicher abgemeldet.',
+			loginAgain: 'Wieder anmelden'
+		},
 		register: {
 			title: 'Konto erstellen',
 			email: 'E-Mail-Adresse',

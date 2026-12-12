@@ -41,7 +41,7 @@ test.describe('Offline Storage', () => {
 			await page.goto('/profile');
 		}
 		await logoutButton.click();
-		await page.waitForURL(/\/login/, { timeout: 10000 });
+		await page.waitForURL(/\/logged-out/, { timeout: 10000 });
 	}
 
 	async function getIndexedDBDatabases(page: Page): Promise<string[]> {

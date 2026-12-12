@@ -64,7 +64,7 @@
 	<title
 		>{isOnline
 			? $t('errors.offlinePage.backOnlineTitle')
-			: $t('errors.offline.title')} - {$t('common.appName')}</title
+			: $t('errors.offline.title')} · {$t('common.appName')}</title
 	>
 </svelte:head>
 

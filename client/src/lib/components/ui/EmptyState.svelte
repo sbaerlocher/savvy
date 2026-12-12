@@ -18,7 +18,7 @@
 	} = $props();
 </script>
 
-<div class="flex flex-col items-center py-12 text-center text-text-subtle">
+<div class="empty-state">
 	{#if icon}
 		<svg
 			class="mb-3 h-10 w-10 text-text-faint"
@@ -31,9 +31,9 @@
 			<path stroke-linecap="round" stroke-linejoin="round" d={icon} />
 		</svg>
 	{/if}
-	<p class="text-sm font-medium text-text-ink2">{title}</p>
+	<p class="font-medium text-text-ink2">{title}</p>
 	{#if description}
-		<p class="mt-1 max-w-sm text-sm">{description}</p>
+		<p class="mt-1 max-w-sm">{description}</p>
 	{/if}
 	{#if action}
 		<div class="mt-4">{@render action()}</div>

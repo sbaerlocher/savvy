@@ -93,10 +93,8 @@
 {#if DESKTOP}
 	<!-- Desktop: language selector and table share one elevated panel
 	     (same pattern as /admin/users). -->
-	<div
-		class="overflow-hidden rounded-4xl border border-border bg-surface shadow-panel"
-	>
-		<div class="px-7.5 pt-6 pb-4.5">
+	<div class="panel">
+		<div class="panel-head">
 			<div class="flex items-center gap-3">
 				<svg
 					class="w-5 h-5 text-text-faint shrink-0"
@@ -126,35 +124,27 @@
 			</div>
 		</div>
 
-		<div class="border-t border-border-soft">
-			<table class="min-w-full">
+		<div class="data-table-fit border-t border-border-soft">
+			<table class="data-table">
 				<thead>
-					<tr class="border-b border-border-soft bg-surface-1">
-						<th
-							class="px-7.5 py-3 text-left text-section-eyebrow uppercase text-text-subtle"
-						>
+					<tr>
+						<th>
 							{$t('admin.emailTemplates.template')}
 						</th>
-						<th
-							class="px-7.5 py-3 text-left text-section-eyebrow uppercase text-text-subtle"
-						>
+						<th>
 							{$t('admin.emailTemplates.description')}
 						</th>
-						<th
-							class="px-7.5 py-3 text-right text-section-eyebrow uppercase text-text-subtle"
-						>
+						<th class="text-right">
 							{$t('admin.users.actions')}
 						</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each templates as template (template.id)}
-						<tr
-							class="border-b border-border-soft transition-colors hover:bg-surface-1"
-						>
-							<td class="px-7.5 py-3.5 whitespace-nowrap">
+						<tr>
+							<td>
 								<div class="flex items-center gap-3">
-									<div class="text-accent">
+									<div class="icon-tile">
 										<svg
 											class="w-5 h-5"
 											fill="none"
@@ -169,15 +159,15 @@
 											/>
 										</svg>
 									</div>
-									<span class="text-body font-medium text-text">
+									<span class="font-medium text-text">
 										{template.name}
 									</span>
 								</div>
 							</td>
-							<td class="px-7.5 py-3.5 text-body text-text-ink2">
+							<td class="data-table-wrap">
 								{template.description}
 							</td>
-							<td class="px-7.5 py-3.5 text-right whitespace-nowrap">
+							<td class="text-right">
 								<button
 									class="btn btn-sm btn-ghost"
 									onclick={() => sendPreview(template.id)}
@@ -418,195 +408,6 @@
 				{/if}
 			</div>
 		{/each}
-	</div>
-{:else}
-	<!-- Controls Row: Language Selector -->
-	<div class="flex flex-col sm:flex-row gap-3 mb-6">
-		<div
-			class="sm:flex-1 flex items-center gap-3 control px-4 bg-white border border-border-field rounded-md"
-		>
-			<svg
-				class="w-5 h-5 text-text-faint shrink-0"
-				fill="none"
-				stroke="currentColor"
-				viewBox="0 0 24 24"
-			>
-				<path
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					stroke-width="2"
-					d="M3 5h12M9 3v2m1.048 9.5A18.022 18.022 0 016.412 9m6.088 9h7M11 21l5-10 5 10M12.751 5C11.783 10.77 8.07 15.61 3 18.129"
-				/>
-			</svg>
-			<label for="language" class="text-sm text-text-subtle shrink-0">
-				{$t('admin.emailTemplates.language')}:
-			</label>
-			<select
-				id="language"
-				bind:value={selectedLanguage}
-				class="text-sm font-medium text-text bg-transparent border-none focus:ring-0 p-0 cursor-pointer"
-			>
-				<option value="de">Deutsch (DE)</option>
-				<option value="en">English (EN)</option>
-				<option value="fr">Français (FR)</option>
-			</select>
-		</div>
-	</div>
-
-	<!-- Mobile: Card List -->
-	<div class="md:hidden bg-white shadow rounded-lg divide-y divide-border">
-		{#each templates as template (template.id)}
-			<button
-				class="w-full px-4 py-3 flex items-center gap-3 text-left"
-				onclick={() => toggleTemplate(template.id)}
-			>
-				<div class="text-accent">
-					<svg
-						class="w-5 h-5"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-						/>
-					</svg>
-				</div>
-				<span class="text-sm font-medium text-text flex-1">
-					{template.name}
-				</span>
-				<svg
-					class="w-4 h-4 text-text-faint transition-transform {expandedTemplate ===
-					template.id
-						? 'rotate-180'
-						: ''}"
-					fill="none"
-					stroke="currentColor"
-					viewBox="0 0 24 24"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M19 9l-7 7-7-7"
-					/>
-				</svg>
-			</button>
-			{#if expandedTemplate === template.id}
-				<div class="px-4 py-3 bg-surface-1 space-y-3">
-					<p class="text-sm text-text-muted">{template.description}</p>
-					<button
-						class="btn btn-sm btn-ghost w-full"
-						onclick={() => sendPreview(template.id)}
-						disabled={sendingTemplate !== null}
-					>
-						{#if sendingTemplate === template.id}
-							{$t('admin.emailTemplates.sending')}
-						{:else}
-							<svg
-								class="w-4 h-4"
-								fill="none"
-								stroke="currentColor"
-								viewBox="0 0 24 24"
-							>
-								<path
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									stroke-width="2"
-									d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
-								/>
-							</svg>
-							{$t('admin.emailTemplates.sendPreview')}
-						{/if}
-					</button>
-				</div>
-			{/if}
-		{/each}
-	</div>
-
-	<!-- Desktop: Table -->
-	<div class="hidden md:block bg-white shadow rounded-lg overflow-hidden">
-		<table class="min-w-full divide-y divide-border">
-			<thead class="bg-surface-1">
-				<tr>
-					<th
-						class="px-6 py-3 text-left text-xs font-medium text-text-subtle uppercase tracking-wider"
-					>
-						{$t('admin.emailTemplates.template')}
-					</th>
-					<th
-						class="px-6 py-3 text-left text-xs font-medium text-text-subtle uppercase tracking-wider"
-					>
-						{$t('admin.emailTemplates.description')}
-					</th>
-					<th
-						class="px-6 py-3 text-right text-xs font-medium text-text-subtle uppercase tracking-wider"
-					>
-						{$t('admin.users.actions')}
-					</th>
-				</tr>
-			</thead>
-			<tbody class="bg-white divide-y divide-border">
-				{#each templates as template (template.id)}
-					<tr class="hover:bg-surface-1 transition-colors">
-						<td class="px-6 py-4 whitespace-nowrap">
-							<div class="flex items-center gap-3">
-								<div class="text-accent">
-									<svg
-										class="w-5 h-5"
-										fill="none"
-										stroke="currentColor"
-										viewBox="0 0 24 24"
-									>
-										<path
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											stroke-width="2"
-											d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-										/>
-									</svg>
-								</div>
-								<span class="text-sm font-medium text-text">
-									{template.name}
-								</span>
-							</div>
-						</td>
-						<td class="px-6 py-4 text-sm text-text-subtle">
-							{template.description}
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-right">
-							<button
-								class="btn btn-sm btn-ghost"
-								onclick={() => sendPreview(template.id)}
-								disabled={sendingTemplate !== null}
-							>
-								{#if sendingTemplate === template.id}
-									{$t('admin.emailTemplates.sending')}
-								{:else}
-									<svg
-										class="w-4 h-4"
-										fill="none"
-										stroke="currentColor"
-										viewBox="0 0 24 24"
-									>
-										<path
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											stroke-width="2"
-											d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
-										/>
-									</svg>
-									{$t('admin.emailTemplates.sendPreview')}
-								{/if}
-							</button>
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
 	</div>
 {/if}
 

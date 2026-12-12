@@ -53,7 +53,7 @@
 			case 'android':
 				return `${base} ${tonalAndroid ? 'bg-m3-surface-container' : 'bg-surface'} rounded-t-[var(--radius-m3-xl)] shadow-[var(--shadow-m3-sheet)]`;
 			default:
-				return `${base} bg-white rounded-t-2xl shadow-2xl`;
+				return `${base} bg-surface rounded-t-2xl shadow-2xl`;
 		}
 	});
 

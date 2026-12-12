@@ -33,14 +33,14 @@ export class SettingsPage extends BasePage {
 	get pushNotificationsToggle(): Locator {
 		return this.notifToggleRow(
 			/Push.?Benachrichtigungen|Push notifications|Notifications push/i
-		).locator('button[role="switch"]');
+		).locator('[role="switch"]');
 	}
 
 	/** Email Notifications channel toggle */
 	get emailNotificationsToggle(): Locator {
 		return this.notifToggleRow(
 			/E-Mail.?Benachrichtigungen|Email notifications|Notifications par e-mail/i
-		).locator('button[role="switch"]');
+		).locator('[role="switch"]');
 	}
 
 	/** Push subcategories container (only visible when push enabled) */
@@ -55,22 +55,22 @@ export class SettingsPage extends BasePage {
 
 	/** Push Reminders subcategory toggle */
 	get pushRemindersToggle(): Locator {
-		return this.pushSubcategories.locator('button[role="switch"]').first();
+		return this.pushSubcategories.locator('[role="switch"]').first();
 	}
 
 	/** Push Sharing subcategory toggle */
 	get pushSharingToggle(): Locator {
-		return this.pushSubcategories.locator('button[role="switch"]').nth(1);
+		return this.pushSubcategories.locator('[role="switch"]').nth(1);
 	}
 
 	/** Email Reminders subcategory toggle */
 	get emailRemindersToggle(): Locator {
-		return this.emailSubcategories.locator('button[role="switch"]').first();
+		return this.emailSubcategories.locator('[role="switch"]').first();
 	}
 
 	/** Email Sharing subcategory toggle */
 	get emailSharingToggle(): Locator {
-		return this.emailSubcategories.locator('button[role="switch"]').nth(1);
+		return this.emailSubcategories.locator('[role="switch"]').nth(1);
 	}
 
 	/** Notification preferences section heading */

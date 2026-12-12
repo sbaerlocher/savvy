@@ -105,6 +105,7 @@ func RegisterRoutes(rc *RouteConfig) {
 		// ========================================
 		// Login & Registration & Verification & Password Reset
 		e.GET("/login", spaHandler.ServeSPA)
+		e.GET("/logged-out", spaHandler.ServeSPA)
 		e.GET("/register", spaHandler.ServeSPA)
 		e.GET("/verify-email", spaHandler.ServeSPA)
 		e.GET("/forgot-password", spaHandler.ServeSPA)

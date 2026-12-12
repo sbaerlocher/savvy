@@ -62,7 +62,7 @@
 		<span
 			class="mt-0.25 flex h-6 w-6 flex-none items-center justify-center rounded-sm border-2 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent {checked
 				? 'border-accent bg-accent'
-				: 'border-border-field bg-white'}"
+				: 'border-border-field bg-surface'}"
 		>
 			{#if checked}
 				<svg

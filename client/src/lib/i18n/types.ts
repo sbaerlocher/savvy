@@ -714,6 +714,11 @@ export type TranslationKeys = {
 			info3Desc: string;
 			securityNote: string;
 		};
+		loggedOut: {
+			title: string;
+			message: string;
+			loginAgain: string;
+		};
 		register: {
 			title: string;
 			email: string;

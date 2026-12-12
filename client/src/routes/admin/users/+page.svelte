@@ -30,7 +30,7 @@
 </script>
 
 <svelte:head>
-	<title>{$t('admin.users.title')} - {$t('common.appName')}</title>
+	<title>{$t('admin.users.title')} · {$t('common.appName')}</title>
 </svelte:head>
 
 {#snippet adminTabs()}

@@ -17,14 +17,11 @@
 </script>
 
 <svelte:head>
-	<title>{tr('admin.users.createUser')} - {tr('common.appName')}</title>
+	<title>{tr('admin.users.createUser')} · {tr('common.appName')}</title>
 </svelte:head>
 
 {#snippet backLine()}
-	<a
-		href={resolve('admin/users')}
-		class="text-text-subtle hover:text-text-ink2"
-	>
+	<a href={resolve('admin/users')} class="back-link">
 		{tr('common.backToOverview')}
 	</a>
 {/snippet}

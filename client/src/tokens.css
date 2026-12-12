@@ -3,8 +3,9 @@
    ----------------------------------------------------------------------------
    The shared tokens (type steps, ground, text, borders, accent and status
    scales, radii, shadows) come from @sbaerlocher/design/theme.css. This file
-   only holds what savvy alone uses: native device chrome, glass, M3,
-   transfer, gift card, scanner and scrim. Imported after the theme in app.css,
+   only holds what savvy alone uses: device mockups, scanner, barcode,
+   transfer and gift card. Glass, Material 3 and mobile nav tokens come from
+   @sbaerlocher/design/platform.css. Imported after the theme in app.css,
    so a token defined here wins.
    ========================================================================== */
 
@@ -12,14 +13,6 @@
 	/* ==========================================================================
      TYPOGRAPHY — savvy-only type steps
      ========================================================================== */
-	/* Screen title (iOS) — "Deine Favoriten" on the phone screen (28px, 700).
-	   Sits between --text-title (25px) and --text-display (34px): the iOS
-	   dashboard mockup uses 28px, neither neighbour matches. */
-	--text-screen-title: 1.75rem; /* 28px */
-	--text-screen-title--line-height: 1.1;
-	--text-screen-title--font-weight: 700;
-	--text-screen-title--letter-spacing: -0.025em;
-
 	/* Mono code — full-screen barcode number (15px, 600, letter-spaced) */
 	--text-code: 0.9375rem; /* 15px */
 	--text-code--line-height: 1.2;
@@ -29,15 +22,11 @@
 	/* ==========================================================================
      COLOR — savvy-only neutrals, accent and status steps
      ========================================================================== */
-	--color-ground-active: #eceae2; /* pressed neutral (Android ripple) */
 	--color-paper: #f4f2ee; /* device screen background */
-	--color-surface-3: #fdfcf9; /* Android nav surface */
 
 	--color-merchant-default: var(
 		--color-text-subtle
 	); /* #8a8378 — fallback tint when a merchant has no color; TODO: confirm final value */
-
-	--color-accent-850: #1d5f69; /* active (Android icon ink) */
 
 	--color-warn-alt: #9a6b08; /* Directions warn */
 	--color-success-alt: #2f7d4f; /* Directions valid */
@@ -60,8 +49,6 @@
 	/* ==========================================================================
      RADIUS
      ========================================================================== */
-	--radius-inset: 16px; /* iOS grouped-inset card (same 16px as --radius-m3-lg, but iOS not Android — do not merge) */
-	--radius-sheet: 24px; /* bottom-sheet top */
 	--radius-modal: 26px; /* barcode modal */
 	--radius-phone: 35px; /* phone screen inner */
 	--radius-device: 45px; /* device screen (iOS) */
@@ -70,20 +57,13 @@
 	/* ==========================================================================
      SHADOW
      ========================================================================== */
-	--shadow-fab:
-		0 8px 18px rgba(43, 128, 141, 0.42), 0 2px 5px rgba(40, 36, 32, 0.22); /* Android FAB */
-	--shadow-glass:
-		0 14px 36px rgba(40, 36, 32, 0.2), 0 2px 6px rgba(40, 36, 32, 0.1),
-		inset 0 1px 0 rgba(255, 255, 255, 0.85); /* liquid-glass nav */
 	--shadow-device: 0 34px 80px rgba(40, 36, 32, 0.24); /* device drop */
-	--shadow-sheet: 0 -10px 34px rgba(0, 0, 0, 0.16); /* iOS bottom sheet */
 	--shadow-modal: 0 30px 70px rgba(0, 0, 0, 0.4); /* barcode modal */
 	--shadow-batch: 0 10px 30px rgba(0, 0, 0, 0.25); /* batch action bar */
 
 	/* ==========================================================================
      SPACING — recurring layout rhythm
      ========================================================================== */
-	--spacing-screen: 17px; /* phone screen side padding */
 	--spacing-page-y: 44px; /* canvas page padding (top) */
 	--spacing-page-x: 48px; /* canvas page padding (sides) */
 
@@ -97,61 +77,9 @@
 	--spacing-empty-copy: 250px; /* max-width of the empty-state description */
 
 	/* ==========================================================================
-     MATERIAL 3 — shape scale (Android)
-     Intentionally separate from --radius-*: Android uses the M3 form scale,
-     iOS/Desktop use --radius-*. Do not merge. Namespaced under --radius-* so
-     Tailwind emits rounded-m3-* utilities (rounded-m3-md ≠ rounded-md).
-     ========================================================================== */
-	--radius-m3-xs: 4px;
-	--radius-m3-sm: 8px;
-	--radius-m3-md: 12px;
-	--radius-m3-lg: 16px;
-	--radius-m3-xl: 28px;
-	--radius-m3-full: 999px;
-
-	/* ==========================================================================
-     MATERIAL 3 — tonal surfaces + inverse (Android)
-     ========================================================================== */
-	--color-m3-surface-container: #eeebe3;
-	--color-m3-surface-container-high: #e7e3da;
-	/* Cards, stat tiles and the empty state sit white like iOS/Desktop, against
-	   --color-ground (#eceae4, the body background). The tonal container above
-	   scored 1.01 against that ground — a step nobody can see; white scores
-	   1.203. Sheets and dialogs keep the tonal container, so this is its own
-	   token rather than a new value for it. */
-	--color-m3-card: #ffffff;
-	/* Chip inside a white card: --color-m3-surface-container-high is tuned
-	   against --color-ground, this against the white card. */
-	--color-m3-card-chip: #f0ece4;
-	--color-m3-secondary-container: #d9e3e0;
-	--color-m3-on-secondary-container: #1e3b3f;
-	--color-m3-inverse-surface: #313030; /* snackbar surface */
-	--color-m3-inverse-on-surface: #f3f0ea; /* text on snackbar */
-	--color-m3-inverse-primary: #7fd0da; /* snackbar action */
-
-	/* ==========================================================================
-     MATERIAL 3 — elevation (no iOS glass light edge)
-     Namespaced under --shadow-* so Tailwind emits shadow-m3-* utilities and the
-     tokens survive the build.
-     ========================================================================== */
-	--shadow-m3-sheet:
-		0 -1px 3px rgba(40, 36, 32, 0.1), 0 -8px 18px rgba(40, 36, 32, 0.07);
-	--shadow-m3-dialog:
-		0 4px 10px rgba(40, 36, 32, 0.12), 0 12px 26px rgba(40, 36, 32, 0.1);
-
-	/* ==========================================================================
      LIQUID GLASS (iOS) — rgba fills + edges
-     Source of truth for all .liquid-glass-* surfaces in app.css.
+     savvy-only steps; the shared glass tokens come from platform.css.
      ========================================================================== */
-	--color-glass-surface: rgba(
-		252,
-		251,
-		248,
-		0.68
-	); /* primary translucent panel */
-	--color-glass-edge: rgba(255, 255, 255, 0.6); /* top light edge */
-	--color-glass-scrim: rgba(20, 18, 16, 0.32); /* dim behind iOS sheets */
-	--color-glass-grabber: rgba(35, 33, 32, 0.2); /* sheet grabber handle */
 	/* The raised step currently has no consumer — the resource tile moved to the
 	   outlined mockup chrome. Kept so the glass elevation ladder stays complete
 	   for the remaining .liquid-glass-* surfaces, which still use -3. */
@@ -161,45 +89,7 @@
 		255,
 		0.72
 	); /* raised card fill (more opaque) */
-	--color-glass-surface-3: rgba(
-		255,
-		255,
-		255,
-		0.55
-	); /* recessed/inset fill (less opaque) — .liquid-glass-card in app.css */
 	--color-glass-hollow: rgba(255, 255, 255, 0.12); /* faint inner cutout tint */
-	--color-glass-menu: rgba(
-		252,
-		252,
-		251,
-		0.99
-	); /* near-opaque pull-down menu — kept dense for text legibility */
-	--color-glass-menu-edge: rgba(
-		0,
-		0,
-		0,
-		0.08
-	); /* dark hairline for the near-opaque menu; a white edge is invisible on it */
-	--color-glass-pill-highlight: rgba(
-		255,
-		255,
-		255,
-		0.6
-	); /* active tab pill: bright top specular stop (must stay brighter than -fill) */
-	--color-glass-pill-fill: rgba(
-		255,
-		255,
-		255,
-		0.25
-	); /* active tab pill: faded bottom stop */
-	/* active tab pill, no-backdrop-filter fallback. Do NOT make this opaque:
-	   the 15% wash keeps --color-accent (#2b808d) on the fallback nav's white
-	   at 4.59:1 (AA). An opaque tint drops the small tab label below 4.5:1. */
-	--color-glass-pill-fallback: rgba(133, 211, 220, 0.15);
-	--shadow-glass-pill:
-		0 0 0 0.5px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.06),
-		inset 0 1px 0 rgba(255, 255, 255, 0.5); /* tiny pill-scoped shadow, NOT the nav-sized --shadow-glass */
-
 	/* ==========================================================================
      TRANSFER — own serious category (warm orange, NOT danger)
      50–200 tint · 600 fill · 700 hover · 900 deep
@@ -240,15 +130,4 @@
      needed later, add a darker --color-giftcard-ink-strong (~#7a5f20, AA body)
      instead of repurposing this one. giftcard-line/-edge are fill/border only.
      -------------------------------------------------------------------------- */
-
-	/* ==========================================================================
-     SCRIM — Android sheet/dialog (opaque; iOS uses --color-glass-scrim)
-     ========================================================================== */
-	--color-scrim: rgba(20, 18, 16, 0.42);
-	--color-scrim-light: rgba(
-		20,
-		18,
-		16,
-		0.12
-	); /* light dim behind desktop dropdowns */
 }

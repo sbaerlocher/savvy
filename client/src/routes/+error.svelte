@@ -61,6 +61,10 @@
 	}
 </script>
 
+<svelte:head>
+	<title>{variant.title} · {$t('common.appName')}</title>
+</svelte:head>
+
 <StateScreen
 	tone={variant.tone}
 	icon={variant.icon}

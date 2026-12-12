@@ -15,7 +15,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('settings.notifications.title')} - {tr('common.appName')}</title>
+	<title>{tr('settings.notifications.title')} · {tr('common.appName')}</title>
 </svelte:head>
 
 <!-- Full shell width like every other title row; the settings column width is

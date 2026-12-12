@@ -218,16 +218,12 @@
 {#if DESKTOP}
 	<!-- Desktop: toolbar and table share one elevated panel
 	     (same pattern as /admin/users). -->
-	<div class="grid grid-cols-1 {showFilterMenu ? 'lg:grid-cols-4' : ''} gap-6">
-		<div class={showFilterMenu ? 'lg:col-span-3' : ''}>
-			<div
-				class="overflow-hidden rounded-4xl border border-border bg-surface shadow-panel"
-			>
-				<div class="px-7.5 pt-6 pb-4.5">
-					<div class="flex gap-2.5">
-						<label
-							class="flex h-10 flex-1 items-center gap-2.25 rounded-lg border border-border-field bg-surface-1 px-3.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20"
-						>
+	<div class={showFilterMenu ? 'layout-2-1 items-start' : ''}>
+		<div>
+			<div class="panel">
+				<div class="panel-head">
+					<div class="toolbar">
+						<label class="search-field">
 							<svg
 								class="h-4.25 w-4.25 shrink-0 text-text-subtle"
 								fill="none"
@@ -247,7 +243,7 @@
 								bind:value={search}
 								placeholder={$t('admin.auditLog.searchInData')}
 								aria-label={$t('common.search')}
-								class="min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-text-placeholder focus:outline-none"
+								class="search-input"
 							/>
 						</label>
 
@@ -257,7 +253,7 @@
 								e.stopPropagation();
 								showFilterMenu = !showFilterMenu;
 							}}
-							class="relative inline-flex h-10 items-center gap-2 rounded-lg border border-border-field bg-surface px-4 text-label text-text-ink2 transition-colors hover:bg-surface-1"
+							class="title-action"
 							aria-label={$t('common.filter')}
 							aria-expanded={showFilterMenu}
 						>
@@ -277,9 +273,7 @@
 							</svg>
 							{$t('common.filter')}
 							{#if hasActiveFilters}
-								<span
-									class="absolute -top-0.75 -right-0.75 h-2.5 w-2.5 rounded-full bg-accent"
-								></span>
+								<span class="dot-badge"></span>
 							{/if}
 						</button>
 					</div>
@@ -292,62 +286,45 @@
 						<EmptyState title={$t('admin.auditLog.noLogs')} />
 					</div>
 				{:else}
-					<div class="overflow-x-auto border-t border-border-soft">
-						<table class="min-w-full">
+					<div class="data-table-fit border-t border-border-soft">
+						<table class="data-table">
 							<thead>
-								<tr class="border-b border-border-soft bg-surface-1">
-									<th
-										class="px-7.5 py-3 text-left text-section-eyebrow uppercase text-text-subtle"
-									>
+								<tr>
+									<th>
 										{$t('admin.auditLog.action')}
 									</th>
-									<th
-										class="px-7.5 py-3 text-left text-section-eyebrow uppercase text-text-subtle"
-									>
+									<th>
 										{$t('admin.auditLog.resourceType')}
 									</th>
-									<th
-										class="px-7.5 py-3 text-left text-section-eyebrow uppercase text-text-subtle"
-									>
+									<th>
 										{$t('admin.auditLog.user')}
 									</th>
-									<th
-										class="px-7.5 py-3 text-left text-section-eyebrow uppercase text-text-subtle"
-									>
+									<th>
 										{$t('admin.auditLog.timestamp')}
 									</th>
-									<th
-										class="px-7.5 py-3 text-right text-section-eyebrow uppercase text-text-subtle"
-									>
+									<th class="text-right">
 										{$t('admin.users.actions')}
 									</th>
 								</tr>
 							</thead>
 							<tbody>
 								{#each logs as log (log.id)}
-									<tr
-										class="border-b border-border-soft transition-colors hover:bg-surface-1"
-									>
-										<td class="px-7.5 py-3.5 whitespace-nowrap">
+									<tr>
+										<td>
 											<span
-												class="px-2 py-1 text-xs font-medium rounded-full {log.action ===
-												'delete'
-													? 'bg-warning-100 text-warning-800'
+												class="badge {log.action === 'delete'
+													? 'badge-warning'
 													: log.action === 'hard_delete'
-														? 'bg-danger-100 text-danger-800'
-														: 'bg-success-100 text-success-800'}"
+														? 'badge-danger'
+														: 'badge-success'}"
 											>
 												{log.action}
 											</span>
 										</td>
-										<td
-											class="px-7.5 py-3.5 whitespace-nowrap text-body font-medium text-text"
-										>
+										<td class="font-medium text-text">
 											{log.resource_type}
 										</td>
-										<td
-											class="px-7.5 py-3.5 whitespace-nowrap text-body text-text-ink2"
-										>
+										<td>
 											{#if log.user}
 												{log.user.email}
 											{:else}
@@ -356,15 +333,13 @@
 												</span>
 											{/if}
 										</td>
-										<td
-											class="px-7.5 py-3.5 whitespace-nowrap text-body text-text-ink2"
-										>
+										<td>
 											{new Date(log.created_at).toLocaleString()}
 										</td>
-										<td class="px-7.5 py-3.5 text-right whitespace-nowrap">
+										<td class="text-right">
 											<button
 												onclick={() => toggleExpandLog(log.id)}
-												class="text-label text-accent hover:text-accent-900 transition-colors"
+												class="link-strong"
 											>
 												{expandedLogId === log.id
 													? $t('common.close')
@@ -373,7 +348,7 @@
 										</td>
 									</tr>
 									{#if expandedLogId === log.id}
-										<tr class="border-b border-border-soft bg-surface-1">
+										<tr class="bg-surface-1">
 											<td colspan="5" class="px-7.5 py-4">
 												<div class="space-y-3">
 													<!-- Log Details -->
@@ -420,9 +395,7 @@
 														>
 															{$t('admin.auditLog.resourceData')}:
 														</span>
-														<div
-															class="overflow-x-auto rounded border border-border bg-white p-3 text-xs"
-														>
+														<div class="inset-box overflow-x-auto text-xs">
 															<pre
 																class="whitespace-pre-wrap text-text-ink2">{formatResourceData(
 																	log.resource_data
@@ -520,132 +493,117 @@
 
 		<!-- Filter Side-Panel (Desktop only, 1/4 width, sticky) -->
 		{#if showFilterMenu}
-			<div class="hidden lg:block lg:col-span-1">
-				<div class="bg-white rounded-lg shadow-lg p-6 sticky top-4">
-					<div class="flex items-center justify-between mb-4">
-						<h3 class="text-lg font-semibold text-text">
-							{$t('common.filter')}
-						</h3>
-						<button
-							type="button"
-							onclick={() => (showFilterMenu = false)}
-							class="text-text-faint hover:text-text-muted transition-colors"
-							aria-label={$t('common.close')}
+			<aside class="filter-panel hidden lg:block">
+				<div class="filter-panel-head">
+					<h3 class="filter-panel-title">
+						{$t('common.filter')}
+					</h3>
+					<button
+						type="button"
+						onclick={() => (showFilterMenu = false)}
+						class="text-text-faint transition-colors hover:text-text-muted"
+						aria-label={$t('common.close')}
+					>
+						<svg
+							class="w-5 h-5"
+							fill="none"
+							stroke="currentColor"
+							viewBox="0 0 24 24"
 						>
-							<svg
-								class="w-5 h-5"
-								fill="none"
-								stroke="currentColor"
-								viewBox="0 0 24 24"
-							>
-								<path
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									stroke-width="2"
-									d="M6 18L18 6M6 6l12 12"
-								></path>
-							</svg>
-						</button>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								d="M6 18L18 6M6 6l12 12"
+							></path>
+						</svg>
+					</button>
+				</div>
+
+				<div class="filter-panel-body">
+					<div class="filter-group">
+						<label for="audit-log-user-filter-desktop" class="label">
+							{$t('admin.auditLog.user')}
+						</label>
+						<select
+							id="audit-log-user-filter-desktop"
+							bind:value={userFilter}
+							class="input text-sm"
+						>
+							<option value="">{$t('admin.auditLog.allUsers')}</option>
+							{#each users as user (user.id)}
+								<option value={user.id}>{user.email}</option>
+							{/each}
+						</select>
 					</div>
 
-					<div class="space-y-4">
-						<div>
-							<label
-								for="audit-log-user-filter-desktop"
-								class="block text-sm font-medium text-text-ink2 mb-2"
-							>
-								{$t('admin.auditLog.user')}
-							</label>
-							<select
-								id="audit-log-user-filter-desktop"
-								bind:value={userFilter}
-								class="input text-sm"
-							>
-								<option value="">{$t('admin.auditLog.allUsers')}</option>
-								{#each users as user (user.id)}
-									<option value={user.id}>{user.email}</option>
-								{/each}
-							</select>
-						</div>
+					<div class="filter-group">
+						<label for="audit-log-resource-type-filter-desktop" class="label">
+							{$t('admin.auditLog.resourceType')}
+						</label>
+						<select
+							id="audit-log-resource-type-filter-desktop"
+							bind:value={resourceTypeFilter}
+							class="input text-sm"
+						>
+							{#each resourceTypes as type (type.value)}
+								<option value={type.value}>{type.label}</option>
+							{/each}
+						</select>
+					</div>
 
-						<div>
-							<label
-								for="audit-log-resource-type-filter-desktop"
-								class="block text-sm font-medium text-text-ink2 mb-2"
-							>
-								{$t('admin.auditLog.resourceType')}
-							</label>
-							<select
-								id="audit-log-resource-type-filter-desktop"
-								bind:value={resourceTypeFilter}
-								class="input text-sm"
-							>
-								{#each resourceTypes as type (type.value)}
-									<option value={type.value}>{type.label}</option>
-								{/each}
-							</select>
-						</div>
+					<div class="filter-group">
+						<label for="audit-log-action-filter-desktop" class="label">
+							{$t('admin.auditLog.action')}
+						</label>
+						<select
+							id="audit-log-action-filter-desktop"
+							bind:value={actionFilter}
+							class="input text-sm"
+						>
+							{#each actions as action (action.value)}
+								<option value={action.value}>{action.label}</option>
+							{/each}
+						</select>
+					</div>
 
-						<div>
-							<label
-								for="audit-log-action-filter-desktop"
-								class="block text-sm font-medium text-text-ink2 mb-2"
-							>
-								{$t('admin.auditLog.action')}
-							</label>
-							<select
-								id="audit-log-action-filter-desktop"
-								bind:value={actionFilter}
-								class="input text-sm"
-							>
-								{#each actions as action (action.value)}
-									<option value={action.value}>{action.label}</option>
-								{/each}
-							</select>
-						</div>
+					<div class="filter-group">
+						<label for="audit-log-date-from-desktop" class="label">
+							{$t('admin.auditLog.dateFrom')}
+						</label>
+						<input
+							id="audit-log-date-from-desktop"
+							type="date"
+							bind:value={dateFrom}
+							class="input text-sm"
+						/>
+					</div>
 
-						<div>
-							<label
-								for="audit-log-date-from-desktop"
-								class="block text-sm font-medium text-text-ink2 mb-2"
-							>
-								{$t('admin.auditLog.dateFrom')}
-							</label>
-							<input
-								id="audit-log-date-from-desktop"
-								type="date"
-								bind:value={dateFrom}
-								class="input text-sm"
-							/>
-						</div>
+					<div class="filter-group">
+						<label for="audit-log-date-to-desktop" class="label">
+							{$t('admin.auditLog.dateTo')}
+						</label>
+						<input
+							id="audit-log-date-to-desktop"
+							type="date"
+							bind:value={dateTo}
+							class="input text-sm"
+						/>
+					</div>
 
-						<div>
-							<label
-								for="audit-log-date-to-desktop"
-								class="block text-sm font-medium text-text-ink2 mb-2"
-							>
-								{$t('admin.auditLog.dateTo')}
-							</label>
-							<input
-								id="audit-log-date-to-desktop"
-								type="date"
-								bind:value={dateTo}
-								class="input text-sm"
-							/>
-						</div>
-
-						{#if hasActiveFilters}
+					{#if hasActiveFilters}
+						<div class="filter-group">
 							<button
 								type="button"
 								onclick={resetFilters}
-								class="w-full btn btn-sm btn-ghost text-sm"
+								class="btn btn-sm btn-ghost w-full"
 							>
 								{$t('common.resetFilters')}
 							</button>
-						{/if}
-					</div>
+						</div>
+					{/if}
 				</div>
-			</div>
+			</aside>
 		{/if}
 	</div>
 {:else if IS_ANDROID}
@@ -772,7 +730,7 @@
 							<div class="border-accent-100 border-l-2 pt-3 pl-3.5">
 								<div class="mb-3.5 grid grid-cols-2 gap-x-3.5 gap-y-3">
 									<div>
-										<div class="text-tag text-text-faint mb-0.75 uppercase">
+										<div class="field-caption">
 											{$t('admin.auditLog.timestamp')}
 										</div>
 										<div class="text-label text-text font-normal">
@@ -780,7 +738,7 @@
 										</div>
 									</div>
 									<div>
-										<div class="text-tag text-text-faint mb-0.75 uppercase">
+										<div class="field-caption">
 											{$t('admin.auditLog.ipAddress')}
 										</div>
 										<div class="font-mono text-body-sm text-text truncate">
@@ -788,7 +746,7 @@
 										</div>
 									</div>
 									<div class="col-span-2">
-										<div class="text-tag text-text-faint mb-0.75 uppercase">
+										<div class="field-caption">
 											{$t('admin.auditLog.resourceId')}
 										</div>
 										<div class="font-mono text-body-sm text-text truncate">
@@ -796,7 +754,7 @@
 										</div>
 									</div>
 									<div class="col-span-2">
-										<div class="text-tag text-text-faint mb-0.75 uppercase">
+										<div class="field-caption">
 											{$t('admin.auditLog.userAgent')}
 										</div>
 										<div
@@ -809,7 +767,7 @@
 								</div>
 
 								<div class="mb-3.5">
-									<div class="text-tag text-text-faint mb-0.75 uppercase">
+									<div class="field-caption">
 										{$t('admin.auditLog.resourceData')}
 									</div>
 									<div
@@ -896,7 +854,7 @@
 				bind:value={search}
 				placeholder={$t('admin.auditLog.searchInData')}
 				aria-label={$t('common.search')}
-				class="min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-text-placeholder focus:outline-none"
+				class="search-input"
 			/>
 		</label>
 		<button
@@ -1000,7 +958,7 @@
 						>
 							<div class="mb-3.5 grid grid-cols-2 gap-x-3.5 gap-y-3">
 								<div>
-									<div class="mb-0.75 text-tag text-text-faint uppercase">
+									<div class="field-caption">
 										{$t('admin.auditLog.timestamp')}
 									</div>
 									<div class="text-label font-normal text-text">
@@ -1008,7 +966,7 @@
 									</div>
 								</div>
 								<div>
-									<div class="mb-0.75 text-tag text-text-faint uppercase">
+									<div class="field-caption">
 										{$t('admin.auditLog.ipAddress')}
 									</div>
 									<div
@@ -1018,7 +976,7 @@
 									</div>
 								</div>
 								<div class="col-span-2">
-									<div class="mb-0.75 text-tag text-text-faint uppercase">
+									<div class="field-caption">
 										{$t('admin.auditLog.resourceId')}
 									</div>
 									<div
@@ -1028,7 +986,7 @@
 									</div>
 								</div>
 								<div class="col-span-2">
-									<div class="mb-0.75 text-tag text-text-faint uppercase">
+									<div class="field-caption">
 										{$t('admin.auditLog.userAgent')}
 									</div>
 									<div
@@ -1041,7 +999,7 @@
 							</div>
 
 							<div class="mb-3.5">
-								<div class="mb-0.75 text-tag text-text-faint uppercase">
+								<div class="field-caption">
 									{$t('admin.auditLog.resourceData')}
 								</div>
 								<div
@@ -1103,475 +1061,6 @@
 			</button>
 		</div>
 	{/if}
-{:else}
-	<!-- Search bar and filter button -->
-	<div class="flex flex-col sm:flex-row gap-3 mb-4">
-		<!-- Search Bar -->
-		<div class="flex-1">
-			<input
-				type="text"
-				bind:value={search}
-				placeholder={$t('admin.auditLog.searchInData')}
-				class="input bg-white"
-			/>
-		</div>
-
-		<!-- Filter Button -->
-		<button
-			type="button"
-			onclick={(e: MouseEvent) => {
-				e.stopPropagation();
-				showFilterMenu = !showFilterMenu;
-			}}
-			class="flex items-center justify-center gap-2 control px-4 bg-white border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
-			title={$t('common.filter')}
-			aria-label={$t('common.filter')}
-			aria-expanded={showFilterMenu}
-		>
-			<svg
-				class="w-5 h-5 text-text-muted"
-				fill="none"
-				stroke="currentColor"
-				viewBox="0 0 24 24"
-			>
-				<path
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					stroke-width="2"
-					d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"
-				/>
-			</svg>
-			{#if hasActiveFilters}
-				<span class="absolute -top-1 -right-1 w-3 h-3 bg-accent rounded-full"
-				></span>
-			{/if}
-		</button>
-	</div>
-
-	<!-- Grid with optional Side-Panel -->
-	<div class="grid grid-cols-1 {showFilterMenu ? 'lg:grid-cols-4' : ''} gap-6">
-		<!-- Logs List (3/4 when filter is open on desktop) -->
-		<div class={showFilterMenu ? 'lg:col-span-3' : ''}>
-			<!-- Logs Table -->
-			{#if isLoading}
-				<LoadingSpinner />
-			{:else if logs.length === 0}
-				<EmptyState title={$t('admin.auditLog.noLogs')} />
-			{:else}
-				<div class="bg-white shadow rounded-lg overflow-hidden">
-					<div class="overflow-x-auto">
-						<table class="min-w-full divide-y divide-border">
-							<thead class="bg-surface-1">
-								<tr>
-									<th
-										class="px-6 py-3 text-left text-xs font-medium text-text-subtle uppercase tracking-wider"
-									>
-										{$t('admin.auditLog.action')}
-									</th>
-									<th
-										class="hidden md:table-cell px-6 py-3 text-left text-xs font-medium text-text-subtle uppercase tracking-wider"
-									>
-										{$t('admin.auditLog.resourceType')}
-									</th>
-									<th
-										class="hidden md:table-cell px-6 py-3 text-left text-xs font-medium text-text-subtle uppercase tracking-wider"
-									>
-										{$t('admin.auditLog.user')}
-									</th>
-									<th
-										class="hidden md:table-cell px-6 py-3 text-left text-xs font-medium text-text-subtle uppercase tracking-wider"
-									>
-										{$t('admin.auditLog.timestamp')}
-									</th>
-									<th
-										class="hidden md:table-cell px-6 py-3 text-right text-xs font-medium text-text-subtle uppercase tracking-wider"
-									>
-										{$t('admin.users.actions')}
-									</th>
-								</tr>
-							</thead>
-							<tbody class="bg-white divide-y divide-border">
-								{#each logs as log (log.id)}
-									<tr
-										class="hover:bg-surface-1 transition-colors md:cursor-default cursor-pointer"
-										onclick={() => {
-											if (window.innerWidth < 768) toggleExpandLog(log.id);
-										}}
-									>
-										<td class="px-6 py-4 whitespace-nowrap text-sm">
-											<div class="flex items-center justify-between">
-												<div class="flex items-center gap-2">
-													<span
-														class="px-2 py-1 text-xs font-medium rounded-full {log.action ===
-														'delete'
-															? 'bg-warning-100 text-warning-800'
-															: log.action === 'hard_delete'
-																? 'bg-danger-100 text-danger-800'
-																: 'bg-success-100 text-success-800'}"
-													>
-														{log.action}
-													</span>
-													<span class="md:hidden text-sm font-medium text-text">
-														{log.resource_type}
-													</span>
-												</div>
-												<svg
-													class="w-4 h-4 text-text-faint ml-2 md:hidden flex-shrink-0 transition-transform {expandedLogId ===
-													log.id
-														? 'rotate-180'
-														: ''}"
-													fill="none"
-													stroke="currentColor"
-													viewBox="0 0 24 24"
-												>
-													<path
-														stroke-linecap="round"
-														stroke-linejoin="round"
-														stroke-width="2"
-														d="M19 9l-7 7-7-7"
-													/>
-												</svg>
-											</div>
-										</td>
-										<td
-											class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm font-medium text-text"
-										>
-											{log.resource_type}
-										</td>
-										<td
-											class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-text-subtle"
-										>
-											{#if log.user}
-												{log.user.email}
-											{:else}
-												<span class="text-text-faint italic">
-													{$t('admin.auditLog.systemAction')}
-												</span>
-											{/if}
-										</td>
-										<td
-											class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-text-subtle"
-										>
-											{new Date(log.created_at).toLocaleString()}
-										</td>
-										<td
-											class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-right text-sm"
-										>
-											<button
-												onclick={() => toggleExpandLog(log.id)}
-												class="text-accent hover:text-accent-900 font-medium transition-colors"
-											>
-												{expandedLogId === log.id
-													? $t('common.close')
-													: $t('admin.auditLog.viewData')}
-											</button>
-										</td>
-									</tr>
-									{#if expandedLogId === log.id}
-										<tr class="bg-surface-1">
-											<td colspan="5" class="px-6 py-4">
-												<div class="space-y-3">
-													<!-- Mobile-only: User & Timestamp -->
-													<div class="grid grid-cols-1 gap-4 md:hidden">
-														<div>
-															<span
-																class="text-xs font-medium text-text-subtle"
-															>
-																{$t('admin.auditLog.user')}:
-															</span>
-															<p class="text-sm text-text">
-																{#if log.user}
-																	{log.user.email}
-																{:else}
-																	<span class="text-text-faint italic">
-																		{$t('admin.auditLog.systemAction')}
-																	</span>
-																{/if}
-															</p>
-														</div>
-														<div>
-															<span
-																class="text-xs font-medium text-text-subtle"
-															>
-																{$t('admin.auditLog.timestamp')}:
-															</span>
-															<p class="text-sm text-text">
-																{new Date(log.created_at).toLocaleString()}
-															</p>
-														</div>
-													</div>
-													<!-- Log Details -->
-													<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-														<div>
-															<span
-																class="text-xs font-medium text-text-subtle"
-															>
-																{$t('admin.auditLog.resourceId')}:
-															</span>
-															<p class="text-sm text-text font-mono">
-																{log.resource_id}
-															</p>
-														</div>
-														<div>
-															<span
-																class="text-xs font-medium text-text-subtle"
-															>
-																{$t('admin.auditLog.ipAddress')}:
-															</span>
-															<p class="text-sm text-text font-mono">
-																{log.ip_address}
-															</p>
-														</div>
-														<div>
-															<span
-																class="text-xs font-medium text-text-subtle"
-															>
-																{$t('admin.auditLog.userAgent')}:
-															</span>
-															<p
-																class="text-sm text-text truncate"
-																title={log.user_agent}
-															>
-																{log.user_agent}
-															</p>
-														</div>
-													</div>
-
-													<!-- Resource Data -->
-													<div class="pt-3 border-t border-border">
-														<span
-															class="text-xs font-medium text-text-subtle block mb-2"
-														>
-															{$t('admin.auditLog.resourceData')}:
-														</span>
-														<div
-															class="bg-white p-3 rounded border border-border text-xs overflow-x-auto"
-														>
-															<pre
-																class="whitespace-pre-wrap text-text-ink2">{formatResourceData(
-																	log.resource_data
-																)}</pre>
-														</div>
-													</div>
-
-													<!-- Actions -->
-													{#if log.action === 'delete' || log.action === 'hard_delete'}
-														<div class="pt-3 border-t border-border">
-															<button
-																onclick={() =>
-																	handleRestore(
-																		log.id,
-																		log.resource_type,
-																		log.resource_id
-																	)}
-																disabled={isOffline}
-																class="btn btn-sm {restoreConfirmId === log.id
-																	? 'btn-primary'
-																	: 'btn-ghost'}"
-															>
-																{restoreConfirmId === log.id
-																	? $t('admin.auditLog.confirmRestore')
-																	: $t('admin.auditLog.restore')}
-															</button>
-														</div>
-													{/if}
-												</div>
-											</td>
-										</tr>
-									{/if}
-								{/each}
-							</tbody>
-						</table>
-					</div>
-				</div>
-			{/if}
-
-			<!-- Pagination -->
-			{#if totalPages > 1}
-				<div class="mt-8 flex justify-center items-center gap-3">
-					<button
-						onclick={() => goToPage(currentPage - 1)}
-						disabled={currentPage === 1}
-						class="btn btn-ghost disabled:opacity-50 disabled:cursor-not-allowed"
-					>
-						<svg
-							class="w-5 h-5 mr-1"
-							fill="none"
-							stroke="currentColor"
-							viewBox="0 0 24 24"
-						>
-							<path
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								stroke-width="2"
-								d="M15 19l-7-7 7-7"
-							></path>
-						</svg>
-						{$t('common.back')}
-					</button>
-
-					<span
-						class="px-4 py-2 text-sm font-medium text-text-ink2 bg-surface-1 rounded-lg"
-					>
-						{$t('admin.auditLog.pageOf')
-							.replace('{page}', currentPage.toString())
-							.replace('{total}', totalPages.toString())}
-					</span>
-
-					<button
-						onclick={() => goToPage(currentPage + 1)}
-						disabled={currentPage === totalPages}
-						class="btn btn-ghost disabled:opacity-50 disabled:cursor-not-allowed"
-					>
-						{$t('admin.auditLog.next')}
-						<svg
-							class="w-5 h-5 ml-1"
-							fill="none"
-							stroke="currentColor"
-							viewBox="0 0 24 24"
-						>
-							<path
-								stroke-linecap="round"
-								stroke-linejoin="round"
-								stroke-width="2"
-								d="M9 5l7 7-7 7"
-							></path>
-						</svg>
-					</button>
-				</div>
-			{/if}
-		</div>
-
-		<!-- Filter Side-Panel (Desktop only, 1/4 width, sticky) -->
-		{#if showFilterMenu}
-			<div class="hidden lg:block lg:col-span-1">
-				<div class="bg-white rounded-lg shadow-lg p-6 sticky top-4">
-					<div class="flex items-center justify-between mb-4">
-						<h3 class="text-lg font-semibold text-text">
-							{$t('common.filter')}
-						</h3>
-						<button
-							type="button"
-							onclick={() => (showFilterMenu = false)}
-							class="text-text-faint hover:text-text-muted transition-colors"
-							aria-label={$t('common.close')}
-						>
-							<svg
-								class="w-5 h-5"
-								fill="none"
-								stroke="currentColor"
-								viewBox="0 0 24 24"
-							>
-								<path
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									stroke-width="2"
-									d="M6 18L18 6M6 6l12 12"
-								></path>
-							</svg>
-						</button>
-					</div>
-
-					<div class="space-y-4">
-						<div>
-							<label
-								for="audit-log-user-filter-desktop"
-								class="block text-sm font-medium text-text-ink2 mb-2"
-							>
-								{$t('admin.auditLog.user')}
-							</label>
-							<select
-								id="audit-log-user-filter-desktop"
-								bind:value={userFilter}
-								class="input text-sm"
-							>
-								<option value="">{$t('admin.auditLog.allUsers')}</option>
-								{#each users as user (user.id)}
-									<option value={user.id}>{user.email}</option>
-								{/each}
-							</select>
-						</div>
-
-						<div>
-							<label
-								for="audit-log-resource-type-filter-desktop"
-								class="block text-sm font-medium text-text-ink2 mb-2"
-							>
-								{$t('admin.auditLog.resourceType')}
-							</label>
-							<select
-								id="audit-log-resource-type-filter-desktop"
-								bind:value={resourceTypeFilter}
-								class="input text-sm"
-							>
-								{#each resourceTypes as type (type.value)}
-									<option value={type.value}>{type.label}</option>
-								{/each}
-							</select>
-						</div>
-
-						<div>
-							<label
-								for="audit-log-action-filter-desktop"
-								class="block text-sm font-medium text-text-ink2 mb-2"
-							>
-								{$t('admin.auditLog.action')}
-							</label>
-							<select
-								id="audit-log-action-filter-desktop"
-								bind:value={actionFilter}
-								class="input text-sm"
-							>
-								{#each actions as action (action.value)}
-									<option value={action.value}>{action.label}</option>
-								{/each}
-							</select>
-						</div>
-
-						<div>
-							<label
-								for="audit-log-date-from-desktop"
-								class="block text-sm font-medium text-text-ink2 mb-2"
-							>
-								{$t('admin.auditLog.dateFrom')}
-							</label>
-							<input
-								id="audit-log-date-from-desktop"
-								type="date"
-								bind:value={dateFrom}
-								class="input text-sm"
-							/>
-						</div>
-
-						<div>
-							<label
-								for="audit-log-date-to-desktop"
-								class="block text-sm font-medium text-text-ink2 mb-2"
-							>
-								{$t('admin.auditLog.dateTo')}
-							</label>
-							<input
-								id="audit-log-date-to-desktop"
-								type="date"
-								bind:value={dateTo}
-								class="input text-sm"
-							/>
-						</div>
-
-						{#if hasActiveFilters}
-							<button
-								type="button"
-								onclick={resetFilters}
-								class="w-full btn btn-sm btn-ghost text-sm"
-							>
-								{$t('common.resetFilters')}
-							</button>
-						{/if}
-					</div>
-				</div>
-			</div>
-		{/if}
-	</div>
 {/if}
 
 <!-- Mobile Filter Bottom Sheet -->
@@ -1610,10 +1099,7 @@
 
 		<div class="space-y-4">
 			<div>
-				<label
-					for="audit-log-user-filter-mobile"
-					class="block text-sm font-medium text-text-ink2 mb-2"
-				>
+				<label for="audit-log-user-filter-mobile" class="label">
 					{$t('admin.auditLog.user')}
 				</label>
 				<select
@@ -1629,10 +1115,7 @@
 			</div>
 
 			<div>
-				<label
-					for="audit-log-resource-type-filter-mobile"
-					class="block text-sm font-medium text-text-ink2 mb-2"
-				>
+				<label for="audit-log-resource-type-filter-mobile" class="label">
 					{$t('admin.auditLog.resourceType')}
 				</label>
 				<select
@@ -1647,10 +1130,7 @@
 			</div>
 
 			<div>
-				<label
-					for="audit-log-action-filter-mobile"
-					class="block text-sm font-medium text-text-ink2 mb-2"
-				>
+				<label for="audit-log-action-filter-mobile" class="label">
 					{$t('admin.auditLog.action')}
 				</label>
 				<select
@@ -1665,10 +1145,7 @@
 			</div>
 
 			<div>
-				<label
-					for="audit-log-date-from-mobile"
-					class="block text-sm font-medium text-text-ink2 mb-2"
-				>
+				<label for="audit-log-date-from-mobile" class="label">
 					{$t('admin.auditLog.dateFrom')}
 				</label>
 				<input
@@ -1680,10 +1157,7 @@
 			</div>
 
 			<div>
-				<label
-					for="audit-log-date-to-mobile"
-					class="block text-sm font-medium text-text-ink2 mb-2"
-				>
+				<label for="audit-log-date-to-mobile" class="label">
 					{$t('admin.auditLog.dateTo')}
 				</label>
 				<input

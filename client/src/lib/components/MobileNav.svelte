@@ -252,7 +252,7 @@
 		class="sm:hidden fixed bottom-0 left-0 right-0 z-50 mobile-nav {platform ===
 		'android'
 			? 'bg-surface-3 border-t border-border-soft'
-			: 'bg-white/70 backdrop-blur-xl backdrop-saturate-150 border-t border-white/40 shadow-lg'}"
+			: 'bg-surface/70 backdrop-blur-xl backdrop-saturate-150 border-t border-white/40 shadow-lg'}"
 		style="-webkit-tap-highlight-color: transparent;"
 	>
 		{#if platform === 'android'}

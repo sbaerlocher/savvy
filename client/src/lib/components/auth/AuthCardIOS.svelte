@@ -39,26 +39,12 @@
 					? 'mb-card'
 					: 'mb-4.5'}"
 		>
-			<span
-				class="flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-lg bg-accent-600 shadow-accent"
-			>
-				<svg
-					width="21"
-					height="21"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					class="text-on-accent"
-					stroke-width="2"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					aria-hidden="true"
-				>
-					<rect x="2" y="5" width="20" height="14" rx="3"></rect>
-					<path d="M2 10h20"></path>
-					<path d="M6 15h4"></path>
-				</svg>
-			</span>
+			<img
+				src="/logo.png"
+				alt=""
+				aria-hidden="true"
+				class="h-9.5 w-9.5 shrink-0"
+			/>
 			<div>
 				<h1 class="text-heading text-text">{title}</h1>
 				{#if subtitle}

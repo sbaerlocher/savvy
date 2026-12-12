@@ -31,7 +31,7 @@
 </script>
 
 <svelte:head>
-	<title>{tr('profile.title')} - {tr('common.appName')}</title>
+	<title>{tr('profile.title')} · {tr('common.appName')}</title>
 </svelte:head>
 
 {#if IS_IOS}

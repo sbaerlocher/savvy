@@ -165,6 +165,7 @@ export const STATIC_ROUTES: RouteSpec[] = [
 	// Android renders these full-bleed: the shell drops `<main>` padding and
 	// the footer (see +layout.svelte ANDROID_FULL_BLEED).
 	{ path: '/login', id: 'login', kind: 'standalone', auth: false },
+	{ path: '/logged-out', id: 'logged-out', kind: 'standalone', auth: false },
 	{ path: '/login/2fa', id: 'login-2fa', kind: 'standalone', auth: false },
 	{ path: '/register', id: 'register', kind: 'standalone', auth: false },
 	{

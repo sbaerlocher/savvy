@@ -27,7 +27,7 @@
 </script>
 
 <svelte:head>
-	<title>{$t('admin.merchants.title')} - {$t('common.appName')}</title>
+	<title>{$t('admin.merchants.title')} · {$t('common.appName')}</title>
 </svelte:head>
 
 {#snippet adminTabs()}
