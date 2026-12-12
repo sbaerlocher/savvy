@@ -52,7 +52,7 @@
 		<div
 			class={IS_ANDROID
 				? 'm3-filled-form rounded-m3-lg bg-m3-card border border-border p-4'
-				: 'bg-surface rounded-lg shadow-lg p-6'}
+				: 'card card-flat'}
 		>
 			<form onsubmit={handleSubmit} class="space-y-6">
 				<!-- Email -->
@@ -143,7 +143,7 @@
 		<div
 			class={IS_ANDROID
 				? 'rounded-m3-lg bg-m3-card border border-border p-5'
-				: 'bg-surface rounded-lg shadow-lg p-6'}
+				: 'card card-flat'}
 		>
 			<h2 class="text-xl font-bold text-text mb-4">
 				{tr('admin.users.roleInfo.title')}

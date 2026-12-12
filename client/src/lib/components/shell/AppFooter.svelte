@@ -4,11 +4,9 @@
 	import { t } from '#lib/stores/i18n.js';
 </script>
 
-<footer
-	class="bg-gradient-to-b from-surface-1 to-border-soft border-t border-border mt-12 hidden sm:block"
->
-	<div class="max-w-7xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
-		<div class="grid grid-cols-1 md:grid-cols-4 gap-8">
+<footer class="footer hidden sm:block">
+	<div class="page-container">
+		<div class="footer-grid">
 			<!-- App Info -->
 			<div class="space-y-4">
 				<h3 class="text-lg font-bold text-text">{$t('common.appName')}</h3>
@@ -20,7 +18,7 @@
 						href="https://github.com/sbaerlocher/savvy"
 						target="_blank"
 						rel="noopener noreferrer"
-						class="back-link"
+						class="text-text-subtle transition-colors hover:text-text-ink2"
 						aria-label={$t('aria.githubLink')}
 					>
 						<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
@@ -36,7 +34,7 @@
 
 			<!-- Quick Links -->
 			<div class="space-y-4">
-				<h3 class="text-sm font-semibold text-text uppercase tracking-wider">
+				<h3 class="footer-heading">
 					{$t('footer.quickLinks')}
 				</h3>
 				<ul class="space-y-2">
@@ -60,7 +58,7 @@
 
 			<!-- Resources -->
 			<div class="space-y-4">
-				<h3 class="text-sm font-semibold text-text uppercase tracking-wider">
+				<h3 class="footer-heading">
 					{$t('footer.resources')}
 				</h3>
 				<ul class="space-y-2">
@@ -99,7 +97,7 @@
 
 			<!-- Tech Stack -->
 			<div class="space-y-4">
-				<h3 class="text-sm font-semibold text-text uppercase tracking-wider">
+				<h3 class="footer-heading">
 					{$t('footer.builtWith')}
 				</h3>
 				<ul class="space-y-2">
@@ -148,13 +146,11 @@
 		</div>
 
 		<!-- Bottom Bar -->
-		<div class="mt-8 pt-8 border-t border-border-field">
+		<div class="footer-bottom">
 			<div
 				class="flex flex-col md:flex-row justify-between items-center space-y-4 md:space-y-0"
 			>
-				<div
-					class="flex flex-col md:flex-row items-center gap-3 text-sm text-text-subtle"
-				>
+				<div class="flex flex-col md:flex-row items-center gap-3">
 					<p>{$t('footer.copyright')}</p>
 					<span class="hidden md:inline">•</span>
 					<p class="flex items-center gap-1.5 font-mono">
@@ -174,7 +170,7 @@
 						<span>v{__APP_VERSION__}</span>
 					</p>
 				</div>
-				<div class="flex items-center space-x-2 text-sm text-text-subtle">
+				<div class="flex items-center space-x-2">
 					<span>{$t('footer.developedWith')}</span>
 					<svg
 						class="w-4 h-4 text-danger-500"

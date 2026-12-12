@@ -266,7 +266,9 @@
 		{/if}
 	</div>
 {:else}
-	<div class="bg-surface rounded-lg shadow-lg p-6 border-2 border-transfer-200">
+	<div
+		class="card card-flat [--card-border-width:2px] [--card-border:var(--color-transfer-200)]"
+	>
 		<div class="flex justify-between items-center mb-4">
 			<h3 class="text-lg font-semibold text-transfer-900">
 				{title ?? $t('common.transferOwnership')}

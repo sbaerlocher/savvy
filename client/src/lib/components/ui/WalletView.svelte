@@ -148,7 +148,7 @@
 		filterShowAll = false,
 		desktopChrome = false,
 		inlineTypeToolbar = false,
-		 
+
 		headerEyebrow = $bindable(''),
 		selectMode = $bindable(false),
 		showFilterMenu = $bindable(false),

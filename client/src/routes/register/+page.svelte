@@ -330,11 +330,7 @@
 				<div class="layout-2-1">
 					<!-- Left column: Registration Form (2/3 width) -->
 					<div>
-						<div
-							class={isDesktop
-								? 'bg-surface rounded-lg lg:rounded-2xl shadow-lg lg:shadow-card p-6 sm:p-8 lg:p-10'
-								: 'bg-surface rounded-lg shadow-lg p-6 sm:p-8'}
-						>
+						<div class={isDesktop ? 'card sm:p-8 lg:p-10' : 'card sm:p-8'}>
 							<div
 								class="mb-8 flex items-center gap-4 {isDesktop
 									? 'lg:mb-7.5 lg:gap-3.5'
@@ -548,11 +544,7 @@
 
 					<!-- Right column: Information (1/3 width) -->
 					<div>
-						<div
-							class={isDesktop
-								? 'bg-surface rounded-lg lg:rounded-2xl shadow-lg lg:shadow-card p-6 lg:p-7'
-								: 'bg-surface rounded-lg shadow-lg p-6'}
-						>
+						<div class={isDesktop ? 'card lg:p-7' : 'card'}>
 							<h2
 								class="font-bold text-text {isDesktop
 									? 'text-xl lg:text-heading mb-4 lg:mb-1.5'

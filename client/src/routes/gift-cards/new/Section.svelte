@@ -212,7 +212,7 @@
 					<!-- Autocomplete Dropdown -->
 					{#if showSuggestions}
 						<div
-							class="absolute z-10 w-full mt-1 bg-surface border border-border-field rounded-lg shadow-lg max-h-60 overflow-y-auto"
+							class="dropdown absolute z-10 mt-1 max-h-60 w-full overflow-y-auto!"
 						>
 							{#each suggestions as suggestion, index (suggestion.id)}
 								<button

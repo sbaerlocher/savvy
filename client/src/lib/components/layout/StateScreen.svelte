@@ -51,7 +51,7 @@
 <div
 	class="min-h-screen bg-gradient-to-br from-surface-1 to-border-soft flex items-center justify-center px-4"
 >
-	<div class="max-w-md w-full bg-surface rounded-2xl shadow-xl p-8">
+	<div class="card w-full max-w-md">
 		<div class="text-center">
 			<div
 				class="w-20 h-20 {DISC[

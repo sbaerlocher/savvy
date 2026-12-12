@@ -367,11 +367,7 @@
 {:else}
 	<div class="min-h-screen py-12 px-4 sm:px-6 lg:px-8">
 		<div class="max-w-md mx-auto">
-			<div
-				class={isDesktop
-					? 'bg-surface rounded-lg lg:rounded-2xl shadow-lg lg:shadow-card p-6 sm:p-8 lg:p-10'
-					: 'bg-surface rounded-lg shadow-lg p-6 sm:p-8'}
-			>
+			<div class={isDesktop ? 'card sm:p-8 lg:p-10' : 'card sm:p-8'}>
 				<div class="mb-6 text-center {isDesktop ? 'lg:mb-7' : ''}">
 					<div
 						class="mx-auto bg-accent-100 rounded-full flex items-center justify-center mb-4 {isDesktop

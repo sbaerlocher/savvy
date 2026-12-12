@@ -278,9 +278,7 @@
 	mobileLayout="center"
 	label={tr('settings.twoFactor.setupTitle')}
 >
-	<div
-		class="pointer-events-auto bg-surface rounded-lg shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto"
-	>
+	<div class="modal pointer-events-auto max-h-[90vh] overflow-y-auto">
 		<h3 class="text-lg font-semibold text-text mb-4">
 			{tr('settings.twoFactor.setupTitle')}
 		</h3>
@@ -400,9 +398,7 @@
 	mobileLayout="center"
 	label={tr('settings.twoFactor.backupCodesTitle')}
 >
-	<div
-		class="pointer-events-auto bg-surface rounded-lg shadow-xl max-w-md w-full p-6"
-	>
+	<div class="modal pointer-events-auto">
 		<h3 class="text-lg font-semibold text-text mb-2">
 			{tr('settings.twoFactor.backupCodesTitle')}
 		</h3>
@@ -452,9 +448,7 @@
 	mobileLayout="center"
 	label={tr('settings.twoFactor.disableButton')}
 >
-	<div
-		class="pointer-events-auto bg-surface rounded-lg shadow-xl max-w-md w-full p-6"
-	>
+	<div class="modal pointer-events-auto">
 		<h3 class="text-lg font-semibold text-danger-600 mb-2">
 			{tr('settings.twoFactor.disableButton')}
 		</h3>
@@ -510,9 +504,7 @@
 	mobileLayout="center"
 	label={tr('settings.twoFactor.regenerateBackupCodes')}
 >
-	<div
-		class="pointer-events-auto bg-surface rounded-lg shadow-xl max-w-md w-full p-6"
-	>
+	<div class="modal pointer-events-auto">
 		<h3 class="text-lg font-semibold text-text mb-2">
 			{tr('settings.twoFactor.regenerateBackupCodes')}
 		</h3>

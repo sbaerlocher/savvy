@@ -112,7 +112,7 @@
 		onclick={handleBackdropClick}
 		onkeydown={handleModalKeydown}
 	>
-		<div class="w-full max-w-md rounded-lg bg-surface p-6 shadow-xl">
+		<div class="modal">
 			<h3
 				id="delete-modal-title"
 				class="mb-2 text-heading font-semibold text-danger-600"
