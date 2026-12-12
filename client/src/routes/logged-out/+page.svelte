@@ -5,12 +5,23 @@
 	import { t } from '#lib/stores/i18n.js';
 	import { resolve } from '$app/paths';
 	import { platform } from '#lib/utils/platform.js';
+	import { authStore } from '#lib/stores/auth.js';
+	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
 
 	// Same three platform branches and card chrome as /login, so signing out
 	// lands on a screen that looks like the one the user signs in on.
 	const ANDROID = platform === 'android';
 	const IOS = platform === 'ios';
 	const isDesktop = platform === 'other';
+
+	// Back button or a bookmark can bring a signed-in user here. Same check as
+	// /login: the cached store may be stale, so confirm with the server first.
+	onMount(async () => {
+		if (!$authStore.isAuthenticated) return;
+		await authStore.checkAuth();
+		if ($authStore.isAuthenticated) goto(resolve('dashboard'));
+	});
 </script>
 
 <svelte:head>

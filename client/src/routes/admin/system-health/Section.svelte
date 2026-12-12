@@ -414,7 +414,7 @@
 					<thead>
 						<tr>
 							<th>{$t('admin.systemHealth.service')}</th>
-							<th class="col-optional">{$t('admin.systemHealth.details')}</th>
+							<th>{$t('admin.systemHealth.details')}</th>
 							<th>{$t('admin.users.actions')}</th>
 							<th class="text-right">{$t('admin.systemHealth.statusLabel')}</th>
 						</tr>
@@ -445,8 +445,7 @@
 								</td>
 
 								<td
-									class="col-optional data-table-wrap {row.check.status ===
-									'unhealthy'
+									class="data-table-wrap {row.check.status === 'unhealthy'
 										? 'text-danger-600'
 										: 'text-text-muted'}"
 								>

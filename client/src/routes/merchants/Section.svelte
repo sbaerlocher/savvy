@@ -774,7 +774,7 @@
 								{/if}
 							</div>
 
-							<!-- Active counts, then inactive/expired ones greyed out -->
+							<!-- Active counts -->
 							<div class="mt-1 flex flex-wrap gap-1.5">
 								{#if merchant.cards_count > 0}
 									{@render countChip(
@@ -797,28 +797,34 @@
 										true
 									)}
 								{/if}
-								{#if merchant.cards_inactive_count > 0}
-									{@render countChip(
-										merchant.cards_inactive_count,
-										tr('merchantOverview.cards'),
-										false
-									)}
-								{/if}
-								{#if merchant.vouchers_inactive_count > 0}
-									{@render countChip(
-										merchant.vouchers_inactive_count,
-										tr('merchantOverview.vouchers'),
-										false
-									)}
-								{/if}
-								{#if merchant.gift_cards_inactive_count > 0}
-									{@render countChip(
-										merchant.gift_cards_inactive_count,
-										tr('merchantOverview.giftCards'),
-										false
-									)}
-								{/if}
 							</div>
+							{#if merchant.cards_inactive_count > 0 || merchant.vouchers_inactive_count > 0 || merchant.gift_cards_inactive_count > 0}
+								<!-- Inactive/expired ones on their own row, so they are not
+								     told apart by colour alone. -->
+								<div class="mt-1.5 flex flex-wrap gap-1.5">
+									{#if merchant.cards_inactive_count > 0}
+										{@render countChip(
+											merchant.cards_inactive_count,
+											tr('merchantOverview.cards'),
+											false
+										)}
+									{/if}
+									{#if merchant.vouchers_inactive_count > 0}
+										{@render countChip(
+											merchant.vouchers_inactive_count,
+											tr('merchantOverview.vouchers'),
+											false
+										)}
+									{/if}
+									{#if merchant.gift_cards_inactive_count > 0}
+										{@render countChip(
+											merchant.gift_cards_inactive_count,
+											tr('merchantOverview.giftCards'),
+											false
+										)}
+									{/if}
+								</div>
+							{/if}
 						</div>
 					</a>
 				{/each}
