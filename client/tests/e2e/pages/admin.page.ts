@@ -39,9 +39,9 @@ export class AdminPage extends BasePage {
 	}
 
 	get tableRows(): Locator {
-		// The users list is a <table> on iOS but a CSS grid on desktop (mockup
-		// screen-AdminDesktop) and one card per user on Android, so those rows are
-		// tagged instead of being <tr>. Audit log is still a plain table. Android
+		// The users list is a <table> on iOS and desktop (an opened user adds a
+		// second, untagged detail <tr>) and one card per user on Android, so the
+		// rows are tagged. Audit log is still a plain table. Android
 		// keeps the table markup in the DOM behind `max-sm:hidden`, so filter on
 		// visibility to match only what the current viewport renders.
 		return this.page

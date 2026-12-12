@@ -142,23 +142,19 @@
 {#if DESKTOP}
 	<!-- Desktop: count line, toolbar and table share one elevated panel
 	     (same pattern as /admin/users). -->
-	<div class="grid grid-cols-1 {showFilterMenu ? 'lg:grid-cols-4' : ''} gap-6">
-		<div class={showFilterMenu ? 'lg:col-span-3' : ''}>
-			<div
-				class="overflow-hidden rounded-4xl border border-border bg-surface shadow-panel"
-			>
-				<div class="px-7.5 pt-6 pb-4.5">
+	<div class={showFilterMenu ? 'layout-2-1 items-start' : ''}>
+		<div>
+			<div class="panel">
+				<div class="panel-head">
 					<div class="mb-4.5">
-						<p class="mt-0.5 text-label font-normal text-text-subtle">
+						<p class="panel-count">
 							{merchants.length}
 							{$t('admin.merchants.title')}
 						</p>
 					</div>
 
-					<div class="flex gap-2.5">
-						<label
-							class="flex h-10 flex-1 items-center gap-2.25 rounded-lg border border-border-field bg-surface-1 px-3.5 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20"
-						>
+					<div class="toolbar">
+						<label class="search-field">
 							<svg
 								class="h-4.25 w-4.25 shrink-0 text-text-subtle"
 								fill="none"
@@ -178,7 +174,7 @@
 								bind:value={search}
 								placeholder={$t('common.search')}
 								aria-label={$t('common.search')}
-								class="min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-text-placeholder focus:outline-none"
+								class="search-input"
 							/>
 						</label>
 
@@ -188,7 +184,7 @@
 								e.stopPropagation();
 								showFilterMenu = !showFilterMenu;
 							}}
-							class="relative inline-flex h-10 items-center gap-2 rounded-lg border border-border-field bg-surface px-4 text-label text-text-ink2 transition-colors hover:bg-surface-1"
+							class="title-action"
 							aria-label={$t('common.filter')}
 							aria-expanded={showFilterMenu}
 						>
@@ -208,15 +204,13 @@
 							</svg>
 							{$t('common.filter')}
 							{#if hasActiveFilters}
-								<span
-									class="absolute -top-0.75 -right-0.75 h-2.5 w-2.5 rounded-full bg-accent"
-								></span>
+								<span class="dot-badge"></span>
 							{/if}
 						</button>
 
 						<a
 							href={resolve('admin/merchants/new')}
-							class="inline-flex h-10 items-center rounded-lg bg-accent px-4.5 text-label whitespace-nowrap text-white shadow-sm transition-colors hover:bg-accent-hover {isOffline
+							class="title-action title-action-primary whitespace-nowrap {isOffline
 								? 'pointer-events-none cursor-not-allowed opacity-50 blur-[0.5px]'
 								: ''}"
 						>
@@ -228,44 +222,32 @@
 				{#if isLoading}
 					<div class="border-t border-border-soft"><LoadingSpinner /></div>
 				{:else if filteredMerchants.length === 0}
-					<div
-						class="border-t border-border-soft py-12 text-center text-text-subtle"
-					>
+					<div class="panel-empty">
 						{$t('admin.merchants.noMerchants')}
 					</div>
 				{:else}
-					<div class="overflow-x-auto border-t border-border-soft">
-						<table class="min-w-full">
+					<div class="data-table-fit border-t border-border-soft">
+						<table class="data-table">
 							<thead>
-								<tr class="border-b border-border-soft bg-surface-1">
-									<th
-										class="px-7.5 py-3 text-left text-section-eyebrow uppercase text-text-subtle"
-									>
+								<tr>
+									<th>
 										{$t('admin.merchants.name')}
 									</th>
-									<th
-										class="px-7.5 py-3 text-left text-section-eyebrow uppercase text-text-subtle"
-									>
+									<th>
 										{$t('admin.merchants.website')}
 									</th>
-									<th
-										class="px-7.5 py-3 text-left text-section-eyebrow uppercase text-text-subtle"
-									>
+									<th>
 										{$t('admin.merchants.createdAt')}
 									</th>
-									<th
-										class="px-7.5 py-3 text-right text-section-eyebrow uppercase text-text-subtle"
-									>
+									<th class="text-right">
 										{$t('admin.merchants.actions')}
 									</th>
 								</tr>
 							</thead>
 							<tbody>
 								{#each filteredMerchants as merchant (merchant.id)}
-									<tr
-										class="border-b border-border-soft transition-colors hover:bg-surface-1"
-									>
-										<td class="px-7.5 py-3.5 whitespace-nowrap">
+									<tr>
+										<td>
 											<span class="flex min-w-0 items-center gap-3">
 												<span
 													class="h-4 w-4 flex-shrink-0 rounded-full border border-border"
@@ -277,16 +259,14 @@
 												</span>
 											</span>
 										</td>
-										<td
-											class="max-w-xs truncate px-7.5 py-3.5 whitespace-nowrap text-body text-text-ink2"
-										>
+										<td class="max-w-xs truncate">
 											{#if merchant.website}
 												<!-- eslint-disable svelte/no-navigation-without-resolve -- external merchant website URL, not an app route -->
 												<a
 													href={merchant.website}
 													target="_blank"
 													rel="noopener noreferrer"
-													class="text-accent hover:text-accent-900 transition-colors"
+													class="link"
 												>
 													{merchant.website}
 												</a>
@@ -295,15 +275,13 @@
 												—
 											{/if}
 										</td>
-										<td
-											class="px-7.5 py-3.5 whitespace-nowrap text-body text-text-ink2"
-										>
+										<td>
 											{new Date(merchant.created_at).toLocaleDateString()}
 										</td>
-										<td class="px-7.5 py-3.5 text-right whitespace-nowrap">
+										<td class="text-right">
 											<button
 												onclick={() => toggleExpandMerchant(merchant.id)}
-												class="text-label text-accent hover:text-accent-900 transition-colors"
+												class="link-strong"
 											>
 												{expandedMerchantId === merchant.id
 													? $t('common.close')
@@ -312,7 +290,7 @@
 										</td>
 									</tr>
 									{#if expandedMerchantId === merchant.id}
-										<tr class="border-b border-border-soft bg-surface-1">
+										<tr class="bg-surface-1">
 											<td colspan="4" class="px-7.5 py-4">
 												<div class="space-y-3">
 													<!-- Merchant Details -->
@@ -396,74 +374,71 @@
 
 		<!-- Filter Side-Panel (Desktop only, 1/4 width, sticky) -->
 		{#if showFilterMenu}
-			<div class="hidden lg:block lg:col-span-1">
-				<div class="bg-surface rounded-lg shadow-lg p-6 sticky top-4">
-					<div class="flex items-center justify-between mb-4">
-						<h3 class="text-lg font-semibold text-text">
-							{$t('common.filter')}
-						</h3>
-						<button
-							type="button"
-							onclick={() => (showFilterMenu = false)}
-							class="text-text-faint hover:text-text-muted transition-colors"
-							aria-label={$t('common.close')}
+			<aside class="filter-panel hidden lg:block">
+				<div class="filter-panel-head">
+					<h3 class="filter-panel-title">
+						{$t('common.filter')}
+					</h3>
+					<button
+						type="button"
+						onclick={() => (showFilterMenu = false)}
+						class="text-text-faint transition-colors hover:text-text-muted"
+						aria-label={$t('common.close')}
+					>
+						<svg
+							class="w-5 h-5"
+							fill="none"
+							stroke="currentColor"
+							viewBox="0 0 24 24"
 						>
-							<svg
-								class="w-5 h-5"
-								fill="none"
-								stroke="currentColor"
-								viewBox="0 0 24 24"
-							>
-								<path
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									stroke-width="2"
-									d="M6 18L18 6M6 6l12 12"
-								></path>
-							</svg>
-						</button>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								stroke-width="2"
+								d="M6 18L18 6M6 6l12 12"
+							></path>
+						</svg>
+					</button>
+				</div>
+
+				<div class="filter-panel-body">
+					<div class="filter-group">
+						<label for="sortBy" class="label">
+							{$t('common.sort')}
+						</label>
+
+						<select id="sortBy" bind:value={sortBy} class="input text-sm">
+							<option value="name-asc">
+								{$t('admin.merchants.sortNameAsc')}
+							</option>
+							<option value="name-desc">
+								{$t('admin.merchants.sortNameDesc')}
+							</option>
+							<option value="newest">
+								{$t('admin.merchants.sortNewest')}
+							</option>
+							<option value="oldest">
+								{$t('admin.merchants.sortOldest')}
+							</option>
+						</select>
 					</div>
 
-					<div class="space-y-4">
-						<div>
-							<label
-								for="sortBy"
-								class="block text-sm font-medium text-text-ink2 mb-2"
-							>
-								{$t('common.sort')}
-							</label>
-
-							<select id="sortBy" bind:value={sortBy} class="input text-sm">
-								<option value="name-asc">
-									{$t('admin.merchants.sortNameAsc')}
-								</option>
-								<option value="name-desc">
-									{$t('admin.merchants.sortNameDesc')}
-								</option>
-								<option value="newest">
-									{$t('admin.merchants.sortNewest')}
-								</option>
-								<option value="oldest">
-									{$t('admin.merchants.sortOldest')}
-								</option>
-							</select>
-						</div>
-
-						{#if hasActiveFilters}
+					{#if hasActiveFilters}
+						<div class="filter-group">
 							<button
 								type="button"
 								onclick={() => {
 									search = '';
 									sortBy = 'name-asc';
 								}}
-								class="w-full btn btn-sm btn-ghost text-sm"
+								class="btn btn-sm btn-ghost w-full"
 							>
 								{$t('common.resetFilters')}
 							</button>
-						{/if}
-					</div>
+						</div>
+					{/if}
 				</div>
-			</div>
+			</aside>
 		{/if}
 	</div>
 {:else if IS_IOS}
@@ -490,7 +465,7 @@
 				bind:value={search}
 				placeholder={$t('common.search')}
 				aria-label={$t('common.search')}
-				class="min-w-0 flex-1 bg-transparent text-body text-text placeholder:text-text-placeholder focus:outline-none"
+				class="search-input"
 			/>
 		</label>
 		<button
@@ -586,7 +561,7 @@
 							<div class="mb-3.5 grid grid-cols-2 gap-x-3.5 gap-y-3">
 								{#if merchant.description}
 									<div class="col-span-2">
-										<div class="mb-0.75 text-tag text-text-faint uppercase">
+										<div class="field-caption">
 											{$t('common.description')}
 										</div>
 										<div class="text-label font-normal text-text">
@@ -596,7 +571,7 @@
 								{/if}
 								{#if merchant.website}
 									<div class="col-span-2">
-										<div class="mb-0.75 text-tag text-text-faint uppercase">
+										<div class="field-caption">
 											{$t('admin.merchants.website')}
 										</div>
 										<!-- eslint-disable svelte/no-navigation-without-resolve -- external merchant website URL, not an app route -->
@@ -612,7 +587,7 @@
 									</div>
 								{/if}
 								<div class="col-span-2">
-									<div class="mb-0.75 text-tag text-text-faint uppercase">
+									<div class="field-caption">
 										{$t('admin.merchants.id')}
 									</div>
 									<div class="font-mono text-chip font-normal text-text">
@@ -620,7 +595,7 @@
 									</div>
 								</div>
 								<div>
-									<div class="mb-0.75 text-tag text-text-faint uppercase">
+									<div class="field-caption">
 										{$t('admin.merchants.color')}
 									</div>
 									<div
@@ -635,7 +610,7 @@
 									</div>
 								</div>
 								<div>
-									<div class="mb-0.75 text-tag text-text-faint uppercase">
+									<div class="field-caption">
 										{$t('admin.merchants.createdAt')}
 									</div>
 									<div class="text-label font-normal text-text">
@@ -804,7 +779,7 @@
 								<div class="mb-3.5 grid grid-cols-2 gap-x-3.5 gap-y-3">
 									{#if merchant.description}
 										<div class="col-span-2">
-											<div class="text-tag text-text-faint mb-0.75 uppercase">
+											<div class="field-caption">
 												{$t('common.description')}
 											</div>
 											<div class="text-label text-text font-normal">
@@ -814,7 +789,7 @@
 									{/if}
 									{#if merchant.website}
 										<div class="col-span-2">
-											<div class="text-tag text-text-faint mb-0.75 uppercase">
+											<div class="field-caption">
 												{$t('admin.merchants.website')}
 											</div>
 											<!-- eslint-disable svelte/no-navigation-without-resolve -- external merchant website URL, not an app route -->
@@ -830,7 +805,7 @@
 										</div>
 									{/if}
 									<div class="col-span-2">
-										<div class="text-tag text-text-faint mb-0.75 uppercase">
+										<div class="field-caption">
 											{$t('admin.merchants.id')}
 										</div>
 										<div class="font-mono text-body-sm text-text truncate">
@@ -838,7 +813,7 @@
 										</div>
 									</div>
 									<div>
-										<div class="text-tag text-text-faint mb-0.75 uppercase">
+										<div class="field-caption">
 											{$t('admin.merchants.color')}
 										</div>
 										<div
@@ -853,7 +828,7 @@
 										</div>
 									</div>
 									<div>
-										<div class="text-tag text-text-faint mb-0.75 uppercase">
+										<div class="field-caption">
 											{$t('admin.merchants.createdAt')}
 										</div>
 										<div class="text-label text-text font-normal">
@@ -886,409 +861,6 @@
 					{/if}
 				</div>
 			{/each}
-		{/if}
-	</div>
-{:else}
-	<!-- Search bar and action buttons -->
-	<div class="mb-6 flex flex-col sm:flex-row gap-3">
-		<!-- Search Bar -->
-		<div class="flex-1">
-			<input
-				type="text"
-				bind:value={search}
-				placeholder={$t('common.search')}
-				class="input bg-surface"
-			/>
-		</div>
-
-		<!-- Action Buttons (Desktop) -->
-		<div class="hidden sm:flex gap-3">
-			<!-- Filter Button -->
-			<button
-				type="button"
-				onclick={(e: MouseEvent) => {
-					e.stopPropagation();
-					showFilterMenu = !showFilterMenu;
-				}}
-				class="flex items-center justify-center gap-2 control px-4 bg-surface border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
-				title={$t('common.filter')}
-				aria-label={$t('common.filter')}
-				aria-expanded={showFilterMenu}
-			>
-				<svg
-					class="w-5 h-5 text-text-muted"
-					fill="none"
-					stroke="currentColor"
-					viewBox="0 0 24 24"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"
-					></path>
-				</svg>
-				{#if hasActiveFilters}
-					<span class="absolute -top-1 -right-1 w-3 h-3 bg-accent rounded-full"
-					></span>
-				{/if}
-			</button>
-
-			<!-- Create Merchant Button -->
-			<a
-				href={resolve('admin/merchants/new')}
-				class="btn btn-primary whitespace-nowrap {isOffline
-					? 'opacity-50 cursor-not-allowed pointer-events-none blur-[0.5px]'
-					: ''}"
-			>
-				{$t('admin.merchants.createMerchant')}
-			</a>
-		</div>
-
-		<!-- Action Buttons (Mobile) -->
-		<div class="flex sm:hidden gap-3">
-			<!-- Filter Button (Mobile) -->
-			<button
-				type="button"
-				onclick={(e: MouseEvent) => {
-					e.stopPropagation();
-					showFilterMenu = !showFilterMenu;
-				}}
-				class="flex-1 flex items-center justify-center control px-3 bg-surface border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
-				aria-label={$t('common.filter')}
-				aria-expanded={showFilterMenu}
-			>
-				<svg
-					class="w-5 h-5 text-text-muted"
-					fill="none"
-					stroke="currentColor"
-					viewBox="0 0 24 24"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"
-					></path>
-				</svg>
-				{#if hasActiveFilters}
-					<span class="absolute -top-1 -right-1 w-3 h-3 bg-accent rounded-full"
-					></span>
-				{/if}
-			</button>
-
-			<!-- Create Merchant Button (Mobile) -->
-			<a
-				href={resolve('admin/merchants/new')}
-				class="btn btn-sm btn-primary flex-1 text-center {isOffline
-					? 'opacity-50 cursor-not-allowed pointer-events-none blur-[0.5px]'
-					: ''}"
-			>
-				{$t('admin.merchants.createMerchant')}
-			</a>
-		</div>
-	</div>
-
-	<!-- Grid with optional Side-Panel -->
-	<div class="grid grid-cols-1 {showFilterMenu ? 'lg:grid-cols-4' : ''} gap-6">
-		<!-- Merchants Table (3/4 when filter is open on desktop) -->
-		<div class={showFilterMenu ? 'lg:col-span-3' : ''}>
-			{#if isLoading}
-				<LoadingSpinner />
-			{:else if filteredMerchants.length === 0}
-				<div class="text-center py-12 text-text-subtle">
-					{$t('admin.merchants.noMerchants')}
-				</div>
-			{:else}
-				<div class="bg-surface shadow rounded-lg overflow-hidden">
-					<div class="overflow-x-auto">
-						<table class="min-w-full divide-y divide-border">
-							<thead class="bg-surface-1">
-								<tr>
-									<th
-										class="px-6 py-3 text-left text-xs font-medium text-text-subtle uppercase tracking-wider"
-									>
-										{$t('admin.merchants.name')}
-									</th>
-									<th
-										class="hidden md:table-cell px-6 py-3 text-left text-xs font-medium text-text-subtle uppercase tracking-wider"
-									>
-										{$t('admin.merchants.website')}
-									</th>
-									<th
-										class="hidden md:table-cell px-6 py-3 text-left text-xs font-medium text-text-subtle uppercase tracking-wider"
-									>
-										{$t('admin.merchants.createdAt')}
-									</th>
-									<th
-										class="hidden md:table-cell px-6 py-3 text-right text-xs font-medium text-text-subtle uppercase tracking-wider"
-									>
-										{$t('admin.merchants.actions')}
-									</th>
-								</tr>
-							</thead>
-							<tbody class="bg-surface divide-y divide-border">
-								{#each filteredMerchants as merchant (merchant.id)}
-									<tr
-										class="hover:bg-surface-1 transition-colors md:cursor-default cursor-pointer"
-										onclick={() => {
-											if (window.innerWidth < 768)
-												toggleExpandMerchant(merchant.id);
-										}}
-									>
-										<td
-											class="px-6 py-4 whitespace-nowrap text-sm font-medium text-text"
-										>
-											<div class="flex items-center justify-between">
-												<span class="flex items-center gap-3 min-w-0">
-													<span
-														class="w-4 h-4 rounded-full flex-shrink-0 border border-border"
-														style="background-color: {merchant.color ||
-															MERCHANT_DEFAULT_COLOR}"
-													></span>
-													<span class="truncate">{merchant.name}</span>
-												</span>
-												<svg
-													class="w-4 h-4 text-text-faint ml-2 md:hidden flex-shrink-0 transition-transform {expandedMerchantId ===
-													merchant.id
-														? 'rotate-180'
-														: ''}"
-													fill="none"
-													stroke="currentColor"
-													viewBox="0 0 24 24"
-												>
-													<path
-														stroke-linecap="round"
-														stroke-linejoin="round"
-														stroke-width="2"
-														d="M19 9l-7 7-7-7"
-													></path>
-												</svg>
-											</div>
-										</td>
-										<td
-											class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-text-subtle max-w-xs truncate"
-										>
-											{#if merchant.website}
-												<!-- eslint-disable svelte/no-navigation-without-resolve -- external merchant website URL, not an app route -->
-												<a
-													href={merchant.website}
-													target="_blank"
-													rel="noopener noreferrer"
-													class="text-accent hover:text-accent-900 transition-colors"
-													onclick={(e) => e.stopPropagation()}
-												>
-													{merchant.website}
-												</a>
-												<!-- eslint-enable svelte/no-navigation-without-resolve -->
-											{:else}
-												—
-											{/if}
-										</td>
-										<td
-											class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-text-subtle"
-										>
-											{new Date(merchant.created_at).toLocaleDateString()}
-										</td>
-										<td
-											class="hidden md:table-cell px-6 py-4 whitespace-nowrap text-right text-sm"
-										>
-											<button
-												onclick={() => toggleExpandMerchant(merchant.id)}
-												class="text-accent hover:text-accent-900 font-medium transition-colors"
-											>
-												{expandedMerchantId === merchant.id
-													? $t('common.close')
-													: $t('admin.merchants.showDetails')}
-											</button>
-										</td>
-									</tr>
-									{#if expandedMerchantId === merchant.id}
-										<tr class="bg-surface-1">
-											<td colspan="4" class="px-6 py-4">
-												<div class="space-y-3">
-													<!-- Merchant Details -->
-													<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-														{#if merchant.description}
-															<div class="md:col-span-2">
-																<span
-																	class="text-xs font-medium text-text-subtle"
-																>
-																	{$t('common.description')}:
-																</span>
-																<p class="text-sm text-text">
-																	{merchant.description}
-																</p>
-															</div>
-														{/if}
-														<div class="md:hidden">
-															<span
-																class="text-xs font-medium text-text-subtle"
-															>
-																{$t('admin.merchants.website')}:
-															</span>
-															<p class="text-sm text-text">
-																{#if merchant.website}
-																	<!-- eslint-disable svelte/no-navigation-without-resolve -- external merchant website URL, not an app route -->
-																	<a
-																		href={merchant.website}
-																		target="_blank"
-																		rel="noopener noreferrer"
-																		class="text-accent hover:text-accent-900 transition-colors break-all"
-																	>
-																		{merchant.website}
-																	</a>
-																	<!-- eslint-enable svelte/no-navigation-without-resolve -->
-																{:else}
-																	—
-																{/if}
-															</p>
-														</div>
-														<div class="md:hidden">
-															<span
-																class="text-xs font-medium text-text-subtle"
-															>
-																{$t('admin.merchants.createdAt')}:
-															</span>
-															<p class="text-sm text-text">
-																{new Date(merchant.created_at).toLocaleString()}
-															</p>
-														</div>
-														<div>
-															<span
-																class="text-xs font-medium text-text-subtle"
-															>
-																{$t('admin.merchants.id')}:
-															</span>
-															<p class="text-sm text-text font-mono break-all">
-																{merchant.id}
-															</p>
-														</div>
-														<div>
-															<span
-																class="text-xs font-medium text-text-subtle"
-															>
-																{$t('admin.merchants.color')}:
-															</span>
-															<p
-																class="text-sm text-text font-mono flex items-center gap-2"
-															>
-																<span
-																	class="w-4 h-4 rounded-full inline-block border border-border"
-																	style="background-color: {merchant.color ||
-																		MERCHANT_DEFAULT_COLOR}"
-																></span>
-																{merchant.color || '—'}
-															</p>
-														</div>
-													</div>
-
-													<!-- Actions -->
-													<div
-														class="flex flex-wrap gap-2 pt-2 border-t border-border"
-													>
-														<a
-															href={resolve(
-																`admin/merchants/${merchant.id}/edit`
-															)}
-															class="btn btn-sm btn-primary {isOffline
-																? 'opacity-50 cursor-not-allowed pointer-events-none'
-																: ''}"
-														>
-															{$t('common.edit')}
-														</a>
-														<button
-															onclick={() => (deleteTarget = merchant)}
-															disabled={isOffline}
-															class="btn btn-sm btn-ghost text-danger-600 hover:text-danger-700 {isOffline
-																? 'opacity-50 cursor-not-allowed'
-																: ''}"
-														>
-															{$t('common.delete')}
-														</button>
-													</div>
-												</div>
-											</td>
-										</tr>
-									{/if}
-								{/each}
-							</tbody>
-						</table>
-					</div>
-				</div>
-			{/if}
-		</div>
-
-		<!-- Filter Side-Panel (Desktop only, 1/4 width, sticky) -->
-		{#if showFilterMenu}
-			<div class="hidden lg:block lg:col-span-1">
-				<div class="bg-surface rounded-lg shadow-lg p-6 sticky top-4">
-					<div class="flex items-center justify-between mb-4">
-						<h3 class="text-lg font-semibold text-text">
-							{$t('common.filter')}
-						</h3>
-						<button
-							type="button"
-							onclick={() => (showFilterMenu = false)}
-							class="text-text-faint hover:text-text-muted transition-colors"
-							aria-label={$t('common.close')}
-						>
-							<svg
-								class="w-5 h-5"
-								fill="none"
-								stroke="currentColor"
-								viewBox="0 0 24 24"
-							>
-								<path
-									stroke-linecap="round"
-									stroke-linejoin="round"
-									stroke-width="2"
-									d="M6 18L18 6M6 6l12 12"
-								></path>
-							</svg>
-						</button>
-					</div>
-
-					<div class="space-y-4">
-						<div>
-							<label
-								for="sortBy"
-								class="block text-sm font-medium text-text-ink2 mb-2"
-							>
-								{$t('common.sort')}
-							</label>
-
-							<select id="sortBy" bind:value={sortBy} class="input text-sm">
-								<option value="name-asc">
-									{$t('admin.merchants.sortNameAsc')}
-								</option>
-								<option value="name-desc">
-									{$t('admin.merchants.sortNameDesc')}
-								</option>
-								<option value="newest">
-									{$t('admin.merchants.sortNewest')}
-								</option>
-								<option value="oldest">
-									{$t('admin.merchants.sortOldest')}
-								</option>
-							</select>
-						</div>
-
-						{#if hasActiveFilters}
-							<button
-								type="button"
-								onclick={() => {
-									search = '';
-									sortBy = 'name-asc';
-								}}
-								class="w-full btn btn-sm btn-ghost text-sm"
-							>
-								{$t('common.resetFilters')}
-							</button>
-						{/if}
-					</div>
-				</div>
-			</div>
 		{/if}
 	</div>
 {/if}
@@ -1516,10 +1088,7 @@
 
 			<div class="space-y-4">
 				<div>
-					<label
-						for="sortByMobile"
-						class="block text-sm font-medium text-text-ink2 mb-2"
-					>
+					<label for="sortByMobile" class="label">
 						{$t('common.sort')}
 					</label>
 

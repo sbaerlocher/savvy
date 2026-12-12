@@ -260,10 +260,8 @@
 
 	// Status badge tone — same three-way split the card list uses.
 	function badgeTone(check: CheckResult): string {
-		if (!check.enabled) return 'bg-border-soft text-text-strong';
-		return check.status === 'healthy'
-			? 'bg-success-100 text-success-800'
-			: 'bg-danger-100 text-danger-800';
+		if (!check.enabled) return 'badge-neutral';
+		return check.status === 'healthy' ? 'badge-success' : 'badge-danger';
 	}
 
 	function statusDot(check: CheckResult): string {
@@ -293,12 +291,10 @@
 {#if DESKTOP}
 	<!-- Desktop mockup: title, status pill, auto-refresh control and the
 	     service table all live inside one elevated panel. -->
-	<div
-		class="overflow-hidden rounded-4xl border border-border bg-surface shadow-panel"
-	>
-		<div class="flex items-end justify-between px-7.5 pt-6 pb-4.5">
+	<div class="panel">
+		<div class="panel-head flex items-end justify-between">
 			<div>
-				<p class="mt-0.5 text-label font-normal text-text-subtle">
+				<p class="panel-count">
 					{$t('admin.systemHealth.subtitle')}
 				</p>
 			</div>
@@ -413,113 +409,103 @@
 		{#if isLoading && !health}
 			<div class="border-t border-border-soft"><LoadingSpinner /></div>
 		{:else if health}
-			<div class="border-t border-border-soft">
-				<div
-					class="grid grid-cols-[1.4fr_2.4fr_1.4fr_1fr] border-b border-border-soft bg-surface-1 px-7.5 py-3"
-				>
-					<span class="text-section-eyebrow uppercase text-text-subtle">
-						{$t('admin.systemHealth.service')}
-					</span>
-					<span class="text-section-eyebrow uppercase text-text-subtle">
-						{$t('admin.systemHealth.details')}
-					</span>
-					<span class="text-section-eyebrow uppercase text-text-subtle">
-						{$t('admin.users.actions')}
-					</span>
-					<span
-						class="text-section-eyebrow text-right uppercase text-text-subtle"
-					>
-						{$t('admin.systemHealth.statusLabel')}
-					</span>
-				</div>
+			<div class="data-table-fit border-t border-border-soft">
+				<table class="data-table">
+					<thead>
+						<tr>
+							<th>{$t('admin.systemHealth.service')}</th>
+							<th class="col-optional">{$t('admin.systemHealth.details')}</th>
+							<th>{$t('admin.users.actions')}</th>
+							<th class="text-right">{$t('admin.systemHealth.statusLabel')}</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each serviceRows as row (row.key)}
+							<tr data-testid="health-service-row">
+								<td>
+									<span class="flex items-center gap-3">
+										<span class="icon-tile">
+											<svg
+												class="h-4.25 w-4.25 {getStatusColor(row.check)}"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="2"
+												viewBox="0 0 24 24"
+												aria-hidden="true"
+											>
+												<path
+													stroke-linecap="round"
+													stroke-linejoin="round"
+													d={row.icon}
+												/>
+											</svg>
+										</span>
+										<span class="font-semibold text-text">{row.name}</span>
+									</span>
+								</td>
 
-				{#each serviceRows as row (row.key)}
-					<div
-						data-testid="health-service-row"
-						class="grid grid-cols-[1.4fr_2.4fr_1.4fr_1fr] items-center border-b border-border-soft px-7.5 py-3.75 transition-colors hover:bg-surface-1"
-					>
-						<span class="flex items-center gap-3">
-							<span
-								class="flex h-8.5 w-8.5 flex-none items-center justify-center rounded-md border border-border-soft bg-surface-2"
-							>
-								<svg
-									class="h-4.25 w-4.25 {getStatusColor(row.check)}"
-									fill="none"
-									stroke="currentColor"
-									stroke-width="2"
-									viewBox="0 0 24 24"
-									aria-hidden="true"
+								<td
+									class="col-optional data-table-wrap {row.check.status ===
+									'unhealthy'
+										? 'text-danger-600'
+										: 'text-text-muted'}"
 								>
-									<path
-										stroke-linecap="round"
-										stroke-linejoin="round"
-										d={row.icon}
-									/>
-								</svg>
-							</span>
-							<span class="text-body font-semibold text-text">{row.name}</span>
-						</span>
+									{row.detail}
+								</td>
 
-						<span
-							class="text-label font-normal {row.check.status === 'unhealthy'
-								? 'text-danger-600'
-								: 'text-text-muted'}"
-						>
-							{row.detail}
-						</span>
-
-						<span>
-							{#if row.test && row.check.enabled}
-								{@const busy =
-									row.test === 'email' ? isSendingEmail : isSendingPush}
-								<button
-									type="button"
-									onclick={row.test === 'email' ? sendTestEmail : sendTestPush}
-									disabled={busy}
-									class="inline-flex h-8.5 items-center gap-1.5 rounded-md border border-border-field bg-surface px-3.25 text-body-sm font-semibold text-text transition-colors hover:bg-surface-1 disabled:cursor-not-allowed disabled:opacity-50"
-								>
-									{#if busy}
-										{$t('admin.systemHealth.testing')}
-									{:else}
-										<svg
-											class="h-3.75 w-3.75"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="2"
-											viewBox="0 0 24 24"
-											aria-hidden="true"
+								<td>
+									{#if row.test && row.check.enabled}
+										{@const busy =
+											row.test === 'email' ? isSendingEmail : isSendingPush}
+										<button
+											type="button"
+											onclick={row.test === 'email'
+												? sendTestEmail
+												: sendTestPush}
+											disabled={busy}
+											class="btn btn-sm btn-ghost"
 										>
-											<path
-												stroke-linecap="round"
-												stroke-linejoin="round"
-												d={ICON_SEND}
-											/>
-										</svg>
-										{row.test === 'email'
-											? $t('admin.systemHealth.sendTestEmail')
-											: $t('admin.systemHealth.sendTestPush')}
+											{#if busy}
+												{$t('admin.systemHealth.testing')}
+											{:else}
+												<svg
+													class="h-3.75 w-3.75"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="2"
+													viewBox="0 0 24 24"
+													aria-hidden="true"
+												>
+													<path
+														stroke-linecap="round"
+														stroke-linejoin="round"
+														d={ICON_SEND}
+													/>
+												</svg>
+												{row.test === 'email'
+													? $t('admin.systemHealth.sendTestEmail')
+													: $t('admin.systemHealth.sendTestPush')}
+											{/if}
+										</button>
 									{/if}
-								</button>
-							{/if}
-						</span>
+								</td>
 
-						<span class="flex justify-end">
-							<span
-								class="inline-flex flex-none items-center gap-1.5 rounded-full px-2.5 py-0.75 text-eyebrow whitespace-nowrap {badgeTone(
-									row.check
-								)}"
-							>
-								<span class="h-1.5 w-1.5 rounded-full {statusDot(row.check)}"
-								></span>
-								{getStatusLabel(row.check.status)}
-							</span>
-						</span>
-					</div>
-				{/each}
+								<td class="text-right">
+									<span class="badge gap-1.5 {badgeTone(row.check)}">
+										<span
+											class="h-1.5 w-1.5 rounded-full {statusDot(row.check)}"
+										></span>
+										{getStatusLabel(row.check.status)}
+									</span>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
 			</div>
 		{:else}
 			<div class="border-t border-border-soft px-7.5 py-6">
-				<div class="flex items-center gap-3 text-danger-800">
+				<div class="alert alert-danger">
 					<svg
 						class="h-6 w-6 text-danger-600"
 						fill="none"
@@ -1051,871 +1037,4 @@
 			{/each}
 		{/if}
 	</div>
-{:else}
-	<!-- Controls + Overall Status -->
-	<div class="flex flex-col sm:flex-row gap-3 mb-6">
-		<!-- Overall Status (left, where search bar is on other pages) -->
-		<div
-			class="sm:flex-1 flex items-center gap-3 control px-4 bg-surface border border-border-field rounded-md"
-		>
-			{#if isLoading && !health}
-				<span class="text-sm text-text-subtle">{$t('common.loading')}</span>
-			{:else if health}
-				{#if health.status === 'ready'}
-					<svg
-						class="w-5 h-5 text-success-600 shrink-0"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-						/>
-					</svg>
-					<span class="text-sm font-medium text-success-600">
-						{$t('admin.systemHealth.ready')}
-					</span>
-				{:else if health.status === 'degraded'}
-					<svg
-						class="w-5 h-5 text-warning-600 shrink-0"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-						/>
-					</svg>
-					<span class="text-sm font-medium text-warning-600">
-						{$t('admin.systemHealth.degraded')}
-					</span>
-				{:else}
-					<svg
-						class="w-5 h-5 text-danger-600 shrink-0"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"
-						/>
-					</svg>
-					<span class="text-sm font-medium text-danger-600">
-						{$t('admin.systemHealth.notReady')}
-					</span>
-				{/if}
-				{#if lastRefresh}
-					<span class="text-xs text-text-faint ml-auto">
-						{getTimeAgo(lastRefresh)}
-					</span>
-				{/if}
-			{:else}
-				<span class="text-sm text-text-faint">—</span>
-			{/if}
-		</div>
-
-		<!-- Action Buttons (right, full-width on mobile) -->
-		<div class="grid grid-cols-3 sm:flex gap-3 w-full sm:w-auto control">
-			<button
-				class="col-span-1 sm:flex-none flex items-center justify-center gap-2 h-full px-4 bg-surface border rounded-md hover:bg-surface-1 transition-colors {autoRefresh
-					? 'ring-2 ring-accent border-accent'
-					: 'border-border-field'}"
-				onclick={toggleAutoRefresh}
-				title={autoRefresh
-					? $t('admin.systemHealth.autoRefresh')
-					: $t('admin.systemHealth.paused')}
-			>
-				{#if autoRefresh}
-					<svg
-						class="w-5 h-5 text-text-muted"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-						/>
-					</svg>
-				{:else}
-					<svg
-						class="w-5 h-5 text-text-muted"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"
-						/>
-					</svg>
-				{/if}
-			</button>
-			<button
-				class="col-span-2 sm:flex-none btn btn-ghost h-full"
-				onclick={loadHealthStatus}
-				disabled={isLoading}
-			>
-				{#if isLoading}
-					{$t('admin.systemHealth.refreshing')}
-				{:else}
-					<svg
-						class="w-4 h-4"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-						/>
-					</svg>
-					{$t('admin.systemHealth.refreshNow')}
-				{/if}
-			</button>
-		</div>
-	</div>
-
-	{#if isLoading && !health}
-		<LoadingSpinner />
-	{:else if health}
-		<!-- Mobile: Card List -->
-		<div class="md:hidden bg-surface shadow rounded-lg divide-y divide-border">
-			<!-- Database -->
-			<button
-				class="w-full px-4 py-3 flex items-center gap-3 text-left"
-				onclick={() => toggleService('database')}
-			>
-				<div class={getStatusColor(health.checks.database)}>
-					<svg
-						class="w-5 h-5"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"
-						/>
-					</svg>
-				</div>
-				<span class="text-sm font-medium text-text flex-1">
-					{$t('admin.systemHealth.database')}
-				</span>
-				<span
-					class="px-2 py-1 text-xs font-medium rounded-full {health.checks
-						.database.enabled
-						? health.checks.database.status === 'healthy'
-							? 'bg-success-100 text-success-800'
-							: 'bg-danger-100 text-danger-800'
-						: 'bg-border-soft text-text-strong'}"
-				>
-					{getStatusLabel(health.checks.database.status)}
-				</span>
-				<svg
-					class="w-4 h-4 text-text-faint transition-transform {expandedService ===
-					'database'
-						? 'rotate-180'
-						: ''}"
-					fill="none"
-					stroke="currentColor"
-					viewBox="0 0 24 24"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M19 9l-7 7-7-7"
-					/>
-				</svg>
-			</button>
-			{#if expandedService === 'database'}
-				<div class="px-4 py-3 bg-surface-1 text-sm text-text-muted">
-					{#if health.checks.database.error}
-						<span class="text-danger-600">{health.checks.database.error}</span>
-					{:else if health.checks.database.latency_ms !== undefined}
-						{$t('admin.systemHealth.latency').replace(
-							'{ms}',
-							health.checks.database.latency_ms.toString()
-						)}
-					{:else if !health.checks.database.enabled}
-						{$t('admin.systemHealth.notConfiguredDesc')}
-					{:else}
-						{$t('admin.systemHealth.criticalService')}
-					{/if}
-				</div>
-			{/if}
-
-			<!-- SMTP -->
-			<button
-				class="w-full px-4 py-3 flex items-center gap-3 text-left"
-				onclick={() => toggleService('smtp')}
-			>
-				<div class={getStatusColor(health.checks.smtp)}>
-					<svg
-						class="w-5 h-5"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-						/>
-					</svg>
-				</div>
-				<span class="text-sm font-medium text-text flex-1">
-					{$t('admin.systemHealth.smtp')}
-				</span>
-				<span
-					class="px-2 py-1 text-xs font-medium rounded-full {health.checks.smtp
-						.enabled
-						? health.checks.smtp.status === 'healthy'
-							? 'bg-success-100 text-success-800'
-							: 'bg-danger-100 text-danger-800'
-						: 'bg-border-soft text-text-strong'}"
-				>
-					{getStatusLabel(health.checks.smtp.status)}
-				</span>
-				<svg
-					class="w-4 h-4 text-text-faint transition-transform {expandedService ===
-					'smtp'
-						? 'rotate-180'
-						: ''}"
-					fill="none"
-					stroke="currentColor"
-					viewBox="0 0 24 24"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M19 9l-7 7-7-7"
-					/>
-				</svg>
-			</button>
-			{#if expandedService === 'smtp'}
-				<div class="px-4 py-3 bg-surface-1 space-y-3">
-					<div class="text-sm text-text-muted">
-						{#if health.checks.smtp.error}
-							<span class="text-danger-600">{health.checks.smtp.error}</span>
-						{:else if !health.checks.smtp.enabled}
-							{$t('admin.systemHealth.emailDisabled')}
-						{/if}
-					</div>
-					{#if health.checks.smtp.enabled}
-						<button
-							class="btn btn-sm btn-ghost w-full"
-							onclick={sendTestEmail}
-							disabled={isSendingEmail}
-						>
-							{#if isSendingEmail}
-								{$t('admin.systemHealth.testing')}
-							{:else}
-								<svg
-									class="w-4 h-4"
-									fill="none"
-									stroke="currentColor"
-									viewBox="0 0 24 24"
-								>
-									<path
-										stroke-linecap="round"
-										stroke-linejoin="round"
-										stroke-width="2"
-										d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
-									/>
-								</svg>
-								{$t('admin.systemHealth.sendTestEmail')}
-							{/if}
-						</button>
-					{/if}
-				</div>
-			{/if}
-
-			<!-- OAuth -->
-			<button
-				class="w-full px-4 py-3 flex items-center gap-3 text-left"
-				onclick={() => toggleService('oauth')}
-			>
-				<div class={getStatusColor(health.checks.oauth)}>
-					<svg
-						class="w-5 h-5"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
-						/>
-					</svg>
-				</div>
-				<span class="text-sm font-medium text-text flex-1">
-					{$t('admin.systemHealth.oauth')}
-				</span>
-				<span
-					class="px-2 py-1 text-xs font-medium rounded-full {health.checks.oauth
-						.enabled
-						? health.checks.oauth.status === 'healthy'
-							? 'bg-success-100 text-success-800'
-							: 'bg-danger-100 text-danger-800'
-						: 'bg-border-soft text-text-strong'}"
-				>
-					{getStatusLabel(health.checks.oauth.status)}
-				</span>
-				<svg
-					class="w-4 h-4 text-text-faint transition-transform {expandedService ===
-					'oauth'
-						? 'rotate-180'
-						: ''}"
-					fill="none"
-					stroke="currentColor"
-					viewBox="0 0 24 24"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M19 9l-7 7-7-7"
-					/>
-				</svg>
-			</button>
-			{#if expandedService === 'oauth'}
-				<div class="px-4 py-3 bg-surface-1 text-sm text-text-muted">
-					{#if health.checks.oauth.error}
-						<span class="text-danger-600">{health.checks.oauth.error}</span>
-					{:else if health.checks.oauth.enabled}
-						{$t('admin.systemHealth.oauthConnectivity')}
-					{:else}
-						{$t('admin.systemHealth.oauthDisabled')}
-					{/if}
-				</div>
-			{/if}
-
-			<!-- VAPID (Push) -->
-			<button
-				class="w-full px-4 py-3 flex items-center gap-3 text-left"
-				onclick={() => toggleService('vapid')}
-			>
-				<div class={getStatusColor(health.checks.vapid)}>
-					<svg
-						class="w-5 h-5"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-						/>
-					</svg>
-				</div>
-				<span class="text-sm font-medium text-text flex-1">
-					{$t('admin.systemHealth.pushNotifications')}
-				</span>
-				<span
-					class="px-2 py-1 text-xs font-medium rounded-full {health.checks.vapid
-						.enabled
-						? health.checks.vapid.status === 'healthy'
-							? 'bg-success-100 text-success-800'
-							: 'bg-danger-100 text-danger-800'
-						: 'bg-border-soft text-text-strong'}"
-				>
-					{getStatusLabel(health.checks.vapid.status)}
-				</span>
-				<svg
-					class="w-4 h-4 text-text-faint transition-transform {expandedService ===
-					'vapid'
-						? 'rotate-180'
-						: ''}"
-					fill="none"
-					stroke="currentColor"
-					viewBox="0 0 24 24"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M19 9l-7 7-7-7"
-					/>
-				</svg>
-			</button>
-			{#if expandedService === 'vapid'}
-				<div class="px-4 py-3 bg-surface-1 space-y-3">
-					<div class="text-sm text-text-muted">
-						{#if health.checks.vapid.error}
-							<span class="text-danger-600">{health.checks.vapid.error}</span>
-						{:else if !health.checks.vapid.enabled}
-							{$t('admin.systemHealth.pushDisabled')}
-						{/if}
-					</div>
-					{#if health.checks.vapid.enabled}
-						<button
-							class="btn btn-sm btn-ghost w-full"
-							onclick={sendTestPush}
-							disabled={isSendingPush}
-						>
-							{#if isSendingPush}
-								{$t('admin.systemHealth.testing')}
-							{:else}
-								<svg
-									class="w-4 h-4"
-									fill="none"
-									stroke="currentColor"
-									viewBox="0 0 24 24"
-								>
-									<path
-										stroke-linecap="round"
-										stroke-linejoin="round"
-										stroke-width="2"
-										d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
-									/>
-								</svg>
-								{$t('admin.systemHealth.sendTestPush')}
-							{/if}
-						</button>
-					{/if}
-				</div>
-			{/if}
-
-			<!-- TOTP (2FA) -->
-			<button
-				class="w-full px-4 py-3 flex items-center gap-3 text-left"
-				onclick={() => toggleService('totp')}
-			>
-				<div class={getStatusColor(health.checks.totp_encryption)}>
-					<svg
-						class="w-5 h-5"
-						fill="none"
-						stroke="currentColor"
-						viewBox="0 0 24 24"
-					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-						/>
-					</svg>
-				</div>
-				<span class="text-sm font-medium text-text flex-1">
-					{$t('admin.systemHealth.totp')}
-				</span>
-				<span
-					class="px-2 py-1 text-xs font-medium rounded-full {health.checks
-						.totp_encryption.enabled
-						? health.checks.totp_encryption.status === 'healthy'
-							? 'bg-success-100 text-success-800'
-							: 'bg-danger-100 text-danger-800'
-						: 'bg-border-soft text-text-strong'}"
-				>
-					{getStatusLabel(health.checks.totp_encryption.status)}
-				</span>
-				<svg
-					class="w-4 h-4 text-text-faint transition-transform {expandedService ===
-					'totp'
-						? 'rotate-180'
-						: ''}"
-					fill="none"
-					stroke="currentColor"
-					viewBox="0 0 24 24"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M19 9l-7 7-7-7"
-					/>
-				</svg>
-			</button>
-			{#if expandedService === 'totp'}
-				<div class="px-4 py-3 bg-surface-1 text-sm text-text-muted">
-					{#if health.checks.totp_encryption.error}
-						<span class="text-danger-600">
-							{health.checks.totp_encryption.error}
-						</span>
-					{:else if health.checks.totp_encryption.enabled}
-						{$t('admin.systemHealth.encryptionValid')}
-					{:else}
-						{$t('admin.systemHealth.totpDisabled')}
-					{/if}
-				</div>
-			{/if}
-		</div>
-
-		<!-- Desktop: Table -->
-		<div class="hidden md:block bg-surface shadow rounded-lg overflow-hidden">
-			<table class="min-w-full divide-y divide-border">
-				<thead class="bg-surface-1">
-					<tr>
-						<th
-							class="px-6 py-3 text-left text-xs font-medium text-text-subtle uppercase tracking-wider"
-						>
-							{$t('admin.systemHealth.service')}
-						</th>
-						<th
-							class="px-6 py-3 text-left text-xs font-medium text-text-subtle uppercase tracking-wider"
-						>
-							{$t('admin.systemHealth.details')}
-						</th>
-						<th
-							class="px-6 py-3 text-right text-xs font-medium text-text-subtle uppercase tracking-wider"
-						>
-							{$t('admin.users.actions')}
-						</th>
-						<th
-							class="px-6 py-3 text-right text-xs font-medium text-text-subtle uppercase tracking-wider"
-						>
-							{$t('admin.systemHealth.statusLabel')}
-						</th>
-					</tr>
-				</thead>
-				<tbody class="bg-surface divide-y divide-border">
-					<!-- Database -->
-					<tr class="hover:bg-surface-1 transition-colors">
-						<td class="px-6 py-4 whitespace-nowrap">
-							<div class="flex items-center gap-3">
-								<div class={getStatusColor(health.checks.database)}>
-									<svg
-										class="w-5 h-5"
-										fill="none"
-										stroke="currentColor"
-										viewBox="0 0 24 24"
-									>
-										<path
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											stroke-width="2"
-											d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"
-										/>
-									</svg>
-								</div>
-								<span class="text-sm font-medium text-text">
-									{$t('admin.systemHealth.database')}
-								</span>
-							</div>
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-sm text-text-subtle">
-							{#if health.checks.database.error}
-								<span class="text-danger-600">
-									{health.checks.database.error}
-								</span>
-							{:else if health.checks.database.latency_ms !== undefined}
-								{$t('admin.systemHealth.latency').replace(
-									'{ms}',
-									health.checks.database.latency_ms.toString()
-								)}
-							{:else if !health.checks.database.enabled}
-								{$t('admin.systemHealth.notConfiguredDesc')}
-							{:else}
-								{$t('admin.systemHealth.criticalService')}
-							{/if}
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-right"></td>
-						<td class="px-6 py-4 whitespace-nowrap text-right">
-							<span
-								class="px-2 py-1 text-xs font-medium rounded-full {health.checks
-									.database.enabled
-									? health.checks.database.status === 'healthy'
-										? 'bg-success-100 text-success-800'
-										: 'bg-danger-100 text-danger-800'
-									: 'bg-border-soft text-text-strong'}"
-							>
-								{getStatusLabel(health.checks.database.status)}
-							</span>
-						</td>
-					</tr>
-
-					<!-- SMTP -->
-					<tr class="hover:bg-surface-1 transition-colors">
-						<td class="px-6 py-4 whitespace-nowrap">
-							<div class="flex items-center gap-3">
-								<div class={getStatusColor(health.checks.smtp)}>
-									<svg
-										class="w-5 h-5"
-										fill="none"
-										stroke="currentColor"
-										viewBox="0 0 24 24"
-									>
-										<path
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											stroke-width="2"
-											d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"
-										/>
-									</svg>
-								</div>
-								<span class="text-sm font-medium text-text">
-									{$t('admin.systemHealth.smtp')}
-								</span>
-							</div>
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-sm text-text-subtle">
-							{#if health.checks.smtp.error}
-								<span class="text-danger-600">{health.checks.smtp.error}</span>
-							{:else if !health.checks.smtp.enabled}
-								{$t('admin.systemHealth.emailDisabled')}
-							{/if}
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-right">
-							{#if health.checks.smtp.enabled}
-								<button
-									class="btn btn-sm btn-ghost"
-									onclick={sendTestEmail}
-									disabled={isSendingEmail}
-								>
-									{#if isSendingEmail}
-										{$t('admin.systemHealth.testing')}
-									{:else}
-										<svg
-											class="w-4 h-4"
-											fill="none"
-											stroke="currentColor"
-											viewBox="0 0 24 24"
-										>
-											<path
-												stroke-linecap="round"
-												stroke-linejoin="round"
-												stroke-width="2"
-												d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
-											/>
-										</svg>
-										{$t('admin.systemHealth.sendTestEmail')}
-									{/if}
-								</button>
-							{/if}
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-right">
-							<span
-								class="px-2 py-1 text-xs font-medium rounded-full {health.checks
-									.smtp.enabled
-									? health.checks.smtp.status === 'healthy'
-										? 'bg-success-100 text-success-800'
-										: 'bg-danger-100 text-danger-800'
-									: 'bg-border-soft text-text-strong'}"
-							>
-								{getStatusLabel(health.checks.smtp.status)}
-							</span>
-						</td>
-					</tr>
-
-					<!-- OAuth -->
-					<tr class="hover:bg-surface-1 transition-colors">
-						<td class="px-6 py-4 whitespace-nowrap">
-							<div class="flex items-center gap-3">
-								<div class={getStatusColor(health.checks.oauth)}>
-									<svg
-										class="w-5 h-5"
-										fill="none"
-										stroke="currentColor"
-										viewBox="0 0 24 24"
-									>
-										<path
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											stroke-width="2"
-											d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
-										/>
-									</svg>
-								</div>
-								<span class="text-sm font-medium text-text">
-									{$t('admin.systemHealth.oauth')}
-								</span>
-							</div>
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-sm text-text-subtle">
-							{#if health.checks.oauth.error}
-								<span class="text-danger-600">{health.checks.oauth.error}</span>
-							{:else if health.checks.oauth.enabled}
-								{$t('admin.systemHealth.oauthConnectivity')}
-							{:else}
-								{$t('admin.systemHealth.oauthDisabled')}
-							{/if}
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-right"></td>
-						<td class="px-6 py-4 whitespace-nowrap text-right">
-							<span
-								class="px-2 py-1 text-xs font-medium rounded-full {health.checks
-									.oauth.enabled
-									? health.checks.oauth.status === 'healthy'
-										? 'bg-success-100 text-success-800'
-										: 'bg-danger-100 text-danger-800'
-									: 'bg-border-soft text-text-strong'}"
-							>
-								{getStatusLabel(health.checks.oauth.status)}
-							</span>
-						</td>
-					</tr>
-
-					<!-- VAPID (Push) -->
-					<tr class="hover:bg-surface-1 transition-colors">
-						<td class="px-6 py-4 whitespace-nowrap">
-							<div class="flex items-center gap-3">
-								<div class={getStatusColor(health.checks.vapid)}>
-									<svg
-										class="w-5 h-5"
-										fill="none"
-										stroke="currentColor"
-										viewBox="0 0 24 24"
-									>
-										<path
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											stroke-width="2"
-											d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-										/>
-									</svg>
-								</div>
-								<span class="text-sm font-medium text-text">
-									{$t('admin.systemHealth.pushNotifications')}
-								</span>
-							</div>
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-sm text-text-subtle">
-							{#if health.checks.vapid.error}
-								<span class="text-danger-600">{health.checks.vapid.error}</span>
-							{:else if !health.checks.vapid.enabled}
-								{$t('admin.systemHealth.pushDisabled')}
-							{/if}
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-right">
-							{#if health.checks.vapid.enabled}
-								<button
-									class="btn btn-sm btn-ghost"
-									onclick={sendTestPush}
-									disabled={isSendingPush}
-								>
-									{#if isSendingPush}
-										{$t('admin.systemHealth.testing')}
-									{:else}
-										<svg
-											class="w-4 h-4"
-											fill="none"
-											stroke="currentColor"
-											viewBox="0 0 24 24"
-										>
-											<path
-												stroke-linecap="round"
-												stroke-linejoin="round"
-												stroke-width="2"
-												d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
-											/>
-										</svg>
-										{$t('admin.systemHealth.sendTestPush')}
-									{/if}
-								</button>
-							{/if}
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-right">
-							<span
-								class="px-2 py-1 text-xs font-medium rounded-full {health.checks
-									.vapid.enabled
-									? health.checks.vapid.status === 'healthy'
-										? 'bg-success-100 text-success-800'
-										: 'bg-danger-100 text-danger-800'
-									: 'bg-border-soft text-text-strong'}"
-							>
-								{getStatusLabel(health.checks.vapid.status)}
-							</span>
-						</td>
-					</tr>
-
-					<!-- TOTP (2FA) -->
-					<tr class="hover:bg-surface-1 transition-colors">
-						<td class="px-6 py-4 whitespace-nowrap">
-							<div class="flex items-center gap-3">
-								<div class={getStatusColor(health.checks.totp_encryption)}>
-									<svg
-										class="w-5 h-5"
-										fill="none"
-										stroke="currentColor"
-										viewBox="0 0 24 24"
-									>
-										<path
-											stroke-linecap="round"
-											stroke-linejoin="round"
-											stroke-width="2"
-											d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"
-										/>
-									</svg>
-								</div>
-								<span class="text-sm font-medium text-text">
-									{$t('admin.systemHealth.totp')}
-								</span>
-							</div>
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-sm text-text-subtle">
-							{#if health.checks.totp_encryption.error}
-								<span class="text-danger-600">
-									{health.checks.totp_encryption.error}
-								</span>
-							{:else if health.checks.totp_encryption.enabled}
-								{$t('admin.systemHealth.encryptionValid')}
-							{:else}
-								{$t('admin.systemHealth.totpDisabled')}
-							{/if}
-						</td>
-						<td class="px-6 py-4 whitespace-nowrap text-right"></td>
-						<td class="px-6 py-4 whitespace-nowrap text-right">
-							<span
-								class="px-2 py-1 text-xs font-medium rounded-full {health.checks
-									.totp_encryption.enabled
-									? health.checks.totp_encryption.status === 'healthy'
-										? 'bg-success-100 text-success-800'
-										: 'bg-danger-100 text-danger-800'
-									: 'bg-border-soft text-text-strong'}"
-							>
-								{getStatusLabel(health.checks.totp_encryption.status)}
-							</span>
-						</td>
-					</tr>
-				</tbody>
-			</table>
-		</div>
-	{:else}
-		<!-- Error State -->
-		<div class="bg-danger-50 border border-danger-200 rounded-lg p-4">
-			<div class="flex items-center gap-3">
-				<svg
-					class="w-6 h-6 text-danger-600"
-					fill="none"
-					stroke="currentColor"
-					viewBox="0 0 24 24"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-					/>
-				</svg>
-				<span class="text-danger-800">
-					{$t('admin.systemHealth.loadErrorRetry')}
-				</span>
-			</div>
-		</div>
-	{/if}
 {/if}
