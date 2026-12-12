@@ -1056,7 +1056,7 @@
 	<div class="flex flex-col sm:flex-row gap-3 mb-6">
 		<!-- Overall Status (left, where search bar is on other pages) -->
 		<div
-			class="sm:flex-1 flex items-center gap-3 control px-4 bg-white border border-border-field rounded-md"
+			class="sm:flex-1 flex items-center gap-3 control px-4 bg-surface border border-border-field rounded-md"
 		>
 			{#if isLoading && !health}
 				<span class="text-sm text-text-subtle">{$t('common.loading')}</span>
@@ -1126,7 +1126,7 @@
 		<!-- Action Buttons (right, full-width on mobile) -->
 		<div class="grid grid-cols-3 sm:flex gap-3 w-full sm:w-auto control">
 			<button
-				class="col-span-1 sm:flex-none flex items-center justify-center gap-2 h-full px-4 bg-white border rounded-md hover:bg-surface-1 transition-colors {autoRefresh
+				class="col-span-1 sm:flex-none flex items-center justify-center gap-2 h-full px-4 bg-surface border rounded-md hover:bg-surface-1 transition-colors {autoRefresh
 					? 'ring-2 ring-accent border-accent'
 					: 'border-border-field'}"
 				onclick={toggleAutoRefresh}
@@ -1195,7 +1195,7 @@
 		<LoadingSpinner />
 	{:else if health}
 		<!-- Mobile: Card List -->
-		<div class="md:hidden bg-white shadow rounded-lg divide-y divide-border">
+		<div class="md:hidden bg-surface shadow rounded-lg divide-y divide-border">
 			<!-- Database -->
 			<button
 				class="w-full px-4 py-3 flex items-center gap-3 text-left"
@@ -1567,7 +1567,7 @@
 		</div>
 
 		<!-- Desktop: Table -->
-		<div class="hidden md:block bg-white shadow rounded-lg overflow-hidden">
+		<div class="hidden md:block bg-surface shadow rounded-lg overflow-hidden">
 			<table class="min-w-full divide-y divide-border">
 				<thead class="bg-surface-1">
 					<tr>
@@ -1593,7 +1593,7 @@
 						</th>
 					</tr>
 				</thead>
-				<tbody class="bg-white divide-y divide-border">
+				<tbody class="bg-surface divide-y divide-border">
 					<!-- Database -->
 					<tr class="hover:bg-surface-1 transition-colors">
 						<td class="px-6 py-4 whitespace-nowrap">

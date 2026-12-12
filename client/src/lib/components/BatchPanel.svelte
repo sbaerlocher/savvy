@@ -99,7 +99,7 @@
 
 <!-- Desktop Side-Panel -->
 <div class="hidden lg:block lg:col-span-1">
-	<div class="bg-white rounded-xl shadow-card sticky top-4 overflow-hidden">
+	<div class="bg-surface rounded-xl shadow-card sticky top-4 overflow-hidden">
 		<!-- Header -->
 		<div class="px-5 py-4 bg-surface-1/80 border-b border-border-soft">
 			<div class="flex items-center justify-between">
@@ -123,7 +123,7 @@
 				</div>
 				<div class="flex items-center gap-2.5">
 					<span
-						class="text-xs text-text-subtle bg-white px-2.5 py-1 rounded-full border border-border tabular-nums"
+						class="text-xs text-text-subtle bg-surface px-2.5 py-1 rounded-full border border-border tabular-nums"
 					>
 						{selectedCount} / {totalCount}
 					</span>
@@ -349,7 +349,7 @@
 		? 'liquid-glass-surface mx-4 rounded-full batch-panel-floating'
 		: platform === 'android'
 			? 'batch-panel-android bg-m3-surface-container border-t border-border'
-			: 'bottom-16 sm:bottom-0 bg-white border-t border-border shadow-[var(--shadow-batch)]'}"
+			: 'bottom-16 sm:bottom-0 bg-surface border-t border-border shadow-[var(--shadow-batch)]'}"
 	style={platform === 'ios'
 		? ''
 		: 'padding-bottom: env(safe-area-inset-bottom);'}

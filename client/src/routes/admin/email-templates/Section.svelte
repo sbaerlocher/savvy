@@ -423,7 +423,7 @@
 	<!-- Controls Row: Language Selector -->
 	<div class="flex flex-col sm:flex-row gap-3 mb-6">
 		<div
-			class="sm:flex-1 flex items-center gap-3 control px-4 bg-white border border-border-field rounded-md"
+			class="sm:flex-1 flex items-center gap-3 control px-4 bg-surface border border-border-field rounded-md"
 		>
 			<svg
 				class="w-5 h-5 text-text-faint shrink-0"
@@ -454,7 +454,7 @@
 	</div>
 
 	<!-- Mobile: Card List -->
-	<div class="md:hidden bg-white shadow rounded-lg divide-y divide-border">
+	<div class="md:hidden bg-surface shadow rounded-lg divide-y divide-border">
 		{#each templates as template (template.id)}
 			<button
 				class="w-full px-4 py-3 flex items-center gap-3 text-left"
@@ -528,7 +528,7 @@
 	</div>
 
 	<!-- Desktop: Table -->
-	<div class="hidden md:block bg-white shadow rounded-lg overflow-hidden">
+	<div class="hidden md:block bg-surface shadow rounded-lg overflow-hidden">
 		<table class="min-w-full divide-y divide-border">
 			<thead class="bg-surface-1">
 				<tr>
@@ -549,7 +549,7 @@
 					</th>
 				</tr>
 			</thead>
-			<tbody class="bg-white divide-y divide-border">
+			<tbody class="bg-surface divide-y divide-border">
 				{#each templates as template (template.id)}
 					<tr class="hover:bg-surface-1 transition-colors">
 						<td class="px-6 py-4 whitespace-nowrap">

@@ -70,7 +70,7 @@
 		<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 			<!-- Left column: Status Content (2/3 width) -->
 			<div class="lg:col-span-2">
-				<div class="bg-white rounded-lg shadow-lg p-6 sm:p-8">
+				<div class="bg-surface rounded-lg shadow-lg p-6 sm:p-8">
 					<div class="mb-8 flex items-center gap-4">
 						<img src="/logo.png" alt="Savvy Logo" class="h-12 sm:h-16" />
 						<h1 class="text-2xl font-bold text-text">
@@ -172,7 +172,7 @@
 
 			<!-- Right column: Information (1/3 width) -->
 			<div class="lg:col-span-1">
-				<div class="bg-white rounded-lg shadow-lg p-6">
+				<div class="bg-surface rounded-lg shadow-lg p-6">
 					<h2 class="text-xl font-bold text-text mb-4">
 						{unsubType === 'reminders'
 							? tr('unsubscribe.infoTitleReminders')

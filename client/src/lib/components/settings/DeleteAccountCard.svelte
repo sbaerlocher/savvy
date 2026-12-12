@@ -86,7 +86,7 @@
 	}
 </script>
 
-<div class="rounded-xl border-2 border-danger-200 bg-white p-6">
+<div class="rounded-xl border-2 border-danger-200 bg-surface p-6">
 	<h3 class="mb-1.5 text-subheading font-semibold text-danger-600">
 		{$t('settings.dangerZone.title')}
 	</h3>
@@ -112,7 +112,7 @@
 		onclick={handleBackdropClick}
 		onkeydown={handleModalKeydown}
 	>
-		<div class="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
+		<div class="w-full max-w-md rounded-lg bg-surface p-6 shadow-xl">
 			<h3
 				id="delete-modal-title"
 				class="mb-2 text-heading font-semibold text-danger-600"

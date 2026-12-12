@@ -421,7 +421,7 @@
 															{$t('admin.auditLog.resourceData')}:
 														</span>
 														<div
-															class="overflow-x-auto rounded border border-border bg-white p-3 text-xs"
+															class="overflow-x-auto rounded border border-border bg-surface p-3 text-xs"
 														>
 															<pre
 																class="whitespace-pre-wrap text-text-ink2">{formatResourceData(
@@ -521,7 +521,7 @@
 		<!-- Filter Side-Panel (Desktop only, 1/4 width, sticky) -->
 		{#if showFilterMenu}
 			<div class="hidden lg:block lg:col-span-1">
-				<div class="bg-white rounded-lg shadow-lg p-6 sticky top-4">
+				<div class="bg-surface rounded-lg shadow-lg p-6 sticky top-4">
 					<div class="flex items-center justify-between mb-4">
 						<h3 class="text-lg font-semibold text-text">
 							{$t('common.filter')}
@@ -1112,7 +1112,7 @@
 				type="text"
 				bind:value={search}
 				placeholder={$t('admin.auditLog.searchInData')}
-				class="input bg-white"
+				class="input bg-surface"
 			/>
 		</div>
 
@@ -1123,7 +1123,7 @@
 				e.stopPropagation();
 				showFilterMenu = !showFilterMenu;
 			}}
-			class="flex items-center justify-center gap-2 control px-4 bg-white border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
+			class="flex items-center justify-center gap-2 control px-4 bg-surface border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
 			title={$t('common.filter')}
 			aria-label={$t('common.filter')}
 			aria-expanded={showFilterMenu}
@@ -1158,7 +1158,7 @@
 			{:else if logs.length === 0}
 				<EmptyState title={$t('admin.auditLog.noLogs')} />
 			{:else}
-				<div class="bg-white shadow rounded-lg overflow-hidden">
+				<div class="bg-surface shadow rounded-lg overflow-hidden">
 					<div class="overflow-x-auto">
 						<table class="min-w-full divide-y divide-border">
 							<thead class="bg-surface-1">
@@ -1190,7 +1190,7 @@
 									</th>
 								</tr>
 							</thead>
-							<tbody class="bg-white divide-y divide-border">
+							<tbody class="bg-surface divide-y divide-border">
 								{#each logs as log (log.id)}
 									<tr
 										class="hover:bg-surface-1 transition-colors md:cursor-default cursor-pointer"
@@ -1345,7 +1345,7 @@
 															{$t('admin.auditLog.resourceData')}:
 														</span>
 														<div
-															class="bg-white p-3 rounded border border-border text-xs overflow-x-auto"
+															class="bg-surface p-3 rounded border border-border text-xs overflow-x-auto"
 														>
 															<pre
 																class="whitespace-pre-wrap text-text-ink2">{formatResourceData(
@@ -1445,7 +1445,7 @@
 		<!-- Filter Side-Panel (Desktop only, 1/4 width, sticky) -->
 		{#if showFilterMenu}
 			<div class="hidden lg:block lg:col-span-1">
-				<div class="bg-white rounded-lg shadow-lg p-6 sticky top-4">
+				<div class="bg-surface rounded-lg shadow-lg p-6 sticky top-4">
 					<div class="flex items-center justify-between mb-4">
 						<h3 class="text-lg font-semibold text-text">
 							{$t('common.filter')}

@@ -267,7 +267,7 @@
 			? 'rounded-m3-lg bg-m3-card overflow-hidden'
 			: IS_IOS
 				? 'relative overflow-hidden rounded-[var(--radius-inset)] bg-surface'
-				: 'overflow-hidden rounded-xl border border-border/80 bg-white'
+				: 'overflow-hidden rounded-xl border border-border/80 bg-surface'
 	);
 	const viewCardStyle = $derived(
 		IS_IOS && kind === 'gift_card'
@@ -278,10 +278,10 @@
 		isAndroid
 			? 'rounded-m3-lg bg-m3-card overflow-hidden'
 			: IS_DESKTOP
-				? 'overflow-hidden rounded-2xl border border-border bg-white p-7'
+				? 'overflow-hidden rounded-2xl border border-border bg-surface p-7'
 				: IS_IOS
 					? 'overflow-hidden rounded-[var(--radius-inset)] bg-surface'
-					: 'overflow-hidden rounded-xl border border-border bg-white'
+					: 'overflow-hidden rounded-xl border border-border bg-surface'
 	);
 
 	const statusBadge = $derived(

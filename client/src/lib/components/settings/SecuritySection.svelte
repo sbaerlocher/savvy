@@ -81,7 +81,7 @@
 
 <div class="space-y-6">
 	<!-- Account Info + Email Verification -->
-	<div class="overflow-hidden rounded-xl border border-border bg-white p-6">
+	<div class="overflow-hidden rounded-xl border border-border bg-surface p-6">
 		<h3 class="text-lg font-semibold text-text mb-4">
 			{tr('settings.account.title')}
 		</h3>
@@ -193,7 +193,7 @@
 	     Placed right after the account card on all viewports. -->
 	<a
 		href={resolve('security')}
-		class="group flex items-center gap-4 rounded-xl border border-border bg-white p-6 transition hover:border-border-field"
+		class="group flex items-center gap-4 rounded-xl border border-border bg-surface p-6 transition hover:border-border-field"
 	>
 		<div
 			class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-border-soft text-text-subtle"
@@ -240,7 +240,7 @@
 	<!-- Link to the notification preferences page. -->
 	<a
 		href={resolve('notifications/settings')}
-		class="group flex items-center gap-4 rounded-xl border border-border bg-white p-6 transition hover:border-border-field"
+		class="group flex items-center gap-4 rounded-xl border border-border bg-surface p-6 transition hover:border-border-field"
 	>
 		<div
 			class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-border-soft text-text-subtle"
@@ -285,7 +285,7 @@
 	</a>
 
 	<!-- Data Export -->
-	<div class="overflow-hidden rounded-xl border border-border bg-white p-6">
+	<div class="overflow-hidden rounded-xl border border-border bg-surface p-6">
 		<h3 class="text-lg font-semibold text-text mb-2">
 			{tr('settings.export.title')}
 		</h3>

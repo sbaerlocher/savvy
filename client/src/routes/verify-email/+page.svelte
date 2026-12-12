@@ -84,7 +84,7 @@
 
 <div class="min-h-screen py-12 px-4 sm:px-6 lg:px-8">
 	<div class="max-w-md mx-auto">
-		<div class="bg-white rounded-lg shadow-lg p-6 sm:p-8">
+		<div class="bg-surface rounded-lg shadow-lg p-6 sm:p-8">
 			<div class="mb-8 flex items-center gap-4">
 				<img src="/logo.png" alt="Savvy Logo" class="h-12 sm:h-16" />
 				<h1 class="text-2xl font-bold text-text">

@@ -130,7 +130,7 @@
 			<div
 				class={IS_ANDROID
 					? 'm3-filled-form rounded-m3-lg bg-m3-card border border-border p-4'
-					: 'bg-white rounded-lg shadow-lg p-6'}
+					: 'bg-surface rounded-lg shadow-lg p-6'}
 			>
 				<!-- Form -->
 				<form
@@ -319,7 +319,7 @@
 			<div
 				class={IS_ANDROID
 					? 'rounded-m3-lg bg-m3-card border border-border p-5'
-					: 'bg-white rounded-lg shadow-lg p-6'}
+					: 'bg-surface rounded-lg shadow-lg p-6'}
 			>
 				<h2 class="text-xl font-bold text-text mb-4">
 					{$t('admin.merchants.title')}
@@ -400,7 +400,7 @@
 		aria-modal="true"
 		aria-labelledby="delete-merchant-dialog-title"
 	>
-		<div class="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+		<div class="bg-surface rounded-lg shadow-xl max-w-md w-full p-6">
 			<div class="flex items-start mb-4">
 				<div class="flex-shrink-0 mr-3">
 					<svg

@@ -148,7 +148,7 @@
 		filterShowAll = false,
 		desktopChrome = false,
 		inlineTypeToolbar = false,
-		// eslint-disable-next-line no-useless-assignment -- write-only bindable, read by the page
+		 
 		headerEyebrow = $bindable(''),
 		selectMode = $bindable(false),
 		showFilterMenu = $bindable(false),
@@ -1090,7 +1090,7 @@
 		type="button"
 		onclick={toggleSelectMode}
 		disabled={isOffline}
-		class="flex items-center justify-center gap-2 control px-4 bg-white border hover:bg-surface-1 transition-colors disabled:opacity-50 disabled:cursor-not-allowed {DESKTOP_CHROME
+		class="flex items-center justify-center gap-2 control px-4 bg-surface border hover:bg-surface-1 transition-colors disabled:opacity-50 disabled:cursor-not-allowed {DESKTOP_CHROME
 			? 'rounded-lg'
 			: 'rounded-md'} {selectMode
 			? `ring-2 ring-accent border-accent${DESKTOP_CHROME ? ' text-accent-hover' : ''}`
@@ -1108,7 +1108,7 @@
 			e.stopPropagation();
 			showFilterMenu = !showFilterMenu;
 		}}
-		class="flex items-center justify-center gap-2 control px-4 bg-white border hover:bg-surface-1 transition-colors relative {DESKTOP_CHROME
+		class="flex items-center justify-center gap-2 control px-4 bg-surface border hover:bg-surface-1 transition-colors relative {DESKTOP_CHROME
 			? 'rounded-lg'
 			: 'rounded-md'} {hasActiveFilters && DESKTOP_CHROME
 			? 'ring-2 ring-accent border-accent text-accent-hover'
@@ -1132,7 +1132,7 @@
 		class="flex items-center justify-center gap-2 control {barcodeButtonVariant ===
 		'label'
 			? 'px-6'
-			: 'px-4'} bg-white border hover:bg-surface-1 transition-colors {DESKTOP_CHROME
+			: 'px-4'} bg-surface border hover:bg-surface-1 transition-colors {DESKTOP_CHROME
 			? 'rounded-lg'
 			: 'rounded-md'} {showBarcodes
 			? 'ring-2 ring-accent border-accent'
@@ -1491,7 +1491,7 @@
 							type="button"
 							onclick={toggleSelectMode}
 							disabled={isOffline}
-							class="flex-1 flex items-center justify-center control bg-white border border-border-field rounded-md hover:bg-surface-1 transition-colors disabled:opacity-50 disabled:cursor-not-allowed {selectMode
+							class="flex-1 flex items-center justify-center control bg-surface border border-border-field rounded-md hover:bg-surface-1 transition-colors disabled:opacity-50 disabled:cursor-not-allowed {selectMode
 								? 'ring-2 ring-accent border-accent'
 								: ''}"
 							aria-label={tr('batch.selectMode')}
@@ -1505,7 +1505,7 @@
 								e.stopPropagation();
 								showFilterMenu = !showFilterMenu;
 							}}
-							class="flex-1 flex items-center justify-center control bg-white border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
+							class="flex-1 flex items-center justify-center control bg-surface border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
 							aria-label={tr('common.filter')}
 							aria-expanded={showFilterMenu}
 						>
@@ -1516,7 +1516,7 @@
 						<button
 							type="button"
 							onclick={toggleBarcodes}
-							class="flex-[2] flex items-center justify-center gap-2 control bg-white border rounded-md hover:bg-surface-1 transition-colors {showBarcodes
+							class="flex-[2] flex items-center justify-center gap-2 control bg-surface border rounded-md hover:bg-surface-1 transition-colors {showBarcodes
 								? 'ring-2 ring-accent border-accent'
 								: 'border-border-field'}"
 							aria-label={showBarcodes
@@ -1572,7 +1572,7 @@
 				{#if showFilterMenu && !selectMode}
 					<div class="hidden lg:block lg:col-span-1">
 						<div
-							class="bg-white rounded-xl shadow-card sticky top-4 overflow-hidden"
+							class="bg-surface rounded-xl shadow-card sticky top-4 overflow-hidden"
 						>
 							<!-- Header -->
 							<div
@@ -1599,7 +1599,7 @@
 									</div>
 									<div class="flex items-center gap-2.5">
 										<span
-											class="text-xs text-text-subtle bg-white px-2.5 py-1 rounded-full border border-border tabular-nums"
+											class="text-xs text-text-subtle bg-surface px-2.5 py-1 rounded-full border border-border tabular-nums"
 										>
 											{tr('common.results', { count: totalFiltered })}
 										</span>

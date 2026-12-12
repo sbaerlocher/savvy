@@ -106,7 +106,7 @@
 				     app, so the desktop tab has to carry it too — in the left column,
 				     under the profile form. -->
 				{#if swSupported}
-					<div class="rounded-xl border border-border bg-white p-6">
+					<div class="rounded-xl border border-border bg-surface p-6">
 						<h3 class="mb-1.5 text-heading font-semibold text-text">
 							{$t('pwa.reregisterTitle')}
 						</h3>
@@ -135,7 +135,7 @@
 			<button
 				type="button"
 				onclick={handleLogout}
-				class="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 py-3 text-sm font-medium text-danger-600 transition-colors hover:bg-surface-1"
+				class="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-sm font-medium text-danger-600 transition-colors hover:bg-surface-1"
 			>
 				<svg
 					class="h-5 w-5"

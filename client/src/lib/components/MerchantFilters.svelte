@@ -175,7 +175,7 @@
 						: 'h-5 w-9'} {favoritesOnly ? 'bg-accent' : 'bg-border'}"
 				>
 					<div
-						class="absolute top-0.5 left-0.5 rounded-full bg-white shadow-sm transition-transform {isAndroid
+						class="absolute top-0.5 left-0.5 rounded-full bg-surface shadow-sm transition-transform {isAndroid
 							? 'h-5.5 w-5.5'
 							: 'h-4 w-4'} {favoritesOnly
 							? isAndroid

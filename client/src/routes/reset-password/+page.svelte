@@ -352,7 +352,7 @@
 			<div
 				class={isDesktop
 					? 'bg-surface rounded-lg lg:rounded-2xl shadow-lg lg:shadow-card p-6 sm:p-8 lg:px-8 lg:py-8.5'
-					: 'bg-white rounded-lg shadow-lg p-6 sm:p-8'}
+					: 'bg-surface rounded-lg shadow-lg p-6 sm:p-8'}
 			>
 				<div
 					class="mb-8 flex items-center gap-4 {isDesktop

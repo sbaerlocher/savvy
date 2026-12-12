@@ -183,7 +183,7 @@
 		>
 			<!-- Password Change -->
 			{#if profile.auth_provider === 'local'}
-				<div class="overflow-hidden rounded-xl border border-border bg-white">
+				<div class="overflow-hidden rounded-xl border border-border bg-surface">
 					<div class="p-6">
 						<h3 class="text-lg font-semibold text-text mb-4">
 							{tr('settings.password.title')}
@@ -291,7 +291,7 @@
 					</div>
 				</div>
 			{:else}
-				<div class="overflow-hidden rounded-xl border border-border bg-white">
+				<div class="overflow-hidden rounded-xl border border-border bg-surface">
 					<div class="p-6">
 						<h3 class="text-lg font-semibold text-text mb-4">
 							{tr('settings.password.title')}
@@ -328,7 +328,7 @@
 				/>
 			{:else}
 				<div
-					class="overflow-hidden rounded-xl border border-border bg-white p-6"
+					class="overflow-hidden rounded-xl border border-border bg-surface p-6"
 				>
 					<div class="flex items-center justify-between mb-4">
 						<h3 class="text-lg font-semibold text-text">

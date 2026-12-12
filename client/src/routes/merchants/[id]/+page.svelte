@@ -277,7 +277,7 @@
 						type="search"
 						bind:value={filters.searchInput}
 						placeholder={tr('common.search')}
-						class="w-full px-4 py-2 bg-white border border-border-field rounded-md focus:ring-accent focus:border-accent"
+						class="w-full px-4 py-2 bg-surface border border-border-field rounded-md focus:ring-accent focus:border-accent"
 					/>
 				</div>
 			{/snippet}

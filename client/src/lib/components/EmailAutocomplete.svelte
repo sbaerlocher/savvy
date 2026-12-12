@@ -224,15 +224,15 @@
 			data-lpignore="true"
 			{disabled}
 			class={iosField
-				? 'input h-12 rounded-xl bg-white px-3.5'
-				: 'input bg-white'}
+				? 'input h-12 rounded-xl bg-surface px-3.5'
+				: 'input bg-surface'}
 		/>
 
 		{#if showSuggestions && suggestedUsers.length > 0}
 			<div
 				id="{inputId}-listbox"
 				role="listbox"
-				class="absolute z-10 w-full bg-white border border-border-field max-h-48 overflow-y-auto {dropUp
+				class="absolute z-10 w-full bg-surface border border-border-field max-h-48 overflow-y-auto {dropUp
 					? 'bottom-full'
 					: 'top-full'} {iosField
 					? 'rounded-xl shadow-panel'

@@ -140,7 +140,7 @@
 			class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
 		>
 			<span
-				class="{STATUS_BADGE_RADIUS} border border-border-field bg-white/90 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-text-ink2 shadow-sm"
+				class="{STATUS_BADGE_RADIUS} border border-border-field bg-surface/90 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-text-ink2 shadow-sm"
 			>
 				{model.statusBadge}
 			</span>

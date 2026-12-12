@@ -35,7 +35,7 @@
 	// field border on white) without its hover — the tiles are read-only. The
 	// taller two-line tiles live in the section with the native layout.
 	const STAT_TILE =
-		'control flex items-center gap-2.5 rounded-lg border border-border-field bg-white px-4';
+		'control flex items-center gap-2.5 rounded-lg border border-border-field bg-surface px-4';
 	const STAT_VALUE =
 		'font-mono text-lg font-semibold tabular-nums text-text-strong';
 	const STAT_LABEL = 'text-label font-normal text-text-subtle';

@@ -428,7 +428,7 @@
 						<div
 							class={isDesktop
 								? 'bg-surface rounded-lg lg:rounded-2xl shadow-lg lg:shadow-card p-6 sm:p-8 lg:p-10'
-								: 'bg-white rounded-lg shadow-lg p-6 sm:p-8'}
+								: 'bg-surface rounded-lg shadow-lg p-6 sm:p-8'}
 						>
 							<div
 								class="mb-8 flex items-center gap-4 {isDesktop
@@ -536,7 +536,7 @@
 											<span
 												class="px-2 text-text-subtle {isDesktop
 													? 'bg-surface lg:px-0'
-													: 'bg-white'}"
+													: 'bg-surface'}"
 											>
 												{tr('auth.login.orDivider')}
 											</span>
@@ -573,7 +573,7 @@
 											required
 											bind:value={email}
 											disabled={isLoading}
-											class="w-full px-4 py-2 bg-white border border-border-field rounded-md focus:ring-accent focus:border-accent {isDesktop
+											class="w-full px-4 py-2 bg-surface border border-border-field rounded-md focus:ring-accent focus:border-accent {isDesktop
 												? 'lg:h-11.5 lg:rounded-lg lg:py-0 lg:text-body'
 												: ''}"
 											placeholder={tr('auth.login.email')}
@@ -598,7 +598,7 @@
 												required
 												bind:value={password}
 												disabled={isLoading}
-												class="w-full px-4 py-2 pr-11.5 bg-white border border-border-field rounded-md focus:ring-accent focus:border-accent {isDesktop
+												class="w-full px-4 py-2 pr-11.5 bg-surface border border-border-field rounded-md focus:ring-accent focus:border-accent {isDesktop
 													? 'lg:h-11.5 lg:rounded-lg lg:py-0 lg:text-body'
 													: ''}"
 												placeholder={tr('auth.login.password')}
@@ -724,7 +724,7 @@
 						<div
 							class={isDesktop
 								? 'bg-surface rounded-lg lg:rounded-2xl shadow-lg lg:shadow-card p-6 lg:p-7'
-								: 'bg-white rounded-lg shadow-lg p-6'}
+								: 'bg-surface rounded-lg shadow-lg p-6'}
 						>
 							<h2
 								class="font-bold text-text {isDesktop

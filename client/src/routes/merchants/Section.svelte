@@ -371,7 +371,7 @@
      width and the bottom sheet stays closed there. -->
 {#snippet searchField()}
 	<label
-		class="mb-4.5 flex items-center gap-2.25 control rounded-md border border-border-field bg-white px-3.5"
+		class="mb-4.5 flex items-center gap-2.25 control rounded-md border border-border-field bg-surface px-3.5"
 	>
 		<svg
 			class="h-4 w-4 shrink-0 text-text-faint"
@@ -511,7 +511,7 @@
 				data-testid="merchant-search"
 				bind:value={searchInput}
 				placeholder={tr('common.search')}
-				class="w-full px-4 py-2 bg-white border border-border-field rounded-md focus:ring-accent focus:border-accent"
+				class="w-full px-4 py-2 bg-surface border border-border-field rounded-md focus:ring-accent focus:border-accent"
 			/>
 		</div>
 
@@ -523,7 +523,7 @@
 					e.stopPropagation();
 					filterOpen = !filterOpen;
 				}}
-				class="flex items-center justify-center gap-2 control px-4 bg-white border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
+				class="flex items-center justify-center gap-2 control px-4 bg-surface border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
 				title={tr('common.filter')}
 				aria-label={tr('common.filter')}
 				aria-expanded={filterOpen}
@@ -586,7 +586,7 @@
 					e.stopPropagation();
 					filterOpen = !filterOpen;
 				}}
-				class="flex-1 flex items-center justify-center control bg-white border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
+				class="flex-1 flex items-center justify-center control bg-surface border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
 				aria-label={tr('common.filter')}
 				aria-expanded={filterOpen}
 			>
@@ -732,12 +732,12 @@
 					<a
 						href={resolve(`merchants/${merchant.id}`)}
 						class="overflow-hidden group h-full flex flex-col {IS_ANDROID
-							? 'relative max-sm:rounded-m3-lg max-sm:bg-m3-card sm:rounded-lg sm:bg-white sm:shadow sm:hover:shadow-md sm:transition-shadow'
+							? 'relative max-sm:rounded-m3-lg max-sm:bg-m3-card sm:rounded-lg sm:bg-surface sm:shadow sm:hover:shadow-md sm:transition-shadow'
 							: IS_DESKTOP
-								? 'relative bg-white rounded-lg shadow-card transition-shadow'
+								? 'relative bg-surface rounded-lg shadow-card transition-shadow'
 								: IOS
-									? 'relative max-sm:rounded-[var(--radius-2xl)] max-sm:border max-sm:border-border max-sm:bg-surface max-sm:shadow-sm max-sm:transition-transform max-sm:active:scale-[0.99] sm:rounded-lg sm:bg-white sm:shadow sm:hover:shadow-md sm:transition-shadow'
-									: 'bg-white rounded-lg shadow hover:shadow-md transition-shadow'}"
+									? 'relative max-sm:rounded-[var(--radius-2xl)] max-sm:border max-sm:border-border max-sm:bg-surface max-sm:shadow-sm max-sm:transition-transform max-sm:active:scale-[0.99] sm:rounded-lg sm:bg-surface sm:shadow sm:hover:shadow-md sm:transition-shadow'
+									: 'bg-surface rounded-lg shadow hover:shadow-md transition-shadow'}"
 						style={IS_ANDROID || IS_DESKTOP || IOS
 							? undefined
 							: `border-left: 6px solid ${merchant.color}`}
@@ -870,7 +870,7 @@
      the list swaps between results, no-results and empty. -->
 {#snippet filterSidePanel()}
 	<div class="lg:col-span-1">
-		<div class="bg-white rounded-xl shadow-card sticky top-4 overflow-hidden">
+		<div class="bg-surface rounded-xl shadow-card sticky top-4 overflow-hidden">
 			<!-- Header -->
 			<div class="px-5 py-4 bg-surface-1 border-b border-border-soft">
 				<div class="flex items-center justify-between">
@@ -894,7 +894,7 @@
 					</div>
 					<div class="flex items-center gap-2.5">
 						<span
-							class="text-xs text-text-subtle bg-white px-2.5 py-1 rounded-full border border-border tabular-nums"
+							class="text-xs text-text-subtle bg-surface px-2.5 py-1 rounded-full border border-border tabular-nums"
 						>
 							{tr('common.results', { count: filteredMerchants.length })}
 						</span>

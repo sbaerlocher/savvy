@@ -51,7 +51,7 @@
 
 <div class="space-y-6">
 	<!-- Profile Form -->
-	<div class="overflow-hidden rounded-xl border border-border bg-white">
+	<div class="overflow-hidden rounded-xl border border-border bg-surface">
 		<div class="p-6">
 			<h3 class="text-lg font-semibold text-text mb-4">
 				{tr('settings.profile.title')}

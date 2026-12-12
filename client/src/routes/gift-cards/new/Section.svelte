@@ -149,7 +149,7 @@
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 	<!-- Left column: Form (2/3 width) -->
 	<div class="lg:col-span-2">
-		<div class="rounded-xl border border-border bg-white p-6">
+		<div class="rounded-xl border border-border bg-surface p-6">
 			<DuplicateWarningBanner
 				warning={duplicateWarning}
 				resourceType="gift_card"
@@ -178,7 +178,7 @@
 	<div class="lg:col-span-1 space-y-4">
 		<!-- Sharing Box -->
 
-		<div class="rounded-xl border border-border bg-white p-6">
+		<div class="rounded-xl border border-border bg-surface p-6">
 			<h2 class="text-xl font-bold text-text mb-4">
 				{tr('giftCards.sharing.title')}
 			</h2>
@@ -204,7 +204,7 @@
 						oninput={() => fetchSuggestions()}
 						onkeydown={handleKeydown}
 						onblur={hideSuggestions}
-						class="w-full px-3 py-2 bg-white border border-border-field rounded-md focus:ring-accent focus:border-accent"
+						class="w-full px-3 py-2 bg-surface border border-border-field rounded-md focus:ring-accent focus:border-accent"
 						placeholder={tr('giftCards.sharing.emailPlaceholder')}
 						autocomplete="off"
 					/>
@@ -215,7 +215,7 @@
 					<!-- Autocomplete Dropdown -->
 					{#if showSuggestions}
 						<div
-							class="absolute z-10 w-full mt-1 bg-white border border-border-field rounded-lg shadow-lg max-h-60 overflow-y-auto"
+							class="absolute z-10 w-full mt-1 bg-surface border border-border-field rounded-lg shadow-lg max-h-60 overflow-y-auto"
 						>
 							{#each suggestions as suggestion, index (suggestion.id)}
 								<button

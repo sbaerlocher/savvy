@@ -53,7 +53,7 @@
 	}
 </script>
 
-<div class="rounded-xl border border-border bg-white p-6">
+<div class="rounded-xl border border-border bg-surface p-6">
 	<div class="mb-4 flex items-center justify-between gap-3">
 		<h3 class="text-subheading font-semibold text-text">
 			{$t('settings.sessions.title')}
@@ -155,7 +155,7 @@
 							type="button"
 							onclick={() => onRevoke(session.id)}
 							disabled={revokingSessionId === session.id}
-							class="flex h-7 w-7 flex-none items-center justify-center rounded-sm border border-border-soft bg-white text-text-subtle transition-colors hover:bg-danger-50 hover:text-danger-600 disabled:opacity-50"
+							class="flex h-7 w-7 flex-none items-center justify-center rounded-sm border border-border-soft bg-surface text-text-subtle transition-colors hover:bg-danger-50 hover:text-danger-600 disabled:opacity-50"
 							title={$t('settings.sessions.revoke')}
 							aria-label={$t('settings.sessions.revoke')}
 						>

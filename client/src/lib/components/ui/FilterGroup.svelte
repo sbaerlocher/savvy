@@ -61,7 +61,7 @@
 	const chipUnselected =
 		platform === 'android'
 			? 'border border-border-chip bg-transparent text-text-muted hover:bg-surface-1'
-			: 'border border-border bg-white text-text-muted hover:bg-surface-1';
+			: 'border border-border bg-surface text-text-muted hover:bg-surface-1';
 	// Android: 8px/14px inset with a 13px semibold label (M3 small chip).
 	const chipSize =
 		platform === 'android'

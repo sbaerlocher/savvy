@@ -76,7 +76,7 @@
 		<div
 			class={IS_ANDROID
 				? 'm3-filled-form rounded-m3-lg bg-m3-card border border-border p-4'
-				: 'bg-white rounded-lg shadow-lg p-6'}
+				: 'bg-surface rounded-lg shadow-lg p-6'}
 		>
 			<!-- Form -->
 			<form
@@ -210,7 +210,7 @@
 		<div
 			class={IS_ANDROID
 				? 'rounded-m3-lg bg-m3-card border border-border p-5'
-				: 'bg-white rounded-lg shadow-lg p-6'}
+				: 'bg-surface rounded-lg shadow-lg p-6'}
 		>
 			<h2 class="text-xl font-bold text-text mb-4">
 				{$t('admin.merchants.title')}

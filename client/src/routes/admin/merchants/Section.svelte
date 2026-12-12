@@ -397,7 +397,7 @@
 		<!-- Filter Side-Panel (Desktop only, 1/4 width, sticky) -->
 		{#if showFilterMenu}
 			<div class="hidden lg:block lg:col-span-1">
-				<div class="bg-white rounded-lg shadow-lg p-6 sticky top-4">
+				<div class="bg-surface rounded-lg shadow-lg p-6 sticky top-4">
 					<div class="flex items-center justify-between mb-4">
 						<h3 class="text-lg font-semibold text-text">
 							{$t('common.filter')}
@@ -897,7 +897,7 @@
 				type="text"
 				bind:value={search}
 				placeholder={$t('common.search')}
-				class="input bg-white"
+				class="input bg-surface"
 			/>
 		</div>
 
@@ -910,7 +910,7 @@
 					e.stopPropagation();
 					showFilterMenu = !showFilterMenu;
 				}}
-				class="flex items-center justify-center gap-2 control px-4 bg-white border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
+				class="flex items-center justify-center gap-2 control px-4 bg-surface border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
 				title={$t('common.filter')}
 				aria-label={$t('common.filter')}
 				aria-expanded={showFilterMenu}
@@ -954,7 +954,7 @@
 					e.stopPropagation();
 					showFilterMenu = !showFilterMenu;
 				}}
-				class="flex-1 flex items-center justify-center control px-3 bg-white border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
+				class="flex-1 flex items-center justify-center control px-3 bg-surface border border-border-field rounded-md hover:bg-surface-1 transition-colors relative"
 				aria-label={$t('common.filter')}
 				aria-expanded={showFilterMenu}
 			>
@@ -1000,7 +1000,7 @@
 					{$t('admin.merchants.noMerchants')}
 				</div>
 			{:else}
-				<div class="bg-white shadow rounded-lg overflow-hidden">
+				<div class="bg-surface shadow rounded-lg overflow-hidden">
 					<div class="overflow-x-auto">
 						<table class="min-w-full divide-y divide-border">
 							<thead class="bg-surface-1">
@@ -1027,7 +1027,7 @@
 									</th>
 								</tr>
 							</thead>
-							<tbody class="bg-white divide-y divide-border">
+							<tbody class="bg-surface divide-y divide-border">
 								{#each filteredMerchants as merchant (merchant.id)}
 									<tr
 										class="hover:bg-surface-1 transition-colors md:cursor-default cursor-pointer"
@@ -1222,7 +1222,7 @@
 		<!-- Filter Side-Panel (Desktop only, 1/4 width, sticky) -->
 		{#if showFilterMenu}
 			<div class="hidden lg:block lg:col-span-1">
-				<div class="bg-white rounded-lg shadow-lg p-6 sticky top-4">
+				<div class="bg-surface rounded-lg shadow-lg p-6 sticky top-4">
 					<div class="flex items-center justify-between mb-4">
 						<h3 class="text-lg font-semibold text-text">
 							{$t('common.filter')}
@@ -1523,7 +1523,11 @@
 						{$t('common.sort')}
 					</label>
 
-					<select id="sortByMobile" bind:value={sortBy} class="input bg-white">
+					<select
+						id="sortByMobile"
+						bind:value={sortBy}
+						class="input bg-surface"
+					>
 						<option value="name-asc">
 							{$t('admin.merchants.sortNameAsc')}
 						</option>

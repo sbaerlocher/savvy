@@ -314,7 +314,7 @@
 			? 'liquid-glass-menu rounded-lg'
 			: platform === 'android'
 				? 'bg-m3-surface-container rounded-m3-lg shadow-m3-dialog'
-				: 'bg-white border border-border shadow-xl rounded-lg'}"
+				: 'bg-surface border border-border shadow-xl rounded-lg'}"
 	>
 		<!-- Header -->
 		<div

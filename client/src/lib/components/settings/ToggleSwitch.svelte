@@ -58,7 +58,7 @@
 		? 'pointer-events-none absolute top-0.5 left-0.5 inline-block h-6.75 w-6.75 transform rounded-full bg-surface shadow-sm transition-transform duration-280 ease-in-out'
 		: IS_ANDROID
 			? 'pointer-events-none absolute top-1/2 left-0 -translate-y-1/2 rounded-m3-full transition-all duration-200 ease-in-out'
-			: 'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out';
+			: 'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-surface shadow ring-0 transition duration-200 ease-in-out';
 
 	// The Android knob grows and recolours with the state, not just shifts. Its
 	// offsets sit 2px inside the others because the outline counts towards the
@@ -66,7 +66,7 @@
 	const knobStateClass = $derived(
 		IS_ANDROID
 			? checked
-				? 'h-5.5 w-5.5 translate-x-6 bg-white'
+				? 'h-5.5 w-5.5 translate-x-6 bg-surface'
 				: 'h-4 w-4 translate-x-0.75 bg-text-subtle'
 			: checked
 				? 'translate-x-5'

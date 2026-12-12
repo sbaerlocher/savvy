@@ -175,7 +175,7 @@
 	</span>
 {/snippet}
 
-<div class="overflow-hidden rounded-xl border border-border bg-white p-6">
+<div class="overflow-hidden rounded-xl border border-border bg-surface p-6">
 	<h2 class="text-lg font-semibold text-text mb-2">
 		{tr('settings.twoFactor.title')}
 	</h2>
@@ -279,7 +279,7 @@
 	label={tr('settings.twoFactor.setupTitle')}
 >
 	<div
-		class="pointer-events-auto bg-white rounded-lg shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto"
+		class="pointer-events-auto bg-surface rounded-lg shadow-xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto"
 	>
 		<h3 class="text-lg font-semibold text-text mb-4">
 			{tr('settings.twoFactor.setupTitle')}
@@ -309,7 +309,7 @@
 				<div
 					role="img"
 					aria-label="QR Code"
-					class="w-56 max-w-full border rounded-lg bg-white p-3"
+					class="w-56 max-w-full border rounded-lg bg-surface p-3"
 				>
 					<Barcode value={qrCodeUrl} type="QR" width={3} />
 				</div>
@@ -362,7 +362,7 @@
 					required
 					bind:value={setupCode}
 					disabled={isSettingUp}
-					class="w-full px-4 py-3 bg-white border border-border-field rounded-md focus:ring-accent focus:border-accent text-center text-2xl font-mono tracking-widest"
+					class="w-full px-4 py-3 bg-surface border border-border-field rounded-md focus:ring-accent focus:border-accent text-center text-2xl font-mono tracking-widest"
 					placeholder={tr('settings.twoFactor.codePlaceholder')}
 				/>
 			</div>
@@ -404,7 +404,7 @@
 	label={tr('settings.twoFactor.backupCodesTitle')}
 >
 	<div
-		class="pointer-events-auto bg-white rounded-lg shadow-xl max-w-md w-full p-6"
+		class="pointer-events-auto bg-surface rounded-lg shadow-xl max-w-md w-full p-6"
 	>
 		<h3 class="text-lg font-semibold text-text mb-2">
 			{tr('settings.twoFactor.backupCodesTitle')}
@@ -417,7 +417,7 @@
 			<div class="grid grid-cols-2 gap-2">
 				{#each backupCodes as code (code)}
 					<code
-						class="text-sm font-mono text-center bg-white px-3 py-1.5 rounded border select-all"
+						class="text-sm font-mono text-center bg-surface px-3 py-1.5 rounded border select-all"
 					>
 						{code}
 					</code>
@@ -456,7 +456,7 @@
 	label={tr('settings.twoFactor.disableButton')}
 >
 	<div
-		class="pointer-events-auto bg-white rounded-lg shadow-xl max-w-md w-full p-6"
+		class="pointer-events-auto bg-surface rounded-lg shadow-xl max-w-md w-full p-6"
 	>
 		<h3 class="text-lg font-semibold text-danger-600 mb-2">
 			{tr('settings.twoFactor.disableButton')}
@@ -476,7 +476,7 @@
 					required
 					bind:value={disableCode}
 					disabled={isDisabling}
-					class="w-full px-4 py-3 bg-white border border-border-field rounded-md focus:ring-accent focus:border-accent text-center text-2xl font-mono tracking-widest"
+					class="w-full px-4 py-3 bg-surface border border-border-field rounded-md focus:ring-accent focus:border-accent text-center text-2xl font-mono tracking-widest"
 					placeholder={tr('settings.twoFactor.codePlaceholder')}
 				/>
 			</div>
@@ -514,7 +514,7 @@
 	label={tr('settings.twoFactor.regenerateBackupCodes')}
 >
 	<div
-		class="pointer-events-auto bg-white rounded-lg shadow-xl max-w-md w-full p-6"
+		class="pointer-events-auto bg-surface rounded-lg shadow-xl max-w-md w-full p-6"
 	>
 		<h3 class="text-lg font-semibold text-text mb-2">
 			{tr('settings.twoFactor.regenerateBackupCodes')}
@@ -534,7 +534,7 @@
 					required
 					bind:value={regenerateCode}
 					disabled={isRegenerating}
-					class="w-full px-4 py-3 bg-white border border-border-field rounded-md focus:ring-accent focus:border-accent text-center text-2xl font-mono tracking-widest"
+					class="w-full px-4 py-3 bg-surface border border-border-field rounded-md focus:ring-accent focus:border-accent text-center text-2xl font-mono tracking-widest"
 					placeholder={tr('settings.twoFactor.codePlaceholder')}
 				/>
 			</div>

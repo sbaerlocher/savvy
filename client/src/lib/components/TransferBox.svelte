@@ -145,7 +145,7 @@
 	<!-- Desktop panel (screen-ResourceDetailDesktop, board B): flat outlined card
 	     in the right column, collapsed to a title/subtitle row until opened. -->
 	<div
-		class="rounded-2xl border border-transfer-200 bg-white {showForm
+		class="rounded-2xl border border-transfer-200 bg-surface {showForm
 			? 'p-5'
 			: 'px-5 py-4'}"
 	>
@@ -266,7 +266,7 @@
 		{/if}
 	</div>
 {:else}
-	<div class="bg-white rounded-lg shadow-lg p-6 border-2 border-transfer-200">
+	<div class="bg-surface rounded-lg shadow-lg p-6 border-2 border-transfer-200">
 		<div class="flex justify-between items-center mb-4">
 			<h3 class="text-lg font-semibold text-transfer-900">
 				{title ?? $t('common.transferOwnership')}
