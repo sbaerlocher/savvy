@@ -28,7 +28,6 @@ var errRedirected = errors.New("already redirected")
 // All OAuth state is held in struct fields (no package-level globals).
 type OAuthHandler struct {
 	userService services.UserServiceInterface
-	totpService services.TOTPServiceInterface
 	provider    *oauth.Provider
 	cfg         *config.Config
 }
@@ -51,13 +50,6 @@ func NewOAuthHandler(userService services.UserServiceInterface, provider *oauth.
 		provider:    provider,
 		cfg:         cfg,
 	}
-}
-
-// SetTOTPService sets the TOTP service (optional, only when TOTP is available).
-// With it set, a user who enabled TOTP must pass the challenge after the
-// OAuth callback, exactly as after a password login.
-func (h *OAuthHandler) SetTOTPService(totpService services.TOTPServiceInterface) {
-	h.totpService = totpService
 }
 
 const (
@@ -136,13 +128,8 @@ func (h *OAuthHandler) Callback(c *echo.Context) error {
 	}
 
 	// Save user session
-	pending2FA, err := h.saveUserSession(c, user)
-	if err != nil {
+	if err := h.saveUserSession(c, user); err != nil {
 		return err // Already redirected in helper
-	}
-	if pending2FA {
-		slog.Info("OAuth login requires 2FA challenge", "email", maskEmail(user.Email))
-		return c.Redirect(http.StatusSeeOther, h.frontendURL("/login/2fa?source=oauth"))
 	}
 
 	slog.Info("OAuth login successful", "email", maskEmail(user.Email))
@@ -529,34 +516,17 @@ func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.Use
 }
 
 // saveUserSession regenerates the session and saves user information.
-// It reports pending2FA when the user has TOTP enabled: then only a 2FA-pending
-// session exists and the challenge has to complete the login, so that OAuth is
-// not a weaker pathway than the password login.
-func (h *OAuthHandler) saveUserSession(c *echo.Context, user *models.User) (pending2FA bool, err error) {
-	if h.totpService != nil {
-		totpEnabled, totpErr := h.totpService.IsEnabled(c.Request().Context(), user.ID)
-		if totpErr != nil {
-			// Fail closed: without the status a full session could skip the second factor.
-			slog.Error("Failed to check 2FA status for OAuth login", "user_id", user.ID, "error", totpErr)
-			_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
-			return false, errRedirected
-		}
-		if totpEnabled {
-			if _, sessionErr := middleware.Create2FAPendingSession(c, user.ID.String()); sessionErr != nil {
-				slog.Error("Failed to create 2FA pending session", "error", sessionErr)
-				_ = c.Redirect(http.StatusSeeOther, "/login?error=session_error")
-				return false, errRedirected
-			}
-			return true, nil
-		}
-	}
-
+// There is no TOTP challenge here: TOTP is for accounts without an upstream
+// provider, and the provider owns the second factor for OAuth logins. A local
+// account linked to OAuth keeps its user_totps row, so a password login on it
+// still asks for the code.
+func (h *OAuthHandler) saveUserSession(c *echo.Context, user *models.User) error {
 	// Create authenticated session (regenerates to prevent session fixation)
 	newSess, err := middleware.CreateUserSession(c, user.ID.String())
 	if err != nil {
 		slog.Error("Failed to create user session", "error", err)
 		_ = c.Redirect(http.StatusSeeOther, "/login?error=session_error")
-		return false, errRedirected
+		return errRedirected
 	}
 
 	// Mark this session as OAuth-originated
@@ -566,7 +536,7 @@ func (h *OAuthHandler) saveUserSession(c *echo.Context, user *models.User) (pend
 		// Session already created by CreateUserSession, this is best-effort
 	}
 
-	return false, nil
+	return nil
 }
 
 // frontendURL prefixes a path with the configured frontend URL, if any.
