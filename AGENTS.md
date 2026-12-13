@@ -432,7 +432,10 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
   - A changed issuer URL answers `account_conflict` and logs both issuers. Recovery: restore `OAUTH_ISSUER`,
     or set `oauth_subject` and `oauth_issuer` to NULL for the affected users; they are bound again by
     email on their next login
-  - A user with TOTP enabled is sent to `/login/2fa` after the provider login
+  - An OAuth login never asks for the savvy TOTP code: TOTP is for accounts without an upstream provider,
+    and the provider owns the second factor. A local account with TOTP enabled is therefore not linked
+    (`totp_enabled`): turn 2FA off after a password login first; with local login disabled, delete the
+    user's `user_totps` row
 - ✅ Two-Factor Authentication (TOTP with AES-256-GCM encrypted secrets)
   - A TOTP code is accepted once (login, enable, disable, backup code regeneration); the claim is a
     conditional UPDATE, so it holds across replicas

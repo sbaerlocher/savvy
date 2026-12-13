@@ -17,6 +17,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   table panel beside a filter panel, settings switches, badges, dialogs and
   page headers follow the package.
 
+### Fixed
+
+- An OAuth login no longer asks for the savvy 2FA code. TOTP is meant for
+  accounts without an upstream provider, which can already not set it up.
+  A local account with 2FA enabled is no longer linked to OAuth, since that
+  would skip its second factor: the login answers `totp_enabled`. Turn 2FA off
+  after a password login first; with local login disabled, delete the user's
+  `user_totps` row.
+
 ## [1.9.0] - 2026-12-10
 
 ### Upgrading from 1.8.x

@@ -120,6 +120,46 @@ func TestOAuthCreateOrUpdateUser_VerifiedEmailLinksLocalAccount(t *testing.T) {
 	assert.Equal(t, testIssuer, *user.OAuthIssuer)
 }
 
+// The OAuth login does not ask for savvy's TOTP code, so binding a local
+// account that has TOTP enabled would skip its second factor. Refuse the link.
+func TestOAuthCreateOrUpdateUser_LocalAccountWithTOTPIsNotLinked(t *testing.T) {
+	userService := mocks.NewMockUserServiceInterface(t)
+	local := &models.User{ID: uuid.New(), Email: "user@example.com", Role: roleUser, AuthProvider: "local"}
+	userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(nil, services.ErrUserNotFound)
+	userService.EXPECT().GetUserByEmail(mock.Anything, "user@example.com").Return(local, nil)
+	// No UpdateOAuthProfile expectation: the mock fails the test if the account is touched.
+
+	h := NewOAuthHandler(userService, nil, &config.Config{})
+	h.SetTOTPService(&stubTOTPService{enabled: true})
+	c, rec := newOAuthCallbackContext()
+
+	user, err := h.createOrUpdateUser(c, testIdentity("user@example.com", true))
+
+	require.ErrorIs(t, err, errRedirected)
+	assert.Nil(t, user)
+	assert.Equal(t, "/login?error=totp_enabled", rec.Header().Get("Location"))
+	assert.Equal(t, "local", local.AuthProvider)
+	assert.Nil(t, local.OAuthSubject, "a refused login must not bind the subject")
+}
+
+func TestOAuthCreateOrUpdateUser_TOTPStatusErrorDoesNotLink(t *testing.T) {
+	userService := mocks.NewMockUserServiceInterface(t)
+	local := &models.User{ID: uuid.New(), Email: "user@example.com", Role: roleUser, AuthProvider: "local"}
+	userService.EXPECT().GetUserByOAuthSubject(mock.Anything, testIssuer, testSubject).Return(nil, services.ErrUserNotFound)
+	userService.EXPECT().GetUserByEmail(mock.Anything, "user@example.com").Return(local, nil)
+
+	h := NewOAuthHandler(userService, nil, &config.Config{})
+	h.SetTOTPService(&stubTOTPService{err: errors.New("database unavailable")})
+	c, rec := newOAuthCallbackContext()
+
+	user, err := h.createOrUpdateUser(c, testIdentity("user@example.com", true))
+
+	require.ErrorIs(t, err, errRedirected)
+	assert.Nil(t, user)
+	assert.Equal(t, "/login?error=authentication_failed", rec.Header().Get("Location"))
+	assert.Nil(t, local.OAuthSubject)
+}
+
 // The subject identifies the account. A changed email claim must neither pick
 // another account nor create a new one; it is followed when it is verified and free.
 func TestOAuthCreateOrUpdateUser_SubjectWinsOverChangedEmail(t *testing.T) {
@@ -421,58 +461,21 @@ func TestOAuthCreateOrUpdateUser_LookupErrorIsRefused(t *testing.T) {
 	assert.Equal(t, "/login?error=authentication_failed", rec.Header().Get("Location"))
 }
 
-// OAuth must not be a way around the user's own second factor: with TOTP
-// enabled the callback leaves only a pending session for the challenge.
-func TestOAuthSaveUserSession_TOTPUserGetsPendingSessionOnly(t *testing.T) {
+// TOTP is only for accounts without an upstream provider: the provider owns
+// the second factor, so the callback always creates a full session and never
+// a 2FA-pending one, whatever user_totps still holds for a linked account.
+func TestOAuthSaveUserSession_CreatesFullSession(t *testing.T) {
 	useCookieSessionStore(t)
 	user := &models.User{ID: uuid.New(), Email: "user@example.com", AuthProvider: "oauth"}
 
 	h := NewOAuthHandler(nil, nil, &config.Config{})
-	h.SetTOTPService(&stubTOTPService{enabled: true})
 	c, rec := newOAuthCallbackContext()
 
-	pending, err := h.saveUserSession(c, user)
+	err := h.saveUserSession(c, user)
 
 	require.NoError(t, err)
-	assert.True(t, pending)
-	sess := sessionFromResponse(t, rec)
-	assert.Empty(t, middleware.GetSessionUserID(sess), "no authenticated session before the challenge")
-	assert.Equal(t, user.ID.String(), middleware.GetSession2FAPendingUserID(sess))
-	assert.NotZero(t, middleware.GetSession2FAPendingCreatedAt(sess))
-}
-
-func TestOAuthSaveUserSession_WithoutTOTPCreatesFullSession(t *testing.T) {
-	useCookieSessionStore(t)
-	user := &models.User{ID: uuid.New(), Email: "user@example.com", AuthProvider: "oauth"}
-
-	h := NewOAuthHandler(nil, nil, &config.Config{})
-	h.SetTOTPService(&stubTOTPService{enabled: false})
-	c, rec := newOAuthCallbackContext()
-
-	pending, err := h.saveUserSession(c, user)
-
-	require.NoError(t, err)
-	assert.False(t, pending)
 	sess := sessionFromResponse(t, rec)
 	assert.Equal(t, user.ID.String(), middleware.GetSessionUserID(sess))
-	assert.Empty(t, middleware.GetSession2FAPendingUserID(sess))
-}
-
-func TestOAuthSaveUserSession_TOTPStatusErrorCreatesNoSession(t *testing.T) {
-	useCookieSessionStore(t)
-	user := &models.User{ID: uuid.New(), Email: "user@example.com", AuthProvider: "oauth"}
-
-	h := NewOAuthHandler(nil, nil, &config.Config{})
-	h.SetTOTPService(&stubTOTPService{err: errors.New("database unavailable")})
-	c, rec := newOAuthCallbackContext()
-
-	pending, err := h.saveUserSession(c, user)
-
-	require.ErrorIs(t, err, errRedirected)
-	assert.False(t, pending)
-	assert.Equal(t, "/login?error=authentication_failed", rec.Header().Get("Location"))
-	sess := sessionFromResponse(t, rec)
-	assert.Empty(t, middleware.GetSessionUserID(sess))
 	assert.Empty(t, middleware.GetSession2FAPendingUserID(sess))
 }
 

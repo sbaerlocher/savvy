@@ -54,8 +54,7 @@ func NewOAuthHandler(userService services.UserServiceInterface, provider *oauth.
 }
 
 // SetTOTPService sets the TOTP service (optional, only when TOTP is available).
-// With it set, a user who enabled TOTP must pass the challenge after the
-// OAuth callback, exactly as after a password login.
+// With it set, a local account that has TOTP enabled is not linked to OAuth.
 func (h *OAuthHandler) SetTOTPService(totpService services.TOTPServiceInterface) {
 	h.totpService = totpService
 }
@@ -136,13 +135,8 @@ func (h *OAuthHandler) Callback(c *echo.Context) error {
 	}
 
 	// Save user session
-	pending2FA, err := h.saveUserSession(c, user)
-	if err != nil {
+	if err := h.saveUserSession(c, user); err != nil {
 		return err // Already redirected in helper
-	}
-	if pending2FA {
-		slog.Info("OAuth login requires 2FA challenge", "email", maskEmail(user.Email))
-		return c.Redirect(http.StatusSeeOther, h.frontendURL("/login/2fa?source=oauth"))
 	}
 
 	slog.Info("OAuth login successful", "email", maskEmail(user.Email))
@@ -377,6 +371,24 @@ func (h *OAuthHandler) createOrUpdateUser(c *echo.Context, id oauthIdentity) (*m
 		return nil, errRedirected
 	}
 
+	// The OAuth login does not ask for savvy's TOTP code, so linking an account
+	// that has TOTP enabled would skip its second factor. The user turns 2FA off
+	// after a password login first.
+	if h.totpService != nil {
+		totpEnabled, totpErr := h.totpService.IsEnabled(ctx, user.ID)
+		if totpErr != nil {
+			// Fail closed: without the status the link could skip the second factor.
+			slog.Error("OAuth authentication failed: 2FA status lookup failed", "user_id", user.ID, "error", totpErr)
+			_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
+			return nil, errRedirected
+		}
+		if totpEnabled {
+			slog.Warn("OAuth login rejected: account has 2FA enabled and is not linked to OAuth", "email", maskEmail(id.email))
+			_ = c.Redirect(http.StatusSeeOther, "/login?error=totp_enabled")
+			return nil, errRedirected
+		}
+	}
+
 	return h.updateExistingOAuthUser(c, user, id)
 }
 
@@ -529,34 +541,16 @@ func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.Use
 }
 
 // saveUserSession regenerates the session and saves user information.
-// It reports pending2FA when the user has TOTP enabled: then only a 2FA-pending
-// session exists and the challenge has to complete the login, so that OAuth is
-// not a weaker pathway than the password login.
-func (h *OAuthHandler) saveUserSession(c *echo.Context, user *models.User) (pending2FA bool, err error) {
-	if h.totpService != nil {
-		totpEnabled, totpErr := h.totpService.IsEnabled(c.Request().Context(), user.ID)
-		if totpErr != nil {
-			// Fail closed: without the status a full session could skip the second factor.
-			slog.Error("Failed to check 2FA status for OAuth login", "user_id", user.ID, "error", totpErr)
-			_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
-			return false, errRedirected
-		}
-		if totpEnabled {
-			if _, sessionErr := middleware.Create2FAPendingSession(c, user.ID.String()); sessionErr != nil {
-				slog.Error("Failed to create 2FA pending session", "error", sessionErr)
-				_ = c.Redirect(http.StatusSeeOther, "/login?error=session_error")
-				return false, errRedirected
-			}
-			return true, nil
-		}
-	}
-
+// There is no TOTP challenge here: TOTP is for accounts without an upstream
+// provider, and the provider owns the second factor for OAuth logins. A local
+// account with TOTP enabled is never linked (see createOrUpdateUser).
+func (h *OAuthHandler) saveUserSession(c *echo.Context, user *models.User) error {
 	// Create authenticated session (regenerates to prevent session fixation)
 	newSess, err := middleware.CreateUserSession(c, user.ID.String())
 	if err != nil {
 		slog.Error("Failed to create user session", "error", err)
 		_ = c.Redirect(http.StatusSeeOther, "/login?error=session_error")
-		return false, errRedirected
+		return errRedirected
 	}
 
 	// Mark this session as OAuth-originated
@@ -566,7 +560,7 @@ func (h *OAuthHandler) saveUserSession(c *echo.Context, user *models.User) (pend
 		// Session already created by CreateUserSession, this is best-effort
 	}
 
-	return false, nil
+	return nil
 }
 
 // frontendURL prefixes a path with the configured frontend URL, if any.
