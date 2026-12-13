@@ -12,16 +12,16 @@ cd "$project_root/client"
 # Playwright runs on the host (not in a container), so it needs host-side
 # node_modules plus the chromium binary. A fresh clone or worktree has neither.
 if [[ ! -d node_modules/@playwright/test ]]; then
-	echo "structure:test: host node_modules missing @playwright/test, running npm ci" >&2
-	npm ci --loglevel=error
-	npx playwright install chromium
+	echo "structure:test: host node_modules missing @playwright/test, running pnpm install" >&2
+	pnpm install --frozen-lockfile
+	pnpm exec playwright install chromium
 fi
 
 # playwright.config.ts is TypeScript and pulls in client/tsconfig.json, which
 # extends the gitignored ./.svelte-kit/tsconfig.json.
 if [[ ! -f .svelte-kit/tsconfig.json ]]; then
 	echo "structure:test: .svelte-kit/tsconfig.json missing, running svelte-kit sync" >&2
-	npx svelte-kit sync
+	pnpm exec svelte-kit sync
 fi
 
 # The structure suite targets the DEV stack, not the e2e stack — it baselines
@@ -65,6 +65,6 @@ if ! curl -ksSf -o /dev/null --max-time 5 --resolve "${host}:443:127.0.0.1" "${B
 fi
 export SKIP_E2E_SETUP=true
 
-npx tsx scripts/check-routes.ts
+pnpm exec tsx scripts/check-routes.ts
 
-exec npx playwright test --project=structure "$@"
+exec pnpm exec playwright test --project=structure "$@"

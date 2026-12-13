@@ -5,7 +5,7 @@
 #
 # When such a mountpoint is missing, Docker creates it as root, leaving e.g. a
 # root-owned ./tmp on the host. Host tools then fail with EACCES (lefthook,
-# `cd client && npm ci`), and the dir cannot be fixed from inside the container
+# `cd client && pnpm install`), and the dir cannot be fixed from inside the container
 # because the volume shadows it. Creating the dirs as the host user first keeps
 # them user-owned; the volume content itself stays inside the container.
 #

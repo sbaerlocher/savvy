@@ -5,7 +5,7 @@
 #
 # Only the client container has Node, and it only mounts client/. The files and
 # the root .markdownlint.json are therefore copied into a throwaway directory
-# under client/ (git-ignored), linted there via `npx markdownlint-cli`, and the
+# under client/ (git-ignored), linted there via `pnpm dlx markdownlint-cli`, and the
 # directory is removed again. The copies keep their repo-relative paths, so the
 # reported locations match the real files.
 
@@ -35,4 +35,4 @@ for file in "$@"; do
 done
 
 cd "$tmp"
-"$script_dir/dde-run.sh" client npx --yes "markdownlint-cli@$markdownlint_version" -- "$@"
+"$script_dir/dde-run.sh" client pnpm dlx "markdownlint-cli@$markdownlint_version" "$@"

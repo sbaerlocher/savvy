@@ -123,14 +123,14 @@ func buildClient() error {
 
 	// 1. Install dependencies
 	fmt.Println("   → Installing dependencies...")
-	if err := runCommand(clientDir, "npm", "ci", "--quiet"); err != nil {
-		return fmt.Errorf("npm install failed: %w", err)
+	if err := runPnpm("install", "--frozen-lockfile"); err != nil {
+		return fmt.Errorf("pnpm install failed: %w", err)
 	}
 
 	// 2. Build client
 	fmt.Println("   → Building with Vite...")
-	if err := runCommand(clientDir, "npm", "run", "build"); err != nil {
-		return fmt.Errorf("npm build failed: %w", err)
+	if err := runPnpm("run", "build"); err != nil {
+		return fmt.Errorf("pnpm build failed: %w", err)
 	}
 
 	// 3. Remove old assets
@@ -189,6 +189,31 @@ func getVersion() string {
 	}
 
 	return ""
+}
+
+// runPnpm runs pnpm in the client directory. The release runner (release-go.yml)
+// sets up Go only, so without pnpm on PATH it falls back to npx with the
+// version pinned in the packageManager field of package.json.
+func runPnpm(args ...string) error {
+	if _, err := exec.LookPath("pnpm"); err == nil {
+		return runCommand(clientDir, "pnpm", args...)
+	}
+
+	data, err := os.ReadFile(packageJSON)
+	if err != nil {
+		return fmt.Errorf("failed to read %s: %w", packageJSON, err)
+	}
+	var pkg struct {
+		PackageManager string `json:"packageManager"`
+	}
+	if err := json.Unmarshal(data, &pkg); err != nil {
+		return fmt.Errorf("failed to parse package.json: %w", err)
+	}
+	if !strings.HasPrefix(pkg.PackageManager, "pnpm@") {
+		return fmt.Errorf("pnpm not on PATH and no pnpm packageManager in %s", packageJSON)
+	}
+
+	return runCommand(clientDir, "npx", append([]string{"--yes", pkg.PackageManager}, args...)...)
 }
 
 // runCommand executes a command in a specific directory

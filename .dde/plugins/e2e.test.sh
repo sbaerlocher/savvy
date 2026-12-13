@@ -14,9 +14,9 @@ cd "$project_root/client"
 # worktree has neither — install both on demand. (CI installs browsers via
 # the e2e-dde.yml reusable; this branch only affects local runs.)
 if [[ ! -d node_modules/@playwright/test ]]; then
-	echo "e2e:test: host node_modules missing @playwright/test, running npm ci" >&2
-	npm ci --loglevel=error
-	npx playwright install chromium
+	echo "e2e:test: host node_modules missing @playwright/test, running pnpm install" >&2
+	pnpm install --frozen-lockfile
+	pnpm exec playwright install chromium
 fi
 
 # playwright.config.ts is TypeScript, so Playwright loads client/tsconfig.json,
@@ -26,7 +26,7 @@ fi
 # prefixes `svelte-kit sync` for the same reason — see package.json build/check.
 if [[ ! -f .svelte-kit/tsconfig.json ]]; then
 	echo "e2e:test: .svelte-kit/tsconfig.json missing, running svelte-kit sync" >&2
-	npx svelte-kit sync
+	pnpm exec svelte-kit sync
 fi
 
 # Default to --project=chromium unless the caller explicitly passed a
@@ -45,4 +45,4 @@ if ! $has_project; then
 	set -- --project=chromium "$@"
 fi
 
-exec npx playwright test "$@"
+exec pnpm exec playwright test "$@"

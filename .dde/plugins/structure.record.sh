@@ -8,13 +8,13 @@ project_root="$(cd "$plugin_dir/../.." && pwd)"
 cd "$project_root/client"
 
 if [[ ! -d node_modules/@playwright/test ]]; then
-	echo "structure:record: host node_modules missing @playwright/test, running npm ci" >&2
-	npm ci --loglevel=error
-	npx playwright install chromium
+	echo "structure:record: host node_modules missing @playwright/test, running pnpm install" >&2
+	pnpm install --frozen-lockfile
+	pnpm exec playwright install chromium
 fi
 
 if [[ ! -f .svelte-kit/tsconfig.json ]]; then
-	npx svelte-kit sync
+	pnpm exec svelte-kit sync
 fi
 
 # Same branch-slug derivation as structure:test — see the comment there.
@@ -67,6 +67,6 @@ if ! curl -ksSf -o /dev/null --max-time 5 --resolve "${host}:443:127.0.0.1" "${B
 fi
 export SKIP_E2E_SETUP=true
 
-npx tsx scripts/check-routes.ts
-npx playwright test --project=structure tests/structure/baseline.spec.ts --update-snapshots
-AXE_RECORD=1 npx playwright test --project=structure tests/structure/axe.spec.ts
+pnpm exec tsx scripts/check-routes.ts
+pnpm exec playwright test --project=structure tests/structure/baseline.spec.ts --update-snapshots
+AXE_RECORD=1 pnpm exec playwright test --project=structure tests/structure/axe.spec.ts

@@ -21,4 +21,4 @@ fi
 # under su-exec too, so the Vite caches (.vite, .vite-temp) are dde-owned — no
 # more root exec needed. `-- run` forces vitest single-run (non-watch); the
 # trailing `_ "$@"` forwards extra args to the inner sh -c's positional params.
-exec docker compose exec -T client sh -c 'exec su-exec "$DDE_UID:$DDE_GID" npm run test -- run "$@"' _ "$@"
+exec docker compose exec -T client sh -c 'exec su-exec "$DDE_UID:$DDE_GID" pnpm run test -- run "$@"' _ "$@"
