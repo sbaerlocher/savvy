@@ -67,11 +67,21 @@ FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b
 # and git for the @sbaerlocher/design git dependency
 RUN apk add --no-cache wget su-exec git
 
+# Node >= 25 no longer bundles Corepack; Corepack fetches the pnpm version
+# pinned in client/package.json (packageManager). COREPACK_HOME sits outside
+# HOME so the dde user finds the same pnpm as the build. The pnpm store lives
+# in the node_modules volume, so installs as root (build) and as the dde user
+# (`dde project:exec`) share one store.
+ENV COREPACK_HOME=/usr/local/share/corepack \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
+    pnpm_config_store_dir=/app/client/node_modules/.pnpm-store
+RUN npm install -g corepack@0.36.0 && corepack enable
+
 WORKDIR /app/client
 
 # Install dependencies (cached layer)
-COPY client/package.json client/package-lock.json ./
-RUN npm ci --loglevel=error
+COPY client/package.json client/pnpm-lock.yaml client/pnpm-workspace.yaml ./
+RUN corepack install && pnpm install --frozen-lockfile
 
 # Copy source (watch syncs changes at runtime)
 COPY client/ ./
@@ -92,7 +102,9 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
 # dde user via su-exec so it owns the Vite caches it creates in node_modules and
 # `dde project:exec` (same uid) can write them. sh -c defers $DDE_UID/$DDE_GID
 # expansion to runtime, where dde injects the host uid/gid into the container.
-CMD ["sh", "-c", "exec su-exec \"$DDE_UID:$DDE_GID\" npm run dev -- --host 0.0.0.0"]
+# Corepack writes to its cache on every pnpm call, so COREPACK_HOME is handed to
+# the dde user first; a read-only cache fails pnpm with ERR_SQLITE_ERROR.
+CMD ["sh", "-c", "chown -R \"$DDE_UID:$DDE_GID\" \"$COREPACK_HOME\" && exec su-exec \"$DDE_UID:$DDE_GID\" pnpm run dev -- --host 0.0.0.0"]
 
 # ==============================================================================
 # FRONTEND BUILDER STAGE (Build SvelteKit)
@@ -104,11 +116,18 @@ WORKDIR /app/client
 # git fetches the @sbaerlocher/design git dependency
 RUN apk add --no-cache git
 
+# Node >= 25 no longer bundles Corepack; Corepack fetches the pnpm version
+# pinned in client/package.json (packageManager).
+ENV COREPACK_HOME=/usr/local/share/corepack \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN npm install -g corepack@0.36.0 && corepack enable
+
 # Copy package files (layer caching optimization)
-COPY client/package.json client/package-lock.json ./
+COPY client/package.json client/pnpm-lock.yaml client/pnpm-workspace.yaml ./
 
 # Install dependencies and clean existing build artifacts
-RUN npm ci --loglevel=error --prefer-offline && \
+RUN corepack install && \
+    pnpm install --frozen-lockfile --prefer-offline && \
     rm -rf build/ .svelte-kit/ node_modules/.vite/
 
 # Copy frontend source
@@ -116,7 +135,7 @@ COPY client/ ./
 
 # Build SvelteKit app (output: build/)
 # This matches the local build process (vite build)
-RUN npm run build
+RUN pnpm run build
 
 # Verify build output exists
 RUN ls -la build/ && echo "✅ Frontend build complete"
