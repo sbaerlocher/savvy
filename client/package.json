@@ -1,7 +1,4 @@
 {
-	"overrides": {
-		"cookie": ">=1.1.1 <2.0.0"
-	},
 	"dependencies": {
 		"@fontsource-variable/instrument-sans": "^5.3.1",
 		"@fontsource/ibm-plex-mono": "^5.3.2",
@@ -48,16 +45,17 @@
 	},
 	"name": "savvy-frontend",
 	"license": "MIT",
+	"packageManager": "pnpm@12.27.0",
 	"private": true,
 	"scripts": {
 		"dev": "vite dev --port 5173",
 		"build": "svelte-kit sync && vite build",
-		"build:embed": "npm run build && npm run copy:assets",
+		"build:embed": "pnpm run build && pnpm run copy:assets",
 		"copy:assets": "rm -rf ../internal/assets/client && cp -r build ../internal/assets/client && echo '✅ Assets copied to internal/assets/client/'",
 		"preview": "vite preview",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc --noEmit -p src/service-worker",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"typecheck": "npm run check",
+		"typecheck": "pnpm run check",
 		"lint": "eslint .",
 		"test": "vitest",
 		"test:ui": "vitest --ui",
