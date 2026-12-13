@@ -6,7 +6,7 @@
  * its own shell instead of using the shared one. Turning them green is what
  * "done" means; the screenshots only guard against collateral damage.
  *
- * Run: dde project:up && npx playwright test tests/structure
+ * Run: dde project:up && pnpm exec playwright test tests/structure
  */
 import { expect, test } from '@playwright/test';
 import {

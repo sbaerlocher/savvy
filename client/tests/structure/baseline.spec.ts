@@ -6,8 +6,8 @@
  * viewport alone still renders the desktop branch. Viewports vary alongside
  * the UA only to match each platform's real form factor.
  *
- * Record: npx playwright test tests/structure/baseline.spec.ts --update-snapshots
- * Verify: npx playwright test tests/structure/baseline.spec.ts
+ * Record: pnpm exec playwright test tests/structure/baseline.spec.ts --update-snapshots
+ * Verify: pnpm exec playwright test tests/structure/baseline.spec.ts
  *
  * Never bulk-update these. Each changed image needs a stated reason.
  */

@@ -6,7 +6,7 @@
 #                      never replaces it.
 #   2. just <verb>     Task entrypoint. The same verbs mean the same thing in
 #                      every repo.
-#   3. go / npm        Toolchain underneath, called *by* just, never a peer
+#   3. go / pnpm       Toolchain underneath, called *by* just, never a peer
 #                      runner.
 #
 # Development Workflow (Docker-based):

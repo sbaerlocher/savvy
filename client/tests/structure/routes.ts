@@ -1,7 +1,7 @@
 /**
  * Route inventory for the structural baseline.
  *
- * Kept in sync with the SvelteKit route tree by `npm run structure:routes`
+ * Kept in sync with the SvelteKit route tree by `pnpm run structure:routes`
  * (scripts/check-routes.ts), which fails when a `+page.svelte` has no entry
  * here or an entry points at a page that no longer exists — an uncovered
  * route would otherwise look exactly like a covered one.

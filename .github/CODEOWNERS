@@ -153,9 +153,10 @@
 /go.mod @sbaerlocher
 /go.sum @sbaerlocher
 
-# NPM configuration
+# pnpm configuration
 /client/package.json @sbaerlocher
-/client/package-lock.json @sbaerlocher
+/client/pnpm-lock.yaml @sbaerlocher
+/client/pnpm-workspace.yaml @sbaerlocher
 
 # ==============================================================================
 # Legal & Compliance

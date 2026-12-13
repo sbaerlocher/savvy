@@ -347,7 +347,7 @@ After seeding, the following test accounts are available (password: `test123`):
 
 ## Development
 
-**IMPORTANT**: Always use Docker for development! Local npm/air commands won't work due to Vite proxy requirements.
+**IMPORTANT**: Always use Docker for development! Local pnpm/air commands won't work due to Vite proxy requirements.
 
 ```bash
 just dev    # Start PostgreSQL + Go API (Air) + Vite Dev Server with Hot Reload

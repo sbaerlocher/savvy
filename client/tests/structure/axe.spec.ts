@@ -5,8 +5,8 @@
  * must not increase the count — that is the whole contract. The recorded
  * counts live in axe-baseline.json next to this file.
  *
- * Record: AXE_RECORD=1 npx playwright test tests/structure/axe.spec.ts
- * Verify: npx playwright test tests/structure/axe.spec.ts
+ * Record: AXE_RECORD=1 pnpm exec playwright test tests/structure/axe.spec.ts
+ * Verify: pnpm exec playwright test tests/structure/axe.spec.ts
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
