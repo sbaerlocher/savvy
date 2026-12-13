@@ -42,7 +42,7 @@ jobs:
     name: Client CI Pipeline
     uses: sbaerlocher/.github/.github/workflows/ci-js.yml@2026-12-13
     with:
-      package-manager: "npm"
+      package-manager: "pnpm"
       working-directory: "./client"
       enable-typecheck: true
       enable-format-check: true
@@ -104,6 +104,7 @@ jobs:
       # v2.0.0-rc.1 removed that cap. Renovate does not track this pin, so bump
       # it by hand.
       dde-version: v2.0.0
+      package-manager: "pnpm"
       compose-profiles: e2e
       playwright-directory: ./client
       playwright-browsers: chromium
@@ -130,6 +131,7 @@ jobs:
     uses: sbaerlocher/.github/.github/workflows/e2e-dde.yml@2026-12-13
     with:
       dde-version: v2.0.0
+      package-manager: "pnpm"
       compose-profiles: e2e
       playwright-directory: ./client
       playwright-browsers: chromium
@@ -151,6 +153,7 @@ jobs:
     uses: sbaerlocher/.github/.github/workflows/e2e-dde.yml@2026-12-13
     with:
       dde-version: v2.0.0
+      package-manager: "pnpm"
       compose-profiles: e2e
       playwright-directory: ./client
       playwright-browsers: firefox

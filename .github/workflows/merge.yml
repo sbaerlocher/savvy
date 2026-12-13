@@ -42,7 +42,7 @@ jobs:
     name: Client CI Pipeline
     uses: sbaerlocher/.github/.github/workflows/ci-js.yml@2026-12-13
     with:
-      package-manager: "npm"
+      package-manager: "pnpm"
       working-directory: "./client"
       enable-typecheck: true
       enable-format-check: true
