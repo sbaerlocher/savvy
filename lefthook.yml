@@ -36,14 +36,14 @@ pre-commit:
     prettier:
       root: client/
       glob: '*.{js,cjs,mjs,ts,svelte,json,css}'
-      run: ../.lefthook/dde-run.sh client npx prettier --write {staged_files}
+      run: ../.lefthook/dde-run.sh client pnpm exec prettier --write {staged_files}
       stage_fixed: true
 
     # Frontend: ESLint flat config.
     eslint:
       root: client/
       glob: '*.{js,cjs,mjs,ts,svelte}'
-      run: ../.lefthook/dde-run.sh client npx eslint --fix {staged_files}
+      run: ../.lefthook/dde-run.sh client pnpm exec eslint --fix {staged_files}
       stage_fixed: true
 
     # Markdown: linted in the client container (the only one with Node); the
@@ -77,16 +77,16 @@ pre-push:
     # Frontend: mirror the client-ci job (ci-js.yml) locally before push —
     # format-check, lint, typecheck. Non-mutating (check, not --write/--fix),
     # unlike the pre-commit hooks. Uses the client container's node_modules,
-    # so a git worktree needs no host `npm ci`.
+    # so a git worktree needs no host `pnpm install`.
     prettier:
       root: client/
-      run: ../.lefthook/dde-run.sh client npm run format:check
+      run: ../.lefthook/dde-run.sh client pnpm run format:check
 
     eslint:
       root: client/
-      run: ../.lefthook/dde-run.sh client npm run lint
+      run: ../.lefthook/dde-run.sh client pnpm run lint
 
     # Frontend type check (svelte-check).
     typecheck:
       root: client/
-      run: ../.lefthook/dde-run.sh client npm run typecheck
+      run: ../.lefthook/dde-run.sh client pnpm run typecheck

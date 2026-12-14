@@ -15,7 +15,7 @@ In scope:
 
 Out of scope:
 
-- Auto-generated lock files (`go.sum`, `client/package-lock.json`)
+- Auto-generated lock files (`go.sum`, `client/pnpm-lock.yaml`)
 - Embedded frontend build output under `internal/assets/client/`
 - Renovate dependency-only PRs (patch/minor with automerge enabled)
 
@@ -24,8 +24,8 @@ Out of scope:
 - No secrets committed — secrets via External Secrets Operator +
   Bitwarden (K8s), Repository Secrets (CI); gitleaks gates every PR
 - Go: `go test ./...` passes (incl. `-race`), `golangci-lint` clean
-- Frontend: TypeScript type check passes (`npm run typecheck`),
-  Prettier-formatted, build succeeds (`npm run build`)
+- Frontend: TypeScript type check passes (`pnpm run typecheck`),
+  Prettier-formatted, build succeeds (`pnpm run build`)
 - E2E suite green (`dde project:e2e:test`)
 - Migrations are forward-only and idempotent — reviewed for blast
   radius before merge; one file per migration, registry order unchanged

@@ -41,9 +41,9 @@ happens inside Docker containers with hot reload enabled.
 # Go 1.25+ (only if building outside Docker)
 go version
 
-# Node.js 18+ & npm (only if building outside Docker)
+# Node.js + pnpm (via Corepack) (only if building outside Docker)
 node --version
-npm --version
+pnpm --version
 
 # Air (only needed for local non-Docker development - NOT recommended)
 go install github.com/air-verse/air@latest
@@ -78,7 +78,7 @@ comes from the checked-out branch, so pushing a different ref
 dde resolves the stack from the current directory, so a **git worktree needs
 its own stack** (`dde project:up` in the worktree): the main clone's
 containers mount the main clone's files and would check the wrong tree. In
-return a worktree needs no host `npm ci` — the frontend hooks use the client
+return a worktree needs no host `pnpm install` — the frontend hooks use the client
 container's `node_modules`.
 
 Notes:
@@ -90,7 +90,7 @@ Notes:
   pinned in `lefthook.yml` (`GOLANGCI_LINT_VERSION`, bumped by Renovate) with
   `go run` on first use; the build cache lives in the container, so the first
   lint after recreating the stack takes a while.
-- `markdownlint` runs `npx markdownlint-cli` in the client container. That
+- `markdownlint` runs `pnpm dlx markdownlint-cli` in the client container. That
   container only mounts `client/`, so
   [`.lefthook/markdownlint.sh`](.lefthook/markdownlint.sh) copies the staged
   files and `.markdownlint.json` into a git-ignored scratch directory under
@@ -142,8 +142,8 @@ architecture:
 
 ```bash
 # ❌ WRONG: NEVER start local dev servers!
-npm run dev          # NEVER! Causes proxy errors
-cd client && npm run dev  # NEVER! Vite cannot access Docker network
+pnpm run dev          # NEVER! Causes proxy errors
+cd client && pnpm run dev  # NEVER! Vite cannot access Docker network
 air                  # NEVER! Go backend must run in Docker
 ```
 
@@ -226,10 +226,10 @@ go test -race ./...
 cd client
 
 # Run tests
-npm test
+pnpm test
 
 # Run with coverage
-npm run test:coverage
+pnpm run test:coverage
 ```
 
 ### E2E Tests (Playwright)
@@ -266,7 +266,7 @@ dde project:e2e:down
 ```
 
 Only Chromium is installed automatically. Install Firefox once with
-`cd client && npx playwright install firefox` before running `--project=firefox`.
+`cd client && pnpm exec playwright install firefox` before running `--project=firefox`.
 
 **Coverage**: 70+ E2E tests in 23 test files
 (Auth, CRUD, Sharing, Favorites, Dashboard, Batch Ops, 2FA, Import/Export, Profile, Security)
@@ -295,13 +295,13 @@ Savvy is a **Progressive Web App** with offline support.
 
 ```bash
 cd client
-npm run build        # Build with Service Worker
-npm run build:embed  # Build + copy to Go assets
+pnpm run build        # Build with Service Worker
+pnpm run build:embed  # Build + copy to Go assets
 ```
 
 ### Testing PWA
 
-1. `npm run preview` - Serve production build
+1. `pnpm run preview` - Serve production build
 2. DevTools → Application → Service Workers
 3. Test offline mode
 
@@ -326,7 +326,7 @@ dde project:up
 just build
 
 # Or manually:
-cd client && npm run build:embed  # Build SvelteKit + copy to Go assets
+cd client && pnpm run build:embed  # Build SvelteKit + copy to Go assets
 go build -o bin/server ./cmd/server
 ```
 
@@ -375,7 +375,7 @@ docker compose up -d --build client
 
 ```bash
 # Rebuild frontend and restart
-cd client && npm run build:embed
+cd client && pnpm run build:embed
 docker compose restart api
 ```
 
@@ -463,7 +463,7 @@ dde project:up
 
 ### ❌ DON'T
 
-- **NEVER run local dev servers** (`npm run dev`, `air`) - Vite proxy breaks
+- **NEVER run local dev servers** (`pnpm run dev`, `air`) - Vite proxy breaks
 - **NEVER disable polling** in `.air.toml` - Volume changes won't detect in Docker
 - Don't commit generated files (`tmp/`, `node_modules/`, `client/dist/`)
 - Don't use direct database access in handlers (use services/repositories)
@@ -500,7 +500,7 @@ go test ./...                # Direct: all Go tests
 go test -race ./...          # Direct: all tests with race detection
 dde project:e2e:start        # Start a clean E2E stack
 dde project:e2e:test         # Frontend E2E tests (Playwright)
-npm test                     # Frontend unit tests (Vitest)
+pnpm test                     # Frontend unit tests (Vitest)
 
 # Database (via dde plugins)
 dde project:db:seed            # Seed database with test data
@@ -510,7 +510,7 @@ dde project:db:migrate-status  # Show migration status
 
 # Build
 just build                   # Production build (frontend + backend binary)
-npm run build:embed          # Frontend build + copy to Go assets
+pnpm run build:embed          # Frontend build + copy to Go assets
 just clean                   # Remove build artifacts
 
 # Quality

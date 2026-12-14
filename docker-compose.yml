@@ -76,7 +76,7 @@ services:
             watch:
                 -
                     action: rebuild
-                    path: ./client/package-lock.json
+                    path: ./client/pnpm-lock.yaml
                 -
                     action: sync
                     path: ./client

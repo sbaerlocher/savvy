@@ -184,21 +184,21 @@ just fmt
 
 ```bash
 # ⚠️ ALWAYS use dde for frontend development
-# Local `npm run dev` does NOT work (Vite proxy requires Docker network)
+# Local `pnpm run dev` does NOT work (Vite proxy requires Docker network)
 dde project:up
 
 # Run type checking
-npm run check
+pnpm run check
 
 # Run unit tests (Vitest)
-npm test
+pnpm test
 
 # Run E2E tests (Playwright)
 dde project:e2e:start
 dde project:e2e:test
 
 # Build for production
-npm run build
+pnpm run build
 ```
 
 **Key Directories**:
@@ -268,13 +268,13 @@ go test -race ./...
 cd client
 
 # Run unit tests
-npm test
+pnpm test
 
 # Run with UI
-npm run test:ui
+pnpm run test:ui
 
 # Run with coverage
-npm run test:coverage
+pnpm run test:coverage
 ```
 
 #### E2E Tests (Playwright)
@@ -513,7 +513,7 @@ Brief description of what this PR does.
 
 ## Testing
 
-- [ ] Unit tests pass (`go test ./...` and `npm test`)
+- [ ] Unit tests pass (`go test ./...` and `pnpm test`)
 - [ ] E2E tests pass (`dde project:e2e:test`)
 - [ ] Manual testing completed
 - [ ] Code coverage maintained or improved

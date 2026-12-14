@@ -41,7 +41,7 @@ Related to #(issue number)
 
 ### Test Coverage
 
-- [ ] Unit tests pass locally (`go test ./...` or `npm test`)
+- [ ] Unit tests pass locally (`go test ./...` or `pnpm test`)
 - [ ] E2E tests pass locally (`dde project:e2e:test`)
 - [ ] Manual testing completed
 - [ ] Code coverage maintained or improved
@@ -63,7 +63,7 @@ just test
 
 ```bash
 cd client
-npm test
+pnpm test
 ```
 
 **E2E Tests (Playwright):**
@@ -201,7 +201,7 @@ Steps to upgrade:
 - [ ] Requires environment variable changes (document below)
 - [ ] Requires database migration (automatic on startup)
 - [ ] Requires Docker image rebuild
-- [ ] Requires frontend rebuild (`npm run build:embed`)
+- [ ] Requires frontend rebuild (`pnpm run build:embed`)
 - [ ] Other:
 
 **Deployment Steps:**

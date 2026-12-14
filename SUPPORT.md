@@ -120,7 +120,7 @@ dde project:up
 
 ```bash
 # Rebuild frontend
-cd client && npm run build:embed
+cd client && pnpm run build:embed
 
 # Restart backend
 docker compose restart api

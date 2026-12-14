@@ -86,8 +86,8 @@ Client (Browser) → SvelteKit SPA (TypeScript) → JSON API (/api/v1/*) → Go 
 dde project:up
 
 # ❌ WRONG: NEVER start local dev servers!
-npm run dev          # NEVER! Causes proxy errors
-cd client && npm run dev  # NEVER! Vite cannot access Docker network
+pnpm run dev          # NEVER! Causes proxy errors
+cd client && pnpm run dev  # NEVER! Vite cannot access Docker network
 air                  # NEVER! Go backend must run in Docker
 ```
 
@@ -735,7 +735,7 @@ const results = await detector.detect(canvas);
 **Build System**:
 
 - **Development**: `dde project:up` (Vite dev server on port 5173 in Docker)
-- **Production**: `npm run build:embed` → copies to `internal/assets/client/`
+- **Production**: `pnpm run build:embed` → copies to `internal/assets/client/`
 - **Go Embedding**: `//go:embed` in main.go serves SvelteKit build
 - **PWA**: SvelteKit builds the service worker natively from `src/service-worker/index.ts`
 
@@ -790,7 +790,7 @@ const results = await detector.detect(canvas);
 
 ### Running E2E Tests
 
-The full E2E lifecycle is driven through dde plugins; npm/Playwright are
+The full E2E lifecycle is driven through dde plugins; pnpm/Playwright are
 implementation details called from inside the plugins.
 
 **Lifecycle commands**:
@@ -905,7 +905,7 @@ Client (HTTPS) → Traefik (TLS Termination) → Savvy App (HTTP:3000) → Postg
 dde project:up                 # Serve the app through dde Traefik
 
 # Production Build (embedded frontend)
-cd client && npm run build:embed  # Build + copy to internal/assets/client/
+cd client && pnpm run build:embed  # Build + copy to internal/assets/client/
 just build                        # Go binary with embedded SvelteKit
 ```
 

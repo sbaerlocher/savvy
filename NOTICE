@@ -251,6 +251,6 @@ license under which this software is distributed.
 
 For a complete list of all transitive dependencies, please refer to:
 - Go dependencies: go.mod and go.sum
-- Node.js dependencies: client/package.json and client/package-lock.json
+- Node.js dependencies: client/package.json and client/pnpm-lock.yaml
 
 Last Updated: 2026-02-13

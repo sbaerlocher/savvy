@@ -1189,7 +1189,7 @@ stateDiagram-v2
 **Static SPA (SSR Disabled)**:
 
 The SvelteKit frontend is built as a **static Single Page Application** with SSR disabled
-(`adapter-static`). The entire app is pre-built during `npm run build` and served as static
+(`adapter-static`). The entire app is pre-built during `pnpm run build` and served as static
 files from the Go binary, with client-side routing and API calls to the backend.
 
 **Modular Build System** (Vite-based):
@@ -1279,7 +1279,7 @@ graph LR
     G --> I[Dev Server :5173<br/>HMR]
     H --> J[.svelte-kit/output<br/>Static + SSR]
 
-    J --> K[npm run build:embed]
+    J --> K[pnpm run build:embed]
     K --> L[internal/assets/client/<br/>Go Embed]
 
     style I fill:#646CFF
@@ -2283,9 +2283,9 @@ go test ./internal/services -v
 cd client
 
 # Unit tests
-npm test
-npm run test:ui
-npm run test:coverage
+pnpm test
+pnpm run test:ui
+pnpm run test:coverage
 
 # E2E tests
 dde project:e2e:start

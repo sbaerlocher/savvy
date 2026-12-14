@@ -1,0 +1,22 @@
+# pnpm reads its settings from here; the `pnpm` field and `overrides` in
+# package.json are ignored.
+
+overrides:
+  # Pins cookie to the patched 1.x line for transitive dependents.
+  cookie: ">=1.1.1 <2.0.0"
+
+# Only these dependency build scripts run on install.
+allowBuilds:
+  # Vite/Vitest's bundler: its postinstall fetches the platform binary.
+  esbuild: true
+  # Git dependency: its only lifecycle script is `prepare`, which installs
+  # git hooks and does nothing outside a git checkout. The CSS files ship
+  # prebuilt, so the package needs no prepare step → denied.
+  "@sbaerlocher/design": false
+
+# zxing-wasm is only a transitive dependency of barcode-detector. The
+# postinstall script copies its zxing_reader.wasm from node_modules/zxing-wasm,
+# which pnpm leaves out of the node_modules root unless the package is hoisted.
+# Hoisting keeps the WASM version tied to barcode-detector.
+publicHoistPattern:
+  - zxing-wasm

@@ -5,7 +5,7 @@ Platform-independent Go tool for building and releasing Savvy.
 ## Features
 
 ✅ **Version Sync**: Synchronizes `package.json` with Git tags
-✅ **Client Build**: npm install + vite build + asset copy
+✅ **Client Build**: pnpm install + vite build + asset copy
 ✅ **Full Build**: All steps in one command
 ✅ **Platform-Independent**: Works on Windows, Linux, macOS
 ✅ **GoReleaser Integration**: Automatic version detection
@@ -88,8 +88,8 @@ GoReleaser automatically sets `GORELEASER_CURRENT_TAG`, so no version argument i
 
 ### `build-client`
 
-1. `npm ci --quiet` in `client/`
-2. `npm run build` (Vite build)
+1. `pnpm install --frozen-lockfile` in `client/`
+2. `pnpm run build` (Vite build)
 3. Removes `internal/assets/client/`
 4. Copies `client/build/` → `internal/assets/client/`
 
@@ -103,7 +103,7 @@ GoReleaser automatically sets `GORELEASER_CURRENT_TAG`, so no version argument i
 
 - ❌ No version found → Exit 1
 - ❌ package.json parse error → Exit 1
-- ❌ npm build failed → Exit 1
+- ❌ pnpm build failed → Exit 1
 - ❌ Asset copy failed → Exit 1
 
 All errors are logged to stderr with descriptive messages.
@@ -113,7 +113,7 @@ All errors are logged to stderr with descriptive messages.
 | Feature         | Shell Script  | Go Tool       |
 | --------------- | ------------- | ------------- |
 | Platform        | Linux/macOS   | ✅ All        |
-| Dependencies    | bash, npm, jq | ✅ Go + npm   |
+| Dependencies    | bash, npm, jq | ✅ Go + pnpm  |
 | Error Handling  | Basic         | ✅ Robust     |
 | Type Safety     | ❌            | ✅            |
 | Maintainability | Medium        | ✅ High       |
