@@ -194,7 +194,8 @@ npm run check
 npm test
 
 # Run E2E tests (Playwright)
-npm run test:e2e
+dde project:e2e:start
+dde project:e2e:test
 
 # Build for production
 npm run build
@@ -279,28 +280,29 @@ npm run test:coverage
 #### E2E Tests (Playwright)
 
 ```bash
-cd client
+# Bring up a clean E2E stack (reset DB, start app-e2e, wait for health)
+dde project:e2e:start
 
-# Install browsers (first time only)
-npm run playwright:install
+# Run all E2E tests (defaults to --project=chromium)
+dde project:e2e:test
 
-# Run all E2E tests (all browsers in parallel)
-npm run test:e2e
+# Run specific test file
+dde project:e2e:test -- tests/e2e/auth.spec.ts
 
-# Run specific test file across all browsers (recommended)
-npm run test:e2e:run -- tests/e2e/auth.spec.ts
+# List tests without running (no running stack needed)
+dde project:e2e:test -- tests/e2e/auth.spec.ts --list
 
-# List tests without running (instant, no Docker startup)
-npm run test:e2e:run -- tests/e2e/auth.spec.ts --list
-
-# Run with browser-specific options (faster for quick testing)
-npm run test:e2e:run -- tests/e2e/cards.spec.ts --project=chromium --headed
+# Run with browser-specific options
+dde project:e2e:test -- tests/e2e/cards.spec.ts --project=chromium --headed
 
 # Debug mode (step-through debugging)
-npm run test:e2e:run -- tests/e2e/sharing.spec.ts --debug
+dde project:e2e:test -- tests/e2e/sharing.spec.ts --debug
 
 # Run in UI mode (interactive debugging)
-npm run test:e2e:ui
+dde project:e2e:test -- --ui
+
+# Tear down the E2E stack
+dde project:e2e:down
 ```
 
 **E2E Test Locations**:
@@ -512,7 +514,7 @@ Brief description of what this PR does.
 ## Testing
 
 - [ ] Unit tests pass (`go test ./...` and `npm test`)
-- [ ] E2E tests pass (`npm run test:e2e`)
+- [ ] E2E tests pass (`dde project:e2e:test`)
 - [ ] Manual testing completed
 - [ ] Code coverage maintained or improved
 

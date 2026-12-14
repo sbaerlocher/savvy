@@ -56,7 +56,7 @@ Once the tag is pushed, GitHub Actions automatically:
 
 ### Before Release
 
-- [ ] All tests pass (`go test ./...`, `npm run test:e2e`)
+- [ ] All tests pass (`go test ./...`, `dde project:e2e:test`)
 - [ ] CHANGELOG.md updated
 - [ ] Breaking changes documented (if any)
 - [ ] Migration guide written (if needed)

@@ -2288,8 +2288,9 @@ npm run test:ui
 npm run test:coverage
 
 # E2E tests
-npm run test:e2e
-npm run test:e2e:ui
+dde project:e2e:start
+dde project:e2e:test
+dde project:e2e:test -- --ui
 ```
 
 ---
