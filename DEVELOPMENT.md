@@ -235,39 +235,38 @@ npm run test:coverage
 ### E2E Tests (Playwright)
 
 ```bash
-cd client
+# Bring up a clean E2E stack (reset DB, start app-e2e, wait for health)
+dde project:e2e:start
 
-# Install browsers (first time only)
-npm run playwright:install
+# Run all tests (defaults to --project=chromium; installs host
+# node_modules and Chromium on the first run)
+dde project:e2e:test
 
-# Run all tests (all browsers in parallel)
-npm run test:e2e
+# Run individual test file
+dde project:e2e:test -- tests/e2e/auth.spec.ts
 
-# Run individual test file across all browsers (recommended for development)
-npm run test:e2e:run -- tests/e2e/auth.spec.ts
+# List tests without running (no running stack needed)
+dde project:e2e:test -- tests/e2e/auth.spec.ts --list
 
-# List tests without running (instant, no Docker startup)
-npm run test:e2e:run -- tests/e2e/auth.spec.ts --list
-
-# Run with specific browser (faster for quick testing)
-npm run test:e2e:run -- tests/e2e/cards.spec.ts --project=chromium
+# Run with a specific browser project
+dde project:e2e:test -- tests/e2e/cards.spec.ts --project=firefox
+dde project:e2e:test -- --project="Mobile Chrome"
 
 # Run in headed mode (show browser)
-npm run test:e2e:run -- tests/e2e/sharing.spec.ts --headed
+dde project:e2e:test -- tests/e2e/sharing.spec.ts --headed
 
 # Debug mode (step-through debugging)
-npm run test:e2e:run -- tests/e2e/import.spec.ts --debug
+dde project:e2e:test -- tests/e2e/import.spec.ts --debug
 
 # Run in UI mode
-npm run test:e2e:ui
+dde project:e2e:test -- --ui
 
-# Run mobile tests
-npm run test:e2e:mobile
-
-# Browser-specific
-npm run test:e2e:chromium    # Chromium only
-npm run test:e2e:firefox     # Firefox only
+# Tear down the E2E stack
+dde project:e2e:down
 ```
+
+Only Chromium is installed automatically. Install Firefox once with
+`cd client && npx playwright install firefox` before running `--project=firefox`.
 
 **Coverage**: 70+ E2E tests in 23 test files
 (Auth, CRUD, Sharing, Favorites, Dashboard, Batch Ops, 2FA, Import/Export, Profile, Security)
@@ -457,7 +456,7 @@ dde project:up
 
 - **ALWAYS use `dde project:up`** for development (required, not optional)
 - Edit files locally, let Air/Vite in Docker handle reloads
-- Run tests before committing (`go test ./...`, `npm run test:e2e`)
+- Run tests before committing (`go test ./...`, `dde project:e2e:test`)
 - Write tests for new features (handlers, services, repositories)
 - Follow Clean Architecture (handlers → services → repositories)
 - Use `just` recipes for common tasks (`just up`, `just test-coverage`)
@@ -499,7 +498,8 @@ just test-core               # Run core tests (services + models)
 just test-coverage           # Run tests with coverage report
 go test ./...                # Direct: all Go tests
 go test -race ./...          # Direct: all tests with race detection
-npm run test:e2e             # Frontend E2E tests (Playwright)
+dde project:e2e:start        # Start a clean E2E stack
+dde project:e2e:test         # Frontend E2E tests (Playwright)
 npm test                     # Frontend unit tests (Vitest)
 
 # Database (via dde plugins)

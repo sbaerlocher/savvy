@@ -42,7 +42,7 @@ Related to #(issue number)
 ### Test Coverage
 
 - [ ] Unit tests pass locally (`go test ./...` or `npm test`)
-- [ ] E2E tests pass locally (`npm run test:e2e`)
+- [ ] E2E tests pass locally (`dde project:e2e:test`)
 - [ ] Manual testing completed
 - [ ] Code coverage maintained or improved
 - [ ] New tests added for new functionality
@@ -69,8 +69,8 @@ npm test
 **E2E Tests (Playwright):**
 
 ```bash
-cd client
-npm run test:e2e
+dde project:e2e:start
+dde project:e2e:test
 ```
 
 ### Manual Testing Checklist
