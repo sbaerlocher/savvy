@@ -9,6 +9,8 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { logger } from '#lib/utils/logger.js';
+	import { navigateNext } from '#lib/utils/navigate-next.js';
+	import { withNext } from '#lib/utils/safe-next.js';
 	import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import M3TextField from '#lib/components/ui/M3TextField.svelte';
@@ -44,6 +46,10 @@
 	let showPassword = $state(false);
 	let passwordVisible = $state(false);
 
+	// Where to go after login, e.g. back to /oauth/authorize
+	const next = $derived(page.url.searchParams.get('next'));
+	const oauthHref = $derived(withNext(oauthLoginURL, next));
+
 	// Redirect if already logged in
 	onMount(async () => {
 		if ($authStore.isAuthenticated) {
@@ -52,7 +58,7 @@
 			// bounce between the dashboard and this page and never show the form.
 			await authStore.checkAuth();
 			if ($authStore.isAuthenticated) {
-				goto(resolve('dashboard'));
+				navigateNext(next);
 				return;
 			}
 		}
@@ -64,7 +70,7 @@
 		if (oauthError) {
 			const cleanUrl = new URL(window.location.href);
 			cleanUrl.searchParams.delete('error');
-			window.history.replaceState({}, '', cleanUrl.pathname);
+			window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search);
 		}
 
 		// Load app config before rendering login options
@@ -80,7 +86,7 @@
 				// Auto-redirect to OAuth if local login is disabled
 				// but NOT if we just came back from a failed OAuth attempt
 				if (!localLoginEnabled && oauthEnabled && !oauthError) {
-					window.location.href = oauthLoginURL;
+					window.location.href = oauthHref;
 					return;
 				}
 			} else {
@@ -105,12 +111,13 @@
 
 			// Check if 2FA is required
 			if ($authStore.requires2FA) {
-				goto(resolve('login/2fa'));
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, plus query
+				goto(withNext(resolve('login/2fa'), next));
 				return;
 			}
 
 			toastStore.success(tr('auth.login.success'));
-			goto(resolve('dashboard'));
+			navigateNext(next);
 		} catch {
 			toastStore.error($authStore.error || tr('auth.login.error'));
 		} finally {
@@ -141,7 +148,7 @@
 
 			{#if oauthEnabled}
 				<a
-					href={oauthLoginURL}
+					href={oauthHref}
 					rel="external"
 					class="mb-4 flex h-13 w-full items-center justify-center gap-2.5 rounded-lg border border-border-field bg-surface-2 text-subheading font-semibold text-text"
 				>
@@ -312,7 +319,7 @@
 
 				{#if oauthEnabled}
 					<a
-						href={oauthLoginURL}
+						href={oauthHref}
 						rel="external"
 						class="text-body bg-accent-100 text-accent-850 rounded-m3-full mb-4.5 flex h-12 w-full items-center justify-center gap-2.5 font-semibold"
 					>
@@ -464,7 +471,7 @@
 							{#if oauthEnabled}
 								<div class="mb-6 {isDesktop ? 'lg:mb-5' : ''}">
 									<a
-										href={oauthLoginURL}
+										href={oauthHref}
 										rel="external"
 										class="btn btn-ghost w-full {isDesktop
 											? 'lg:h-12 lg:gap-2.5 lg:rounded-lg lg:border-border-field lg:text-body lg:font-semibold'

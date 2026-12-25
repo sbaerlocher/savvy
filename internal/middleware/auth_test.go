@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"savvy/internal/models"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 // MockUserService is a mock implementation of UserService
@@ -304,7 +306,35 @@ func TestRequireAuth_NotAuthenticatedHTMLRoute(t *testing.T) {
 	// Should redirect to login
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusSeeOther, rec.Code)
-	assert.Equal(t, "/login", rec.Header().Get("Location"))
+	assert.Equal(t, "/login?next=%2Fprotected", rec.Header().Get("Location"))
+}
+
+// The next parameter only carries safe relative paths of GET requests.
+func TestRequireAuth_LoginRedirectNext(t *testing.T) {
+	setupTestAuth()
+
+	for _, tc := range []struct {
+		method, target, want string
+	}{
+		{http.MethodGet, "/connect?client_id=abc&state=x%20y", "/login?next=%2Fconnect%3Fclient_id%3Dabc%26state%3Dx%2520y"},
+		{http.MethodGet, "//evil.com", "/login"},
+		{http.MethodGet, "/\\evil.com", "/login?next=%2F%255Cevil.com"},
+		{http.MethodPost, "/connect", "/login"},
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), tc.method, "/", http.NoBody)
+		u, err := url.ParseRequestURI(tc.target)
+		require.NoError(t, err)
+		req.URL = u
+		rec := httptest.NewRecorder()
+
+		err = RequireAuth(func(c *echo.Context) error {
+			return c.NoContent(http.StatusOK)
+		})(echo.New().NewContext(req, rec))
+
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusSeeOther, rec.Code)
+		assert.Equal(t, tc.want, rec.Header().Get("Location"), "%s %s", tc.method, tc.target)
+	}
 }
 
 func TestRequireAuth_NotAuthenticatedAPIRoute(t *testing.T) {

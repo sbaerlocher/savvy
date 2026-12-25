@@ -6,6 +6,8 @@
 	import { toastStore } from '#lib/stores/toast.js';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { navigateNext } from '#lib/utils/navigate-next.js';
 	import { onMount } from 'svelte';
 	import { platform } from '#lib/utils/platform.js';
 	import M3TextField from '#lib/components/ui/M3TextField.svelte';
@@ -52,7 +54,7 @@
 
 			await authStore.verify2FA(data);
 			toastStore.success(tr('auth.login.success'));
-			goto(resolve('dashboard'));
+			navigateNext(page.url.searchParams.get('next'));
 		} catch {
 			error = $authStore.error || tr('auth.twoFactor.invalidCode');
 		} finally {

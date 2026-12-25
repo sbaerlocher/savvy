@@ -86,6 +86,9 @@ func (h *OAuthHandler) Login(c *echo.Context) error {
 	// while preserving internal PGStore metadata needed for session persistence
 	middleware.ClearSessionUserValues(sess)
 	sess.Values[middleware.SessionKeyOAuthState] = state
+	if next := c.QueryParam("next"); middleware.IsSafeNext(next) {
+		sess.Values[middleware.SessionKeyOAuthNext] = next
+	}
 	if err := middleware.SaveSession(c, sess); err != nil {
 		slog.Error("Failed to save OAuth session state", "error", err)
 		return c.Redirect(http.StatusSeeOther, "/login?error=session_error")
@@ -103,7 +106,7 @@ func (h *OAuthHandler) Callback(c *echo.Context) error {
 	}
 
 	// Validate OAuth state
-	code, err := h.validateOAuthState(c)
+	code, next, err := h.validateOAuthState(c)
 	if err != nil {
 		return err // Already redirected in helper
 	}
@@ -142,40 +145,44 @@ func (h *OAuthHandler) Callback(c *echo.Context) error {
 	slog.Info("OAuth login successful", "email", maskEmail(user.Email))
 
 	// Redirect to frontend
-	return h.redirectToFrontend(c)
+	return h.redirectToFrontend(c, next)
 }
 
-// validateOAuthState validates the OAuth state parameter and returns the authorization code
-func (h *OAuthHandler) validateOAuthState(c *echo.Context) (string, error) {
+// validateOAuthState validates the OAuth state parameter and returns the
+// authorization code and the stored post-login path. Both are consumed here: the
+// login regenerates the session.
+func (h *OAuthHandler) validateOAuthState(c *echo.Context) (code, next string, err error) {
 	sess, _ := middleware.GetSession(c)
 	savedState := middleware.GetSessionOAuthState(sess)
 	if savedState == "" {
 		slog.Warn("OAuth authentication failed: state not found in session")
 		_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
-		return "", errRedirected
+		return "", "", errRedirected
 	}
 
 	state := c.QueryParam("state")
 	if state != savedState {
 		slog.Warn("OAuth authentication failed: state mismatch")
 		_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
-		return "", errRedirected
+		return "", "", errRedirected
 	}
 
+	next = middleware.GetSessionOAuthNext(sess)
 	delete(sess.Values, middleware.SessionKeyOAuthState)
+	delete(sess.Values, middleware.SessionKeyOAuthNext)
 	// Persist state deletion immediately to prevent replay attacks
 	if err := middleware.SaveSession(c, sess); err != nil {
 		slog.Warn("Failed to save session after state deletion", "error", err)
 	}
 
-	code := c.QueryParam("code")
+	code = c.QueryParam("code")
 	if code == "" {
 		slog.Warn("OAuth callback missing code")
 		_ = c.Redirect(http.StatusSeeOther, "/login?error=missing_code")
-		return "", errRedirected
+		return "", "", errRedirected
 	}
 
-	return code, nil
+	return code, next, nil
 }
 
 // exchangeCodeForToken exchanges the authorization code for tokens and returns user info
@@ -571,9 +578,13 @@ func (h *OAuthHandler) frontendURL(path string) string {
 	return path
 }
 
-// redirectToFrontend redirects to the frontend URL after successful OAuth login
-func (h *OAuthHandler) redirectToFrontend(c *echo.Context) error {
-	return c.Redirect(http.StatusSeeOther, h.frontendURL("/"))
+// redirectToFrontend redirects to the frontend after successful OAuth login,
+// to the path the login started from if there is one.
+func (h *OAuthHandler) redirectToFrontend(c *echo.Context, next string) error {
+	if next == "" {
+		next = "/"
+	}
+	return c.Redirect(http.StatusSeeOther, h.frontendURL(next))
 }
 
 // generateRandomString generates a cryptographically secure random string of the specified length.

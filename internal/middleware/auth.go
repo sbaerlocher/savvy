@@ -5,6 +5,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"savvy/internal/models"
 	"time"
 
@@ -120,7 +121,11 @@ func RequireAuth(next echo.HandlerFunc) echo.HandlerFunc {
 			if err := SaveSession(c, session); err != nil {
 				return c.String(http.StatusInternalServerError, "Failed to save session")
 			}
-			return c.Redirect(http.StatusSeeOther, "/login")
+			target := "/login"
+			if requestURI := c.Request().URL.RequestURI(); c.Request().Method == http.MethodGet && IsSafeNext(requestURI) {
+				target += "?next=" + url.QueryEscape(requestURI)
+			}
+			return c.Redirect(http.StatusSeeOther, target)
 		}
 		return next(c)
 	}
