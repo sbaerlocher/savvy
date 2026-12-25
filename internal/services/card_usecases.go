@@ -187,7 +187,8 @@ func (s *CardService) UpdateForUser(ctx context.Context, userID, cardID uuid.UUI
 		return nil, fmt.Errorf("%w: %w", ErrCardNotFound, err)
 	}
 
-	if err := s.applyCardUpdate(ctx, card, in); err != nil {
+	columns, err := s.applyCardUpdate(ctx, card, in)
+	if err != nil {
 		return nil, err
 	}
 
@@ -202,9 +203,18 @@ func (s *CardService) UpdateForUser(ctx context.Context, userID, cardID uuid.UUI
 		}
 	}
 
-	if err := s.UpdateCard(ctx, card); err != nil {
-		slog.ErrorContext(ctx, "failed to update card", "card_id", cardID, "error", err)
-		return nil, &ServerError{Message: "Failed to update card", Err: err}
+	// Only the columns of this request are written: a full save would undo a
+	// concurrent change to another field (notes edited in the browser while
+	// an agent sets the status).
+	if len(columns) > 0 {
+		err = checkCardForSave(card)
+		if err == nil {
+			err = s.repo.UpdateFields(ctx, card, columns...)
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "failed to update card", "card_id", cardID, "error", err)
+			return nil, &ServerError{Message: "Failed to update card", Err: err}
+		}
 	}
 
 	card, err = s.GetCard(ctx, cardID)
@@ -216,54 +226,63 @@ func (s *CardService) UpdateForUser(ctx context.Context, userID, cardID uuid.UUI
 	return &CardUpdateResult{Card: card, Permissions: perms, Duplicate: duplicate}, nil
 }
 
-func (s *CardService) applyCardUpdate(ctx context.Context, card *models.Card, in CardUpdateInput) error {
+// applyCardUpdate sets the fields given in in and returns their columns.
+func (s *CardService) applyCardUpdate(ctx context.Context, card *models.Card, in CardUpdateInput) ([]string, error) {
+	var columns []string
 	if in.MerchantID != nil {
 		card.MerchantID, card.MerchantName = nil, ""
 		if *in.MerchantID != "" {
 			merchant, err := s.existingMerchant(ctx, *in.MerchantID, "Invalid merchant ID format")
 			if err != nil {
-				return err
+				return nil, err
 			}
 			card.MerchantID, card.MerchantName = &merchant.ID, merchant.Name
 		}
-		// CRITICAL: clear the relation, otherwise GORM's Save() overwrites
-		// MerchantID from the old preloaded Merchant (also on removal).
+		// Drop the old preloaded relation; the reload after the update
+		// fetches the new one.
 		card.Merchant = nil
+		columns = append(columns, "merchant_id", "merchant_name")
 	} else if name := strings.TrimSpace(valueOr(in.NewMerchantName, "")); name != "" {
 		// Lookup only: an update never creates a merchant.
 		merchant, err := s.merchants.GetMerchantByName(ctx, name)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return &ValidationError{Code: "invalid_merchant", Message: "Merchant not found", Err: ErrMerchantNotFound}
+				return nil, &ValidationError{Code: "invalid_merchant", Message: "Merchant not found", Err: ErrMerchantNotFound}
 			}
 			slog.ErrorContext(ctx, "failed to load merchant", "name", logsafe.String(name), "error", logsafe.Error(err))
-			return &ServerError{Message: "Failed to load merchant", Err: err}
+			return nil, &ServerError{Message: "Failed to load merchant", Err: err}
 		}
 		card.MerchantID, card.MerchantName = &merchant.ID, merchant.Name
 		card.Merchant = nil
+		columns = append(columns, "merchant_id", "merchant_name")
 	}
 	if in.Program != nil {
 		card.Program = *in.Program
+		columns = append(columns, "program")
 	}
 	if in.CardNumber != nil {
 		card.CardNumber = *in.CardNumber
+		columns = append(columns, "card_number")
 	}
 	if in.BarcodeType != nil {
 		if err := checkEnum(*in.BarcodeType, validation.ValidBarcodeTypes, "barcode_type"); err != nil {
-			return err
+			return nil, err
 		}
 		card.BarcodeType = *in.BarcodeType
+		columns = append(columns, "barcode_type")
 	}
 	if in.Notes != nil {
 		card.Notes = *in.Notes
+		columns = append(columns, "notes")
 	}
 	if in.Status != nil {
 		if err := checkEnum(*in.Status, validation.ValidCardStatuses, "status"); err != nil {
-			return err
+			return nil, err
 		}
 		card.Status = *in.Status
+		columns = append(columns, "status")
 	}
-	return nil
+	return columns, nil
 }
 
 func (s *CardService) existingMerchant(ctx context.Context, rawID, invalidMessage string) (*models.Merchant, error) {

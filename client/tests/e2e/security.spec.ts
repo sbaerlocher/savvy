@@ -171,7 +171,8 @@ test.describe('Connected clients', () => {
 		page,
 		request,
 		loginPage,
-		securityPage
+		securityPage,
+		isMobile
 	}) => {
 		await loginPage.login(
 			TEST_USERS.regular.email,
@@ -205,6 +206,13 @@ test.describe('Connected clients', () => {
 				data: { jsonrpc: '2.0', id: 1, method: 'tools/list' }
 			});
 		expect((await callMcp()).status()).toBe(200);
+
+		if (isMobile) {
+			// On a phone the account screen at /profile is where the client is
+			// found; /security is not linked from there.
+			await page.goto('/profile');
+			await expect(page.getByText(name)).toBeVisible();
+		}
 
 		await securityPage.goto();
 		const row = page.locator('.session-row').filter({ hasText: name });

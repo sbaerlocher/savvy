@@ -102,14 +102,8 @@ func (s *CardService) GetUserCardsPaginated(ctx context.Context, userID uuid.UUI
 
 // UpdateCard updates a card.
 func (s *CardService) UpdateCard(ctx context.Context, card *models.Card) error {
-	// MerchantName validation: only required if MerchantID is set
-	// (allows removing merchant by setting both to empty)
-	if card.MerchantID != nil && card.MerchantName == "" {
-		return errors.New("merchant name is required when merchant ID is set")
-	}
-
-	if card.CardNumber == "" {
-		return errors.New("card number is required")
+	if err := checkCardForSave(card); err != nil {
+		return err
 	}
 
 	if err := s.repo.Update(ctx, card); err != nil {
@@ -117,6 +111,19 @@ func (s *CardService) UpdateCard(ctx context.Context, card *models.Card) error {
 	}
 
 	slog.Info("Card updated", "card_id", card.ID)
+	return nil
+}
+
+// checkCardForSave holds the rules every stored card meets.
+func checkCardForSave(card *models.Card) error {
+	// MerchantName validation: only required if MerchantID is set
+	// (allows removing merchant by setting both to empty)
+	if card.MerchantID != nil && card.MerchantName == "" {
+		return errors.New("merchant name is required when merchant ID is set")
+	}
+	if card.CardNumber == "" {
+		return errors.New("card number is required")
+	}
 	return nil
 }
 

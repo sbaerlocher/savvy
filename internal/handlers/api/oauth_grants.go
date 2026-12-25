@@ -51,6 +51,10 @@ type OAuthAuthorizeInfoResponse struct {
 	Scopes          []string `json:"scopes"`
 	// Access lists the choices the user may grant: ["read"] or ["read", "write"].
 	Access []string `json:"access"`
+	// AccountID and AccountEmail name the account that would grant access.
+	// The decision must send AccountID back unchanged.
+	AccountID    string `json:"account_id"`
+	AccountEmail string `json:"account_email"`
 }
 
 // OAuthDecisionRequest is the consent decision: the original authorization
@@ -66,6 +70,9 @@ type OAuthDecisionRequest struct {
 	Approve             bool   `json:"approve"`
 	// Access is "read" or "write"; only read when approve is false.
 	Access string `json:"access"`
+	// AccountID is the account the consent page was shown for. A decision
+	// from another account (login switched in a second tab) is refused.
+	AccountID string `json:"account_id"`
 }
 
 // OAuthRedirectResponse tells the SPA where to send the browser.
@@ -86,7 +93,8 @@ type OAuthGrantResponse struct {
 // for the consent page.
 // GET /api/v1/oauth/authorize/info?<authorization request parameters>
 func (h *OAuthGrantsHandler) AuthorizeInfo(c *echo.Context) error {
-	if user, ok := c.Get("current_user").(*models.User); !ok || user == nil {
+	user, ok := c.Get("current_user").(*models.User)
+	if !ok || user == nil {
 		return oauthUnauthorized(c)
 	}
 
@@ -130,6 +138,8 @@ func (h *OAuthGrantsHandler) AuthorizeInfo(c *echo.Context) error {
 		RedirectURIHost: host,
 		Scopes:          req.Scopes,
 		Access:          access,
+		AccountID:       user.ID.String(),
+		AccountEmail:    user.Email,
 	})
 }
 
@@ -153,6 +163,16 @@ func (h *OAuthGrantsHandler) Decision(c *echo.Context) error {
 	body, err := decodeOAuthDecision(c.Request().Body)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "Invalid request body"})
+	}
+	// The session cookie decides who grants; the page must have shown this
+	// same account, or the user would grant access to an account they did
+	// not see. The SPA reloads and asks again.
+	if body.AccountID != user.ID.String() {
+		slog.InfoContext(c.Request().Context(), "oauth consent refused after account switch", "user_id", user.ID)
+		return c.JSON(http.StatusConflict, ErrorResponse{
+			Error:   "account_changed",
+			Message: "The signed-in account changed; review the request again",
+		})
 	}
 	params := services.AuthorizeParams{
 		ResponseType:        body.ResponseType,
@@ -208,7 +228,7 @@ func (h *OAuthGrantsHandler) Decision(c *echo.Context) error {
 // oauthDecisionKeys are the JSON keys of OAuthDecisionRequest.
 var oauthDecisionKeys = []string{
 	"response_type", "client_id", "redirect_uri", "scope", "state", "code_challenge", "code_challenge_method",
-	"approve", "access",
+	"approve", "access", "account_id",
 }
 
 // decodeOAuthDecision accepts exactly the known keys. encoding/json matches

@@ -37,6 +37,16 @@ var oauthParams = services.AuthorizeParams{
 	CodeChallengeMethod: "S256",
 }
 
+// oauthAccountID is the account every consent test signs in as and that
+// decisionBody names as the account the consent page was shown for.
+var oauthAccountID = uuid.MustParse("6f1c2a52-8a43-4c35-9a52-3f0d1e2b7c11")
+
+func oauthTestUser() *models.User {
+	user := createTestUser()
+	user.ID = oauthAccountID
+	return user
+}
+
 func setupOAuthGrantsTest(t *testing.T) (*OAuthGrantsHandler, *mocks.MockOAuthServiceInterface) {
 	t.Helper()
 	svc := mocks.NewMockOAuthServiceInterface(t)
@@ -55,6 +65,7 @@ func decisionBody(t *testing.T, approve bool, access string) string {
 		"code_challenge_method": oauthParams.CodeChallengeMethod,
 		"approve":               approve,
 		"access":                access,
+		"account_id":            oauthAccountID.String(),
 	})
 	require.NoError(t, err)
 	return string(b)
@@ -90,7 +101,7 @@ func TestOAuthGrants_AuthorizeInfo_ReadAndWrite(t *testing.T) {
 		Scopes:      []string{"cards:read", "cards:write"},
 	}, nil)
 	c, rec := createTestContext(http.MethodGet, "/api/v1/oauth/authorize/info?"+oauthAuthorizeQuery, "")
-	c.Set("current_user", createTestUser())
+	c.Set("current_user", oauthTestUser())
 
 	require.NoError(t, h.AuthorizeInfo(c))
 
@@ -100,6 +111,8 @@ func TestOAuthGrants_AuthorizeInfo_ReadAndWrite(t *testing.T) {
 	assert.Equal(t, "127.0.0.1:3456", body["redirect_uri_host"])
 	assert.Equal(t, []any{"cards:read", "cards:write"}, body["scopes"])
 	assert.Equal(t, []any{"read", "write"}, body["access"])
+	assert.Equal(t, oauthAccountID.String(), body["account_id"])
+	assert.NotEmpty(t, body["account_email"])
 }
 
 func TestOAuthGrants_AuthorizeInfo_ReadOnlyAndUnnamedClient(t *testing.T) {
@@ -111,7 +124,7 @@ func TestOAuthGrants_AuthorizeInfo_ReadOnlyAndUnnamedClient(t *testing.T) {
 		Scopes:      []string{"cards:read"},
 	}, nil)
 	c, rec := createTestContext(http.MethodGet, "/api/v1/oauth/authorize/info?"+oauthAuthorizeQuery, "")
-	c.Set("current_user", createTestUser())
+	c.Set("current_user", oauthTestUser())
 
 	require.NoError(t, h.AuthorizeInfo(c))
 
@@ -128,7 +141,7 @@ func TestOAuthGrants_AuthorizeInfo_InvalidRequest(t *testing.T) {
 	svc.EXPECT().ValidateAuthorize(mock.Anything, oauthParams).
 		Return(nil, &services.AuthorizeError{Code: services.OAuthErrInvalidClient, Description: "unknown client_id"})
 	c, rec := createTestContext(http.MethodGet, "/api/v1/oauth/authorize/info?"+oauthAuthorizeQuery, "")
-	c.Set("current_user", createTestUser())
+	c.Set("current_user", oauthTestUser())
 
 	require.NoError(t, h.AuthorizeInfo(c))
 
@@ -153,7 +166,7 @@ func TestOAuthGrants_AuthorizeInfo_Unauthenticated(t *testing.T) {
 func TestOAuthGrants_Decision_ImpersonationForbidden(t *testing.T) {
 	h, _ := setupOAuthGrantsTest(t) // no service call expected
 	c, rec := createTestContext(http.MethodPost, "/api/v1/oauth/authorize/decision", decisionBody(t, true, "read"))
-	c.Set("current_user", createTestUser())
+	c.Set("current_user", oauthTestUser())
 	c.Set("is_impersonating", true)
 
 	require.NoError(t, h.Decision(c))
@@ -172,7 +185,7 @@ func TestOAuthGrants_Decision_ImpersonationSessionForbidden(t *testing.T) {
 
 	h, _ := setupOAuthGrantsTest(t)
 	c, rec := createTestContext(http.MethodPost, "/api/v1/oauth/authorize/decision", decisionBody(t, true, "read"))
-	c.Set("current_user", createTestUser())
+	c.Set("current_user", oauthTestUser())
 
 	sess, err := store.New(c.Request(), "session")
 	require.NoError(t, err)
@@ -196,7 +209,7 @@ func TestOAuthGrants_Decision_WriteBeyondRequestedScope(t *testing.T) {
 		Scope: "cards:read", Scopes: []string{"cards:read"},
 	}, nil)
 	c, rec := createTestContext(http.MethodPost, "/api/v1/oauth/authorize/decision", decisionBody(t, true, "write"))
-	c.Set("current_user", createTestUser())
+	c.Set("current_user", oauthTestUser())
 
 	require.NoError(t, h.Decision(c))
 
@@ -211,12 +224,38 @@ func TestOAuthGrants_Decision_UnknownAccess(t *testing.T) {
 		Scope: "cards:read cards:write", Scopes: []string{"cards:read", "cards:write"},
 	}, nil)
 	c, rec := createTestContext(http.MethodPost, "/api/v1/oauth/authorize/decision", decisionBody(t, true, "admin"))
-	c.Set("current_user", createTestUser())
+	c.Set("current_user", oauthTestUser())
 
 	require.NoError(t, h.Decision(c))
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Equal(t, "invalid_access", responseMap(t, rec)["error"])
+}
+
+// The page was shown for one account, the session now belongs to another
+// (login switched in a second tab): nothing is granted, the SPA asks again.
+func TestOAuthGrants_Decision_AccountSwitched(t *testing.T) {
+	for name, user := range map[string]*models.User{"other account": createTestUser(), "missing account_id": nil} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := setupOAuthGrantsTest(t) // no service call expected
+			body := decisionBody(t, true, "read")
+			if user == nil {
+				// An old page without account_id is refused too.
+				user = oauthTestUser()
+				body = strings.Replace(body, `"account_id":"`+oauthAccountID.String()+`",`, "", 1)
+				body = strings.Replace(body, `,"account_id":"`+oauthAccountID.String()+`"`, "", 1)
+				require.NotContains(t, body, "account_id")
+			}
+			c, rec := createTestContext(http.MethodPost, "/api/v1/oauth/authorize/decision", body)
+			c.Set("current_user", user)
+
+			require.NoError(t, h.Decision(c))
+
+			assert.Equal(t, http.StatusConflict, rec.Code)
+			assert.Equal(t, "account_changed", responseMap(t, rec)["error"])
+			assert.NotContains(t, rec.Body.String(), "redirect_to")
+		})
+	}
 }
 
 func TestOAuthGrants_Decision_Deny(t *testing.T) {
@@ -226,7 +265,7 @@ func TestOAuthGrants_Decision_Deny(t *testing.T) {
 		Scope: "cards:read", Scopes: []string{"cards:read"},
 	}, nil)
 	c, rec := createTestContext(http.MethodPost, "/api/v1/oauth/authorize/decision", decisionBody(t, false, ""))
-	c.Set("current_user", createTestUser())
+	c.Set("current_user", oauthTestUser())
 
 	require.NoError(t, h.Decision(c))
 
@@ -250,7 +289,7 @@ func TestOAuthGrants_Decision_Approve(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.access+"_of_"+tt.requested[len(tt.requested)-1], func(t *testing.T) {
 			h, svc := setupOAuthGrantsTest(t)
-			user := createTestUser()
+			user := oauthTestUser()
 			svc.EXPECT().ValidateAuthorize(mock.Anything, oauthParams).Return(&services.AuthorizeRequest{
 				ClientID: "client-123", RedirectURI: oauthParams.RedirectURI, State: "xyz", Scopes: tt.requested,
 			}, nil)
@@ -274,7 +313,7 @@ func TestOAuthGrants_Decision_NotRedirectSafeError(t *testing.T) {
 	svc.EXPECT().ValidateAuthorize(mock.Anything, oauthParams).
 		Return(nil, &services.AuthorizeError{Code: services.OAuthErrInvalidRequest, Description: "redirect_uri is not registered for this client"})
 	c, rec := createTestContext(http.MethodPost, "/api/v1/oauth/authorize/decision", decisionBody(t, false, ""))
-	c.Set("current_user", createTestUser())
+	c.Set("current_user", oauthTestUser())
 
 	require.NoError(t, h.Decision(c))
 
@@ -287,7 +326,7 @@ func TestOAuthGrants_Decision_RedirectSafeError(t *testing.T) {
 	svc.EXPECT().ValidateAuthorize(mock.Anything, oauthParams).
 		Return(nil, &services.AuthorizeError{Code: services.OAuthErrInvalidRequest, Description: "code_challenge is malformed", RedirectSafe: true})
 	c, rec := createTestContext(http.MethodPost, "/api/v1/oauth/authorize/decision", decisionBody(t, true, "read"))
-	c.Set("current_user", createTestUser())
+	c.Set("current_user", oauthTestUser())
 
 	require.NoError(t, h.Decision(c))
 
@@ -300,7 +339,7 @@ func TestOAuthGrants_Decision_RedirectSafeError(t *testing.T) {
 func TestOAuthGrants_Decision_InvalidJSON(t *testing.T) {
 	h, _ := setupOAuthGrantsTest(t)
 	c, rec := createTestContext(http.MethodPost, "/api/v1/oauth/authorize/decision", `{"approve":`)
-	c.Set("current_user", createTestUser())
+	c.Set("current_user", oauthTestUser())
 
 	require.NoError(t, h.Decision(c))
 
@@ -309,7 +348,7 @@ func TestOAuthGrants_Decision_InvalidJSON(t *testing.T) {
 
 func TestOAuthGrants_Decision_IssueCodeInfraError(t *testing.T) {
 	h, svc := setupOAuthGrantsTest(t)
-	user := createTestUser()
+	user := oauthTestUser()
 	svc.EXPECT().ValidateAuthorize(mock.Anything, oauthParams).Return(&services.AuthorizeRequest{
 		ClientID: "client-123", RedirectURI: oauthParams.RedirectURI, State: "xyz", Scopes: []string{"cards:read"},
 	}, nil)
@@ -336,7 +375,7 @@ func TestOAuthGrants_Decision_Unauthenticated(t *testing.T) {
 
 func TestOAuthGrants_ListGrants(t *testing.T) {
 	h, svc := setupOAuthGrantsTest(t)
-	user := createTestUser()
+	user := oauthTestUser()
 	lastUsed := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
 	created := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	readID, writeID := uuid.New(), uuid.New()
@@ -369,7 +408,7 @@ func TestOAuthGrants_ListGrants(t *testing.T) {
 
 func TestOAuthGrants_ListGrants_Empty(t *testing.T) {
 	h, svc := setupOAuthGrantsTest(t)
-	user := createTestUser()
+	user := oauthTestUser()
 	svc.EXPECT().ListGrants(mock.Anything, user.ID).Return(nil, nil)
 	c, rec := createTestContext(http.MethodGet, "/api/v1/oauth/grants", "")
 	c.Set("current_user", user)
@@ -382,7 +421,7 @@ func TestOAuthGrants_ListGrants_Empty(t *testing.T) {
 
 func TestOAuthGrants_ListGrants_ServiceError(t *testing.T) {
 	h, svc := setupOAuthGrantsTest(t)
-	user := createTestUser()
+	user := oauthTestUser()
 	svc.EXPECT().ListGrants(mock.Anything, user.ID).Return(nil, errors.New("db down"))
 	c, rec := createTestContext(http.MethodGet, "/api/v1/oauth/grants", "")
 	c.Set("current_user", user)
@@ -399,7 +438,7 @@ func revokeContext(id string) (*echo.Context, *httptest.ResponseRecorder) {
 }
 
 func TestOAuthGrants_RevokeGrant(t *testing.T) {
-	user := createTestUser()
+	user := oauthTestUser()
 	grantID := uuid.New()
 	tests := []struct {
 		name       string
@@ -427,7 +466,7 @@ func TestOAuthGrants_RevokeGrant(t *testing.T) {
 func TestOAuthGrants_RevokeGrant_InvalidID(t *testing.T) {
 	h, _ := setupOAuthGrantsTest(t)
 	c, rec := revokeContext("not-a-uuid")
-	c.Set("current_user", createTestUser())
+	c.Set("current_user", oauthTestUser())
 
 	require.NoError(t, h.RevokeGrant(c))
 

@@ -530,3 +530,7 @@ func TestFavoriteService_GetFavoriteGiftCards_Success(t *testing.T) {
 	assert.Equal(t, 1, len(giftCards))
 	assert.Equal(t, "GIFT123", giftCards[0].CardNumber)
 }
+
+func (m *MockCardRepositoryFav) UpdateFields(context.Context, *models.Card, ...string) error {
+	return nil
+}

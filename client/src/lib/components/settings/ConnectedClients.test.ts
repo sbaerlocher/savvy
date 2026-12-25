@@ -1,14 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/svelte';
+import { writable } from 'svelte/store';
 
-const { listGrants, revokeGrant, toastError } = vi.hoisted(() => ({
+const { listGrants, revokeGrant, toastError, revoked } = vi.hoisted(() => ({
 	listGrants: vi.fn(),
 	revokeGrant: vi.fn(),
-	toastError: vi.fn()
+	toastError: vi.fn(),
+	revoked: { store: null as unknown as import('svelte/store').Writable<number> }
 }));
 
 vi.mock('#lib/api/oauth.js', () => ({
-	oauthApi: { listGrants, revokeGrant }
+	oauthApi: { listGrants, revokeGrant },
+	get oauthGrantsRevoked() {
+		return revoked.store;
+	}
 }));
 vi.mock('#lib/stores/toast.js', () => ({
 	toastStore: { success: vi.fn(), error: toastError }
@@ -31,7 +36,19 @@ const disconnect = async () =>
 describe('ConnectedClients', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		revoked.store = writable(0);
 		listGrants.mockResolvedValue({ grants: [GRANT] });
+	});
+
+	it('reloads after the grants were revoked by a password change', async () => {
+		render(ConnectedClients);
+		expect(await screen.findByText('Hermes')).toBeTruthy();
+
+		listGrants.mockResolvedValue({ grants: [] });
+		revoked.store.update((n) => n + 1);
+
+		await vi.waitFor(() => expect(screen.queryByText('Hermes')).toBeNull());
+		expect(listGrants).toHaveBeenCalledTimes(2);
 	});
 
 	it('shows name, access, connection date and never used', async () => {

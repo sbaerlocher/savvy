@@ -895,6 +895,7 @@ export const fr: TranslationKeys = {
 		title: 'Connecter une application',
 		request: '{client} souhaite accéder à tes cartes de fidélité.',
 		redirect: 'Après ta décision, tu seras redirigé vers {host}.',
+		account: 'Connecté en tant que {email}.',
 		access: 'Accès',
 		read: {
 			label: 'Lecture seule',

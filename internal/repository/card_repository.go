@@ -25,6 +25,10 @@ type CardRepository interface {
 	// Update updates a card
 	Update(ctx context.Context, card *models.Card) error
 
+	// UpdateFields writes only the given columns of a card, so a concurrent
+	// change to another column is kept.
+	UpdateFields(ctx context.Context, card *models.Card, columns ...string) error
+
 	// Delete soft-deletes a card
 	Delete(ctx context.Context, id uuid.UUID) error
 

@@ -1,4 +1,5 @@
 import { api, type ApiOptions } from './client';
+import { oauthGrantsRevoked } from './oauth';
 
 export interface ProfileDTO {
 	id: string;
@@ -54,11 +55,14 @@ export const profileApi = {
 		data: { current_password: string; new_password: string },
 		options?: ApiOptions
 	): Promise<{ message: string }> {
-		return api.post<{ message: string }>(
+		const result = await api.post<{ message: string }>(
 			'/profile/change-password',
 			data,
 			options
 		);
+		// The server revoked every OAuth grant along with the password.
+		oauthGrantsRevoked.update((n) => n + 1);
+		return result;
 	},
 
 	/**

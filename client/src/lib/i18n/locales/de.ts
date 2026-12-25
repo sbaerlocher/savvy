@@ -893,6 +893,7 @@ export const de: TranslationKeys = {
 		title: 'Anwendung verbinden',
 		request: '{client} möchte auf deine Kundenkarten zugreifen.',
 		redirect: 'Nach deiner Entscheidung wirst du zu {host} weitergeleitet.',
+		account: 'Angemeldet als {email}.',
 		access: 'Zugriff',
 		read: {
 			label: 'Nur lesen',

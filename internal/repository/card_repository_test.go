@@ -89,6 +89,26 @@ func TestCardRepository_Update(t *testing.T) {
 	assert.Equal(t, "UPDATED", found.CardNumber)
 }
 
+// UpdateFields keeps a column changed by someone else since the card was read.
+func TestCardRepository_UpdateFields_KeepsOtherColumns(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewCardRepository(db)
+	ctx := context.Background()
+
+	userID := createTestUser(t, db)
+	card := &models.Card{UserID: &userID, CardNumber: "FIELDS_" + uuid.New().String()[:8], Notes: "old"}
+	require.NoError(t, db.Create(card).Error)
+	require.NoError(t, db.Model(&models.Card{}).Where("id = ?", card.ID).Update("notes", "edited elsewhere").Error)
+
+	card.Status = "inactive" // card still holds the stale notes "old"
+	require.NoError(t, repo.UpdateFields(ctx, card, "status"))
+
+	var found models.Card
+	require.NoError(t, db.First(&found, "id = ?", card.ID).Error)
+	assert.Equal(t, "inactive", found.Status)
+	assert.Equal(t, "edited elsewhere", found.Notes)
+}
+
 func TestCardRepository_Delete(t *testing.T) {
 	db := setupTestDB(t)
 	repo := NewCardRepository(db)

@@ -31,6 +31,7 @@ services:
             ENABLE_GIFT_CARDS: '${ENABLE_GIFT_CARDS:-true}'
             ENABLE_LOCAL_LOGIN: '${ENABLE_LOCAL_LOGIN:-true}'
             ENABLE_REGISTRATION: '${ENABLE_REGISTRATION:-true}'
+            ENABLE_MCP: '${ENABLE_MCP:-false}'
             SMTP_HOST: mail
             SMTP_PORT: 1025
             SMTP_USERNAME: ''

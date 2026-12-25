@@ -327,6 +327,12 @@ func TestMCP_ToolSchemas(t *testing.T) {
 	assert.NotContains(t, inputProps("update_card"), "card_number")
 	assert.NotContains(t, inputProps("update_card"), "notes")
 
+	// update_card replaces values, so it is not "additive only".
+	require.NotNil(t, byName["update_card"].Annotations.DestructiveHint)
+	assert.True(t, *byName["update_card"].Annotations.DestructiveHint)
+	require.NotNil(t, byName["create_card"].Annotations.DestructiveHint)
+	assert.False(t, *byName["create_card"].Annotations.DestructiveHint)
+
 	for _, name := range []string{"get_card", "create_card", "update_card"} {
 		schema, ok := byName[name].OutputSchema.(map[string]any)
 		require.True(t, ok, name)
@@ -409,6 +415,9 @@ func TestMCP_ScopeEnforcement(t *testing.T) {
 func TestMCP_ListAndGetUseAllowList(t *testing.T) {
 	s := newMockStack(t, true)
 	own := s.ownCard()
+	// The merchant was renamed after the card was saved: its record wins.
+	own.MerchantName = "Migros (old name)"
+	own.Merchant = &models.Merchant{ID: *own.MerchantID, Name: "Migros"}
 	ownerID := uuid.New()
 	shared := &models.Card{
 		ID: uuid.New(), UserID: &ownerID, MerchantName: "Coop", CardNumber: secretNumber + "-2", Status: "inactive",

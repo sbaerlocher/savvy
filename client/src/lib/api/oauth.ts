@@ -1,4 +1,11 @@
+import { writable } from 'svelte/store';
 import { api } from './client';
+
+/**
+ * Bumped when the server revoked the user's grants (password change), so a
+ * mounted client list reloads instead of showing them as connected.
+ */
+export const oauthGrantsRevoked = writable(0);
 
 export type OAuthAccess = 'read' | 'write';
 
@@ -7,6 +14,9 @@ export interface AuthorizeInfo {
 	redirect_uri_host: string;
 	scopes: string[];
 	access: OAuthAccess[];
+	/** The account the page is shown for; the decision sends it back. */
+	account_id: string;
+	account_email: string;
 }
 
 const AUTHORIZE_PARAMS = [
@@ -63,12 +73,14 @@ export const oauthApi = {
 	async decide(
 		params: AuthorizeParams,
 		approve: boolean,
-		access: OAuthAccess
+		access: OAuthAccess,
+		accountId: string
 	): Promise<{ redirect_to: string }> {
 		return api.post('/oauth/authorize/decision', {
 			...params,
 			approve,
-			access
+			access,
+			account_id: accountId
 		});
 	}
 };

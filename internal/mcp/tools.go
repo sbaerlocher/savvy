@@ -125,7 +125,7 @@ type cardTools struct {
 }
 
 func registerCardTools(server *sdk.Server, t *cardTools) {
-	notDestructive := false
+	notDestructive, destructive := false, true
 	sdk.AddTool(server, &sdk.Tool{
 		Name:        ToolListCards,
 		Description: "List the user's customer cards, own and shared. Card numbers and notes are never included.",
@@ -146,7 +146,8 @@ func registerCardTools(server *sdk.Server, t *cardTools) {
 		Name: ToolUpdateCard,
 		Description: "Change merchant (existing ones only), program or status of a card the user may edit. " +
 			"Omitted fields stay unchanged; number and notes can only be changed in savvy.",
-		Annotations: &sdk.ToolAnnotations{DestructiveHint: &notDestructive, IdempotentHint: true},
+		// Destructive in the MCP sense: it replaces existing values.
+		Annotations: &sdk.ToolAnnotations{DestructiveHint: &destructive, IdempotentHint: true},
 	}, handle(ToolUpdateCard, services.ScopeCardsWrite, t.updateCard))
 }
 
@@ -346,8 +347,10 @@ func toCardOutput(card *models.Card, perms *services.ResourcePermissions) CardOu
 	if perms != nil {
 		out.Permissions = PermissionsOutput{CanEdit: perms.CanEdit, CanDelete: perms.CanDelete, IsOwner: perms.IsOwner}
 	}
+	// The merchant record carries the current name; MerchantName is the copy
+	// from when the card was saved, or free text without a merchant.
 	name := card.MerchantName
-	if name == "" && card.Merchant != nil {
+	if card.Merchant != nil && card.Merchant.Name != "" {
 		name = card.Merchant.Name
 	}
 	if card.MerchantID != nil || name != "" {

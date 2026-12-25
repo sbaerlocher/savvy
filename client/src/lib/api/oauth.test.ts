@@ -45,16 +45,19 @@ describe('oauthApi', () => {
 		expect(apiGet).toHaveBeenCalledWith(`/oauth/authorize/info${SEARCH}`);
 	});
 
-	it('posts exactly the known params plus approve and access', async () => {
+	it('posts exactly the known params plus approve, access and account', async () => {
 		await oauthApi.decide(
-			parseAuthorizeQuery(`${SEARCH}&Access=write&approve=true`)!,
+			parseAuthorizeQuery(
+				`${SEARCH}&Access=write&approve=true&account_id=evil`
+			)!,
 			false,
-			'read'
+			'read',
+			'account-1'
 		);
 
 		expect(apiPost.mock.calls[0]).toStrictEqual([
 			'/oauth/authorize/decision',
-			{ ...KNOWN, approve: false, access: 'read' }
+			{ ...KNOWN, approve: false, access: 'read', account_id: 'account-1' }
 		]);
 	});
 });

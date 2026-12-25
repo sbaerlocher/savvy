@@ -7,9 +7,11 @@
 	import AdminHubSection from './AdminHubSection.svelte';
 	import AndroidProfileSection from './AndroidProfileSection.svelte';
 	import AndroidSecuritySection from './AndroidSecuritySection.svelte';
+	import ConnectedClients from './ConnectedClients.svelte';
 	import M3SettingsRow from './M3SettingsRow.svelte';
 	import NotificationsSection from './NotificationsSection.svelte';
 	import { authStore } from '#lib/stores/auth.js';
+	import { configStore } from '#lib/stores/config.js';
 	import { t } from '#lib/stores/i18n.js';
 	import { pwaStore } from '#lib/stores/pwa.js';
 	import { toastStore } from '#lib/stores/toast.js';
@@ -102,6 +104,13 @@
 		<div class="mx-6 my-3 h-px bg-border-soft"></div>
 
 		<AndroidSecuritySection {profile} />
+
+		{#if $configStore.features.mcp}
+			<!-- The only place on a phone to see and disconnect AI agents. -->
+			<div class="px-4 pt-3">
+				<ConnectedClients />
+			</div>
+		{/if}
 
 		<div class="mx-6 mt-3.5 mb-3 h-px bg-border-soft"></div>
 

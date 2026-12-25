@@ -536,12 +536,14 @@ func TestEnableMCP(t *testing.T) {
 	t.Run("frontend URL must be an origin", func(t *testing.T) {
 		t.Setenv("ENABLE_MCP", "true")
 		for raw, ok := range map[string]bool{
-			"https://savvy.example.com":       true,
-			"https://savvy.example.com/":      true,
-			"https://savvy.example.com/app":   false,
-			"https://savvy.example.com/?a=b":  false,
-			"https://savvy.example.com/#frag": false,
-			"https://savvy.example.com?":      false,
+			"https://savvy.example.com":         true,
+			"https://savvy.example.com/":        true,
+			"https://savvy.example.com/app":     false,
+			"https://savvy.example.com/?a=b":    false,
+			"https://savvy.example.com/#frag":   false,
+			"https://savvy.example.com?":        false,
+			"https://user:pw@savvy.example.com": false,
+			"https://user@savvy.example.com":    false,
 		} {
 			t.Setenv("FRONTEND_URL", raw)
 			err := Load().Validate()

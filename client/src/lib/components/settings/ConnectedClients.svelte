@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { ApiError } from '#lib/api/client.js';
-	import { oauthApi, type OAuthGrant } from '#lib/api/oauth.js';
+	import {
+		oauthApi,
+		oauthGrantsRevoked,
+		type OAuthGrant
+	} from '#lib/api/oauth.js';
 	import { t } from '#lib/stores/i18n.js';
 	import { toastStore } from '#lib/stores/toast.js';
 	import { formatRelativeTime } from '#lib/utils/date.js';
 	import { logger } from '#lib/utils/logger.js';
-	import { onMount } from 'svelte';
+	import { onDestroy } from 'svelte';
 
 	const clientsLogger = logger.child('ConnectedClients');
 
@@ -14,17 +18,21 @@
 	let loadFailed = $state(false);
 	let revokingId = $state<string | null>(null);
 
-	onMount(async () => {
+	async function load() {
 		try {
 			const response = await oauthApi.listGrants();
 			grants = response.grants;
+			loadFailed = false;
 		} catch (error) {
 			clientsLogger.error('Failed to load connected clients', { error });
 			loadFailed = true;
 		} finally {
 			isLoading = false;
 		}
-	});
+	}
+
+	// Fires once on mount, then after each password change.
+	onDestroy(oauthGrantsRevoked.subscribe(() => void load()));
 
 	async function disconnect(id: string) {
 		revokingId = id;

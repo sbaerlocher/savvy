@@ -826,6 +826,7 @@ export type TranslationKeys = {
 		title: string;
 		request: string;
 		redirect: string;
+		account: string;
 		access: string;
 		read: { label: string; description: string };
 		write: { label: string; description: string };

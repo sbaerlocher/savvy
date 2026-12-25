@@ -37,21 +37,29 @@
 	});
 
 	async function decide(approve: boolean) {
-		if (!params) return;
+		if (!params || !info) return;
 		isSubmitting = true;
 		errorKey = '';
 		try {
-			const { redirect_to } = await oauthApi.decide(params, approve, access);
+			const { redirect_to } = await oauthApi.decide(
+				params,
+				approve,
+				access,
+				info.account_id
+			);
 			// The client's redirect URI, outside the app: no goto(). The buttons
 			// stay disabled until the browser has left.
 			window.location.assign(redirect_to);
 		} catch (error) {
 			pageLogger.error('Failed to send authorization decision', { error });
 			// Session or CSRF token gone: reload, which leads through the login
-			// and back here.
+			// and back here. Another account signed in meanwhile: reload, so the
+			// request is shown again for that account.
 			if (
 				error instanceof ApiError &&
-				(error.status === 401 || error.error === 'csrf_token_mismatch')
+				(error.status === 401 ||
+					error.error === 'csrf_token_mismatch' ||
+					error.error === 'account_changed')
 			) {
 				window.location.reload();
 				return;
@@ -84,6 +92,9 @@
 				</p>
 				<p class="text-sm text-text-muted">
 					{$t('connect.redirect', { host: info.redirect_uri_host })}
+				</p>
+				<p class="text-sm text-text-muted">
+					{$t('connect.account', { email: info.account_email })}
 				</p>
 			</div>
 

@@ -1948,3 +1948,5 @@ func TestCreateShare_NotesNeverReachNotificationDescription(t *testing.T) {
 		d.notifService.AssertCalled(t, "CreateShareNotification", ctx, match)
 	})
 }
+
+func (m *mockCardRepo) UpdateFields(context.Context, *models.Card, ...string) error { return nil }

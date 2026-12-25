@@ -1576,6 +1576,8 @@ user's cards over the Model Context Protocol (Streamable HTTP, stateless). The d
   concurrently get the grant revoked, so each agent process needs its own client registration or must serialize
   its refreshes
 - No consent while an admin impersonates a user
+- The consent decision is bound to the account the consent page showed; after a login switch in another tab
+  the page asks again (`409 account_changed`)
 
 **Endpoints**:
 

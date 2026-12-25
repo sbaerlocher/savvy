@@ -869,6 +869,7 @@ export const en: TranslationKeys = {
 		title: 'Connect application',
 		request: '{client} wants to access your customer cards.',
 		redirect: 'After your decision you will be redirected to {host}.',
+		account: 'Signed in as {email}.',
 		access: 'Access',
 		read: {
 			label: 'Read only',

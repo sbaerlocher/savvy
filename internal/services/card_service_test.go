@@ -55,6 +55,11 @@ func (m *MockCardRepository) Update(ctx context.Context, card *models.Card) erro
 	return args.Error(0)
 }
 
+func (m *MockCardRepository) UpdateFields(ctx context.Context, card *models.Card, columns ...string) error {
+	args := m.Called(ctx, card, columns)
+	return args.Error(0)
+}
+
 func (m *MockCardRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	args := m.Called(ctx, id)
 	return args.Error(0)
@@ -1150,7 +1155,7 @@ func TestCardService_UpdateForUser_MerchantChange(t *testing.T) {
 				u.merchants.On("GetMerchantByID", mock.Anything, newMerchant.ID).Return(newMerchant, nil)
 			}
 			u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(card, nil)
-			u.repo.On("Update", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
+			u.repo.On("UpdateFields", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
 				if c.Merchant != nil || c.Program != "keep" || c.CardNumber != "123" {
 					return false
 				}
@@ -1158,7 +1163,7 @@ func TestCardService_UpdateForUser_MerchantChange(t *testing.T) {
 					return c.MerchantID == nil && c.MerchantName == ""
 				}
 				return *c.MerchantID == newMerchant.ID && c.MerchantName == "New"
-			})).Return(nil)
+			}), []string{"merchant_id", "merchant_name"}).Return(nil)
 
 			result, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, in)
 
@@ -1180,9 +1185,9 @@ func TestCardService_UpdateForUser_NewMerchantName(t *testing.T) {
 			ID: cardID, CardNumber: "123", MerchantID: &oldID, MerchantName: "Old", Merchant: &models.Merchant{ID: oldID},
 		}, nil)
 		u.merchants.On("GetMerchantByName", mock.Anything, "Shop").Return(existing, nil)
-		u.repo.On("Update", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
+		u.repo.On("UpdateFields", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
 			return c.Merchant == nil && *c.MerchantID == existing.ID && c.MerchantName == "Shop" && c.CardNumber == "123"
-		})).Return(nil)
+		}), []string{"merchant_id", "merchant_name"}).Return(nil)
 
 		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{NewMerchantName: ptr(" Shop ")})
 
@@ -1194,9 +1199,9 @@ func TestCardService_UpdateForUser_NewMerchantName(t *testing.T) {
 		existing := &models.Merchant{ID: uuid.New(), Name: "Existing"}
 		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID, CardNumber: "1"}, nil)
 		u.merchants.On("GetMerchantByID", mock.Anything, existing.ID).Return(existing, nil)
-		u.repo.On("Update", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
+		u.repo.On("UpdateFields", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
 			return *c.MerchantID == existing.ID
-		})).Return(nil)
+		}), []string{"merchant_id", "merchant_name"}).Return(nil)
 
 		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID,
 			CardUpdateInput{MerchantID: ptr(existing.ID.String()), NewMerchantName: ptr("Shop")})
@@ -1205,16 +1210,14 @@ func TestCardService_UpdateForUser_NewMerchantName(t *testing.T) {
 	})
 
 	t.Run("blank name keeps merchant", func(t *testing.T) {
-		u := newCardUseCase(t)
+		u := newCardUseCase(t) // nothing to write: UpdateFields is not expected
 		oldID := uuid.New()
 		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID, CardNumber: "1", MerchantID: &oldID, MerchantName: "Old"}, nil)
-		u.repo.On("Update", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
-			return *c.MerchantID == oldID
-		})).Return(nil)
 
-		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{NewMerchantName: ptr("  ")})
+		result, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{NewMerchantName: ptr("  ")})
 
 		require.NoError(t, err)
+		assert.Equal(t, oldID, *result.Card.MerchantID)
 	})
 
 	t.Run("name too long", func(t *testing.T) {
@@ -1255,13 +1258,29 @@ func TestCardService_UpdateForUser_NewMerchantName(t *testing.T) {
 	})
 }
 
+// Only the requested columns are written, so a concurrent edit of another
+// field (notes in the browser while an agent sets the status) survives.
+func TestCardService_UpdateForUser_WritesOnlyRequestedColumns(t *testing.T) {
+	u := newCardUseCase(t)
+	cardID := uuid.New()
+	u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID, CardNumber: "1", Notes: "n"}, nil)
+	u.repo.On("UpdateFields", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
+		return c.Status == "inactive" && c.Program == "p"
+	}), []string{"program", "status"}).Return(nil)
+
+	_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID,
+		CardUpdateInput{Program: ptr("p"), Status: ptr("inactive")})
+
+	require.NoError(t, err)
+}
+
 func TestCardService_UpdateForUser_DuplicateIsAdvisory(t *testing.T) {
 	u := newCardUseCase(t)
 	cardID := uuid.New()
 	twin := &models.Card{ID: uuid.New(), CardNumber: "999"}
 	u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID, CardNumber: "123"}, nil)
 	u.repo.On("FindByCardNumber", mock.Anything, "999", u.userID).Return(twin, nil)
-	u.repo.On("Update", mock.Anything, mock.Anything).Return(nil)
+	u.repo.On("UpdateFields", mock.Anything, mock.Anything, []string{"card_number"}).Return(nil)
 
 	result, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{CardNumber: ptr("999")})
 
@@ -1276,9 +1295,9 @@ func TestCardService_UpdateForUser_ServerErrors(t *testing.T) {
 	t.Run("update", func(t *testing.T) {
 		u := newCardUseCase(t)
 		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID, CardNumber: "1"}, nil)
-		u.repo.On("Update", mock.Anything, mock.Anything).Return(errors.New("boom"))
+		u.repo.On("UpdateFields", mock.Anything, mock.Anything, []string{"program"}).Return(errors.New("boom"))
 
-		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{})
+		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{Program: ptr("p")})
 
 		var serr *ServerError
 		require.ErrorAs(t, err, &serr)
@@ -1289,7 +1308,6 @@ func TestCardService_UpdateForUser_ServerErrors(t *testing.T) {
 		u := newCardUseCase(t)
 		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID, CardNumber: "1"}, nil).Once()
 		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(nil, errors.New("boom")).Once()
-		u.repo.On("Update", mock.Anything, mock.Anything).Return(nil)
 
 		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{})
 
