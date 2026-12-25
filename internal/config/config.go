@@ -334,6 +334,10 @@ func (c *Config) validateURLs() error {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return errors.New("OAUTH_SUCCESS_URL/FRONTEND_URL must be a valid HTTP(S) URL")
 		}
+		// The MCP OAuth issuer and its endpoint URLs derive from FrontendURL.
+		if c.EnableMCP && ((u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || strings.Contains(c.FrontendURL, "#")) {
+			return errors.New("OAUTH_SUCCESS_URL/FRONTEND_URL must be an origin without path, query or fragment when ENABLE_MCP is true")
+		}
 	}
 	if c.OTelEnabled && c.OTelEndpoint != "" {
 		endpoint := c.OTelEndpoint

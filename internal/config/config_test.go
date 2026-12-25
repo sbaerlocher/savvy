@@ -530,6 +530,37 @@ func TestEnableMCP(t *testing.T) {
 			t.Errorf("Validate() = %v, want nil", err)
 		}
 	})
+
+	// The issuer is the frontend origin: a path, query or fragment would end up
+	// in every OAuth endpoint URL.
+	t.Run("frontend URL must be an origin", func(t *testing.T) {
+		t.Setenv("ENABLE_MCP", "true")
+		for raw, ok := range map[string]bool{
+			"https://savvy.example.com":       true,
+			"https://savvy.example.com/":      true,
+			"https://savvy.example.com/app":   false,
+			"https://savvy.example.com/?a=b":  false,
+			"https://savvy.example.com/#frag": false,
+			"https://savvy.example.com?":      false,
+		} {
+			t.Setenv("FRONTEND_URL", raw)
+			err := Load().Validate()
+			if ok && err != nil {
+				t.Errorf("FRONTEND_URL=%q: Validate() = %v, want nil", raw, err)
+			}
+			if !ok && (err == nil || !strings.Contains(err.Error(), "FRONTEND_URL")) {
+				t.Errorf("FRONTEND_URL=%q: Validate() = %v, want FRONTEND_URL error", raw, err)
+			}
+		}
+	})
+
+	t.Run("frontend URL with path is fine without MCP", func(t *testing.T) {
+		t.Setenv("ENABLE_MCP", "false")
+		t.Setenv("FRONTEND_URL", "https://savvy.example.com/app")
+		if err := Load().Validate(); err != nil {
+			t.Errorf("Validate() = %v, want nil", err)
+		}
+	})
 }
 
 // IsDevelopment gates development-only behaviour, so an unknown or misspelled
