@@ -221,7 +221,7 @@ func (s *ImportService) ImportJSON(ctx context.Context, userID uuid.UUID, data *
 		}
 
 		if err := s.voucherService.CreateVoucher(ctx, voucher); err != nil {
-			slog.WarnContext(ctx, "import voucher failed", "code", logsafe.String(ev.Code), "error", logsafe.Error(err))
+			slog.WarnContext(ctx, "import voucher failed", "row", i+1, "error", logsafe.Error(err))
 			result.Errors = append(result.Errors, ImportError{
 				Row:     i + 1,
 				Message: fmt.Sprintf("Voucher %q: %s", ev.Code, sanitizeImportError(err)),

@@ -1684,9 +1684,9 @@ func (m *mockImportGiftCardService) FindByCardNumber(_ context.Context, _ string
 	return nil, nil
 }
 
-// Card and gift card numbers are redemption secrets; a failed row is logged
-// by its row number only.
-func TestImportService_ImportJSON_FailedRowsDoNotLogCardNumbers(t *testing.T) {
+// Card numbers, gift card numbers and voucher codes are redemption secrets;
+// a failed row is logged by its row number only.
+func TestImportService_ImportJSON_FailedRowsDoNotLogSecrets(t *testing.T) {
 	var logs bytes.Buffer
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
@@ -1707,9 +1707,12 @@ func TestImportService_ImportJSON_FailedRowsDoNotLogCardNumbers(t *testing.T) {
 		return gc.CardNumber == "GC-SECRET-7777"
 	})).Run(func(args mock.Arguments) { args.Get(1).(*models.GiftCard).ID = uuid.New() }).Return(nil)
 	s.giftCardService.transactionErr = errors.New("transaction insert failed")
+	s.voucherService.On("CreateVoucher", ctx, mock.AnythingOfType("*models.Voucher")).
+		Return(errors.New("voucher insert failed"))
 
 	data := &ExportData{
-		Cards: []ExportCard{{CardNumber: "CARD-SECRET-4242", MerchantName: "Manor"}},
+		Cards:    []ExportCard{{CardNumber: "CARD-SECRET-4242", MerchantName: "Manor"}},
+		Vouchers: []ExportVoucher{{Code: "VOUCHER-SECRET-3131", MerchantName: "Manor", Value: 10}},
 		GiftCards: []ExportGiftCard{
 			{CardNumber: "GC-SECRET-9999", MerchantName: "Manor", InitialBalance: 100},
 			{
@@ -1726,10 +1729,21 @@ func TestImportService_ImportJSON_FailedRowsDoNotLogCardNumbers(t *testing.T) {
 	assert.Contains(t, out, "import card failed")
 	assert.Contains(t, out, "import gift card failed")
 	assert.Contains(t, out, "import gift card transactions failed")
+	assert.Contains(t, out, "import voucher failed")
 	assert.Contains(t, out, `"row":1`)
 	assert.Contains(t, out, `"row":2`)
 	assert.NotContains(t, out, "CARD-SECRET-4242")
 	assert.NotContains(t, out, "GC-SECRET-9999")
 	assert.NotContains(t, out, "GC-SECRET-7777")
+	assert.NotContains(t, out, "VOUCHER-SECRET-3131")
 	assert.NotContains(t, out, "card_number")
+
+	var voucherLine string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "import voucher failed") {
+			voucherLine = line
+		}
+	}
+	assert.Contains(t, voucherLine, `"row":1`)
+	assert.NotContains(t, voucherLine, `"code"`)
 }
