@@ -58,6 +58,7 @@ var allModels = []interface{}{
 	&models.OAuthClient{},
 	&models.OAuthAuthorizationCode{},
 	&models.OAuthGrant{},
+	&models.MCPToolCall{},
 }
 
 // initSharedDB opens ONE connection to the test database and runs migrations.

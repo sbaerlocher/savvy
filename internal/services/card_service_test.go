@@ -1141,6 +1141,78 @@ func TestCardService_UpdateForUser_MerchantChange(t *testing.T) {
 	}
 }
 
+func TestCardService_UpdateForUser_NewMerchantName(t *testing.T) {
+	cardID := uuid.New()
+
+	t.Run("resolved by name", func(t *testing.T) {
+		u := newCardUseCase(t)
+		oldID := uuid.New()
+		created := &models.Merchant{ID: uuid.New(), Name: "Shop"}
+		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{
+			ID: cardID, CardNumber: "123", MerchantID: &oldID, MerchantName: "Old", Merchant: &models.Merchant{ID: oldID},
+		}, nil)
+		u.merchants.On("GetOrCreateByName", mock.Anything, "Shop").Return(created, nil)
+		u.repo.On("Update", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
+			return c.Merchant == nil && *c.MerchantID == created.ID && c.MerchantName == "Shop" && c.CardNumber == "123"
+		})).Return(nil)
+
+		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{NewMerchantName: ptr("Shop")})
+
+		require.NoError(t, err)
+	})
+
+	t.Run("merchant ID wins", func(t *testing.T) {
+		u := newCardUseCase(t)
+		existing := &models.Merchant{ID: uuid.New(), Name: "Existing"}
+		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID, CardNumber: "1"}, nil)
+		u.merchants.On("GetMerchantByID", mock.Anything, existing.ID).Return(existing, nil)
+		u.repo.On("Update", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
+			return *c.MerchantID == existing.ID
+		})).Return(nil)
+
+		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID,
+			CardUpdateInput{MerchantID: ptr(existing.ID.String()), NewMerchantName: ptr("Shop")})
+
+		require.NoError(t, err)
+	})
+
+	t.Run("blank name keeps merchant", func(t *testing.T) {
+		u := newCardUseCase(t)
+		oldID := uuid.New()
+		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID, CardNumber: "1", MerchantID: &oldID, MerchantName: "Old"}, nil)
+		u.repo.On("Update", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
+			return *c.MerchantID == oldID
+		})).Return(nil)
+
+		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{NewMerchantName: ptr("  ")})
+
+		require.NoError(t, err)
+	})
+
+	t.Run("name too long", func(t *testing.T) {
+		u := newCardUseCase(t)
+
+		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID,
+			CardUpdateInput{NewMerchantName: ptr(strings.Repeat("x", 6000))})
+
+		var verr *ValidationError
+		require.ErrorAs(t, err, &verr)
+		assert.Equal(t, "field_too_long", verr.Code)
+	})
+
+	t.Run("create fails", func(t *testing.T) {
+		u := newCardUseCase(t)
+		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID, CardNumber: "1"}, nil)
+		u.merchants.On("GetOrCreateByName", mock.Anything, "Shop").Return(nil, errors.New("boom"))
+
+		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{NewMerchantName: ptr("Shop")})
+
+		var serr *ServerError
+		require.ErrorAs(t, err, &serr)
+		assert.Equal(t, "Failed to create merchant", serr.Message)
+	})
+}
+
 func TestCardService_UpdateForUser_DuplicateIsAdvisory(t *testing.T) {
 	u := newCardUseCase(t)
 	cardID := uuid.New()

@@ -95,6 +95,7 @@ func seedUserWithData(t *testing.T, db *gorm.DB) seededIDs {
 			CodeHash: "code-" + userID.String(), OAuthClientID: client.ID, UserID: userID,
 			RedirectURI: "http://localhost/cb", CodeChallenge: "c", Scope: "read", ExpiresAt: time.Now().Add(time.Minute),
 		}).Error)
+		require.NoError(t, db.Create(&models.MCPToolCall{UserID: userID, Tool: "create_card", CreatedAt: time.Now()}).Error)
 	}
 
 	return ids
@@ -144,6 +145,9 @@ func TestAccountService_DeleteAccount_RemovesAllUserData(t *testing.T) {
 	assert.Zero(t, countWhere(t, db, &models.OAuthAuthorizationCode{}, "user_id = ?", ids.owner), "oauth codes")
 	assert.Equal(t, int64(1), countWhere(t, db, &models.OAuthGrant{}, "user_id = ?", ids.recipient), "recipient grant")
 	assert.Equal(t, int64(1), countWhere(t, db, &models.OAuthAuthorizationCode{}, "user_id = ?", ids.recipient), "recipient code")
+	// MCP tool call log gone; the other user's stays.
+	assert.Zero(t, countWhere(t, db, &models.MCPToolCall{}, "user_id = ?", ids.owner), "mcp tool calls")
+	assert.Equal(t, int64(1), countWhere(t, db, &models.MCPToolCall{}, "user_id = ?", ids.recipient), "recipient mcp tool call")
 	// Outgoing shares gone.
 	assert.Zero(t, countWhere(t, db, &models.VoucherShare{}, "voucher_id = ?", ids.voucherID), "outgoing voucher share")
 	assert.Zero(t, countWhere(t, db, &models.GiftCardShare{}, "gift_card_id = ?", ids.giftCardID), "outgoing gift card share")

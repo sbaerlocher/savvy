@@ -14,6 +14,7 @@ import (
 	"savvy/internal/config"
 	"savvy/internal/database"
 	"savvy/internal/handlers"
+	"savvy/internal/mcp"
 	"savvy/internal/repository"
 	"savvy/internal/services"
 	"savvy/internal/setup"
@@ -109,7 +110,9 @@ func run() int {
 	serviceContainer := services.NewContainer(database.DB, emailService)
 
 	// OAuth authorization server for MCP clients; off unless ENABLE_MCP is set
+	var mcpToolCalls repository.MCPToolCallRepository
 	if cfg.EnableMCP {
+		mcpToolCalls = repository.NewMCPToolCallRepository(database.DB)
 		serviceContainer.OAuthService = services.NewOAuthService(
 			repository.NewOAuthRepository(database.DB),
 			repository.NewUserRepository(database.DB),
@@ -200,6 +203,7 @@ func run() int {
 		OAuthProvider:    oauthProvider,
 		EmailService:     emailService,
 		HealthService:    healthService,
+		MCPToolCalls:     mcpToolCalls,
 	}
 	setup.RegisterRoutes(routeConfig)
 
@@ -247,6 +251,7 @@ func run() int {
 						slog.Info("Expired sessions cleaned up", "count", count)
 					}
 					cleanupOAuth(appCtx, serviceContainer.OAuthService)
+					cleanupMCPToolCalls(appCtx, mcpToolCalls)
 				case <-appCtx.Done():
 					return
 				}
@@ -364,6 +369,20 @@ func nextScheduledTime(checkTime string, loc *time.Location) time.Time {
 	}
 
 	return target
+}
+
+// cleanupMCPToolCalls removes tool call records that no longer count for the
+// create_card limit. toolCalls is nil unless ENABLE_MCP is set.
+func cleanupMCPToolCalls(ctx context.Context, toolCalls repository.MCPToolCallRepository) {
+	if toolCalls == nil {
+		return
+	}
+	count, err := toolCalls.DeleteOlderThan(ctx, time.Now().Add(-mcp.CreateCardWindow))
+	if err != nil {
+		slog.Warn("MCP tool call cleanup failed", "error", err)
+	} else if count > 0 {
+		slog.Info("Old MCP tool calls cleaned up", "count", count)
+	}
 }
 
 // cleanupOAuth removes expired OAuth codes and grants. oauthService is nil

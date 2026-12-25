@@ -7,8 +7,10 @@ import (
 	"savvy/internal/email"
 	"savvy/internal/handlers"
 	"savvy/internal/handlers/api"
+	"savvy/internal/mcp"
 	"savvy/internal/middleware"
 	"savvy/internal/oauth"
+	"savvy/internal/repository"
 	"savvy/internal/services"
 
 	"github.com/labstack/echo/v5"
@@ -23,6 +25,8 @@ type RouteConfig struct {
 	OAuthProvider    *oauth.Provider
 	EmailService     email.ServiceInterface
 	HealthService    services.HealthCheckServiceInterface
+	// MCPToolCalls backs the create_card rate limit of /mcp (ENABLE_MCP only).
+	MCPToolCalls repository.MCPToolCallRepository
 }
 
 // RegisterRoutes registers all application routes.
@@ -74,6 +78,7 @@ func RegisterRoutes(rc *RouteConfig) {
 	// OAuth Authorization Server for MCP clients (ENABLE_MCP only)
 	// ========================================
 	registerOAuthServerRoutes(e, cfg, serviceContainer.OAuthService, serviceContainer.UserService, rc.RateLimiters)
+	registerMCPRoutes(e, cfg, serviceContainer, rc.MCPToolCalls)
 
 	// ========================================
 	// PWA Reset Page (Server-rendered, bypasses SPA + Service Worker)
@@ -578,6 +583,25 @@ func registerOAuthServerRoutes(e *echo.Echo, cfg *config.Config, oauthService se
 	e.POST("/oauth/register", h.Register, limit...)
 	e.POST("/oauth/token", h.Token, limit...)
 	e.GET("/oauth/authorize", h.Authorize, append(limit, middleware.SetCurrentUserWithService(userService))...)
+}
+
+// registerMCPRoutes mounts the MCP endpoint. Like the OAuth server it lives
+// outside /api/v1: no session, no CSRF; the bearer token is the only credential.
+// Stateless Streamable HTTP uses POST; GET and DELETE are answered by the SDK.
+func registerMCPRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *services.Container, toolCalls repository.MCPToolCallRepository) {
+	if !mcpEnabled(cfg, serviceContainer.OAuthService) {
+		return
+	}
+	h := echo.WrapHandler(mcp.NewHandler(mcp.Options{
+		OAuthService: serviceContainer.OAuthService,
+		CardService:  serviceContainer.CardService,
+		ToolCalls:    toolCalls,
+		EnableCards:  cfg.EnableCards,
+		Version:      cfg.ServiceVersion,
+	}))
+	e.POST("/mcp", h)
+	e.GET("/mcp", h)
+	e.DELETE("/mcp", h)
 }
 
 // registerOAuthAPIRoutes registers the consent and connected-clients endpoints

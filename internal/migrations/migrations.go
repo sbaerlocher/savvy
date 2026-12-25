@@ -151,5 +151,6 @@ func GetMigrations() []*gormigrate.Migration {
 		addUserOAuthSubject(),
 		addTOTPLastUsedStep(),
 		addOAuthServer(),
+		addMCPToolCalls(),
 	}
 }

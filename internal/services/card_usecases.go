@@ -28,12 +28,15 @@ type CardCreateInput struct {
 
 // CardUpdateInput is a partial update; nil fields keep their current value.
 type CardUpdateInput struct {
-	MerchantID  *string // empty removes the merchant
-	Program     *string
-	CardNumber  *string
-	BarcodeType *string
-	Notes       *string
-	Status      *string
+	MerchantID *string // empty removes the merchant
+	// NewMerchantName resolves or creates a merchant by name. Only used when
+	// MerchantID is nil; blank counts as not set.
+	NewMerchantName *string
+	Program         *string
+	CardNumber      *string
+	BarcodeType     *string
+	Notes           *string
+	Status          *string
 }
 
 // CardCreateResult is the outcome of CreateForUser.
@@ -172,6 +175,7 @@ func (s *CardService) UpdateForUser(ctx context.Context, userID, cardID uuid.UUI
 		lengthCheck{in.CardNumber, "card_number"},
 		lengthCheck{in.Notes, "notes"},
 		lengthCheck{in.Program, "program"},
+		lengthCheck{in.NewMerchantName, "name"},
 	); err != nil {
 		return nil, err
 	}
@@ -222,6 +226,14 @@ func (s *CardService) applyCardUpdate(ctx context.Context, card *models.Card, in
 		}
 		// CRITICAL: clear the relation, otherwise GORM's Save() overwrites
 		// MerchantID from the old preloaded Merchant (also on removal).
+		card.Merchant = nil
+	} else if strings.TrimSpace(valueOr(in.NewMerchantName, "")) != "" {
+		merchant, err := s.merchants.GetOrCreateByName(ctx, *in.NewMerchantName)
+		if err != nil {
+			slog.ErrorContext(ctx, "failed to create merchant", "name", logsafe.String(*in.NewMerchantName), "error", logsafe.Error(err))
+			return &ServerError{Message: "Failed to create merchant", Err: err}
+		}
+		card.MerchantID, card.MerchantName = &merchant.ID, merchant.Name
 		card.Merchant = nil
 	}
 	if in.Program != nil {

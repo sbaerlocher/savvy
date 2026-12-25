@@ -34,6 +34,9 @@ var mcpRoutes = []string{
 	"GET /api/v1/oauth/grants",
 	"DELETE /api/v1/oauth/grants/:id",
 	"GET /connect",
+	"POST /mcp",
+	"GET /mcp",
+	"DELETE /mcp",
 }
 
 // newRoutedServer runs the production RegisterRoutes on an empty service
@@ -46,6 +49,11 @@ func newRoutedServer(t *testing.T, enableMCP bool, oauthService services.OAuthSe
 	store.Options = &sessions.Options{Path: "/", MaxAge: 86400, HttpOnly: true}
 	middleware.Store = store
 	t.Cleanup(func() { middleware.Store = previous })
+
+	// The MCP handler reads the issuer for its 401 header.
+	if svc, ok := oauthService.(*mocks.MockOAuthServiceInterface); ok && svc != nil {
+		svc.EXPECT().Issuer().Return("https://savvy.test").Maybe()
+	}
 
 	e := echo.New()
 	RegisterRoutes(&RouteConfig{
