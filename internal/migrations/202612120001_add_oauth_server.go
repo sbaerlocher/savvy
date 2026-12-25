@@ -38,6 +38,8 @@ func addOAuthServer() *gormigrate.Migration {
 				ClientID                 uuid.UUID  `gorm:"type:uuid;not null;index:idx_oauth_grants_client_id"`
 				UserID                   uuid.UUID  `gorm:"type:uuid;not null;index:idx_oauth_grants_user_id"`
 				Scope                    string     `gorm:"type:text;not null"`
+				AuthorizedAt             time.Time  `gorm:"type:timestamp with time zone;not null"`
+				AuthorizationCodeHash    *string    `gorm:"type:text;index:idx_oauth_grants_authorization_code_hash"`
 				AccessTokenHash          string     `gorm:"type:text;not null;uniqueIndex:idx_oauth_grants_access_token_hash"`
 				AccessExpiresAt          time.Time  `gorm:"type:timestamp with time zone;not null"`
 				RefreshTokenHash         string     `gorm:"type:text;not null;uniqueIndex:idx_oauth_grants_refresh_token_hash"`
@@ -50,32 +52,42 @@ func addOAuthServer() *gormigrate.Migration {
 			}
 
 			// Explicit table names: GORM would derive "o_auth_*".
-			for table, model := range map[string]any{
-				"oauth_clients":             &OAuthClient{},
-				"oauth_authorization_codes": &OAuthAuthorizationCode{},
-				"oauth_grants":              &OAuthGrant{},
+			for _, t := range []struct {
+				name  string
+				model any
+			}{
+				{"oauth_clients", &OAuthClient{}},
+				{"oauth_authorization_codes", &OAuthAuthorizationCode{}},
+				{"oauth_grants", &OAuthGrant{}},
 			} {
-				if err := tx.Table(table).AutoMigrate(model); err != nil {
+				if err := tx.Table(t.name).AutoMigrate(t.model); err != nil {
 					return err
 				}
 			}
 
-			return tx.Exec(`
-				ALTER TABLE oauth_authorization_codes
+			// One statement per Exec: the server connects with PrepareStmt, and
+			// PostgreSQL rejects multi-command prepared statements.
+			for _, statement := range []string{
+				`ALTER TABLE oauth_authorization_codes
 					DROP CONSTRAINT IF EXISTS fk_oauth_authorization_codes_client,
 					ADD CONSTRAINT fk_oauth_authorization_codes_client
 						FOREIGN KEY (client_id) REFERENCES oauth_clients(id) ON DELETE CASCADE,
 					DROP CONSTRAINT IF EXISTS fk_oauth_authorization_codes_user,
 					ADD CONSTRAINT fk_oauth_authorization_codes_user
-						FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-				ALTER TABLE oauth_grants
+						FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`,
+				`ALTER TABLE oauth_grants
 					DROP CONSTRAINT IF EXISTS fk_oauth_grants_client,
 					ADD CONSTRAINT fk_oauth_grants_client
 						FOREIGN KEY (client_id) REFERENCES oauth_clients(id) ON DELETE CASCADE,
 					DROP CONSTRAINT IF EXISTS fk_oauth_grants_user,
 					ADD CONSTRAINT fk_oauth_grants_user
-						FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
-			`).Error
+						FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`,
+			} {
+				if err := tx.Exec(statement).Error; err != nil {
+					return err
+				}
+			}
+			return nil
 		},
 		Rollback: func(tx *gorm.DB) error {
 			return tx.Exec("DROP TABLE IF EXISTS oauth_grants, oauth_authorization_codes, oauth_clients CASCADE").Error

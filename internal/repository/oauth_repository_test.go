@@ -47,6 +47,7 @@ func seedOAuthGrant(t *testing.T, repo OAuthRepository, clientID, userID uuid.UU
 		OAuthClientID:    clientID,
 		UserID:           userID,
 		Scope:            "cards:read",
+		AuthorizedAt:     time.Now(),
 		AccessTokenHash:  uuid.NewString(),
 		AccessExpiresAt:  time.Now().Add(time.Hour),
 		RefreshTokenHash: uuid.NewString(),
@@ -101,7 +102,10 @@ func TestOAuthRepository_ConsumeCode(t *testing.T) {
 	assert.NotNil(t, code.UsedAt)
 
 	_, err = repo.ConsumeCode(ctx, hash, now)
-	assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "a code is single use")
+	assert.ErrorIs(t, err, ErrOAuthCodeUsed, "a code is single use")
+
+	_, err = repo.ConsumeCode(ctx, hash, now.Add(time.Hour))
+	assert.ErrorIs(t, err, ErrOAuthCodeUsed, "a replay after expiry is still a replay")
 
 	expired := seedOAuthCode(t, repo, client.ID, userID, now.Add(-time.Second))
 	_, err = repo.ConsumeCode(ctx, expired, now)
@@ -139,10 +143,47 @@ func TestOAuthRepository_RotateGrant(t *testing.T) {
 	_, err = repo.GetGrantByAccessHash(ctx, grant.AccessTokenHash)
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "the old access token is gone")
 
-	require.NoError(t, repo.RevokeGrant(ctx, grant.ID, userID))
+	require.NoError(t, repo.RevokeGrant(ctx, grant.ID, userID, time.Now()))
 	rotated, err = repo.RotateGrant(ctx, grant.ID, "refresh-2", "access-4", exp, "refresh-4", exp)
 	require.NoError(t, err)
 	assert.False(t, rotated, "a revoked grant must not rotate")
+}
+
+func TestOAuthRepository_RevokeGrantByCodeHash(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewOAuthRepository(db)
+	ctx := context.Background()
+	userID := createTestUser(t, db)
+	client := seedOAuthClient(t, repo)
+	exp := time.Now().Add(time.Hour)
+	other := seedOAuthGrant(t, repo, client.ID, userID, exp)
+
+	codeHash := uuid.NewString()
+	authorizedAt := time.Now().Add(-time.Minute).Truncate(time.Second)
+	grant := &models.OAuthGrant{
+		OAuthClientID:         client.ID,
+		UserID:                userID,
+		Scope:                 "cards:read",
+		AuthorizedAt:          authorizedAt,
+		AuthorizationCodeHash: &codeHash,
+		AccessTokenHash:       uuid.NewString(),
+		AccessExpiresAt:       exp,
+		RefreshTokenHash:      uuid.NewString(),
+		RefreshExpiresAt:      exp,
+	}
+	require.NoError(t, repo.CreateGrant(ctx, grant))
+
+	stored, err := repo.GetGrantByAccessHash(ctx, grant.AccessTokenHash)
+	require.NoError(t, err)
+	assert.True(t, stored.AuthorizedAt.Equal(authorizedAt))
+
+	require.NoError(t, repo.RevokeGrantByCodeHash(ctx, codeHash, time.Now()))
+	_, err = repo.GetGrantByAccessHash(ctx, grant.AccessTokenHash)
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	_, err = repo.GetGrantByAccessHash(ctx, other.AccessTokenHash)
+	assert.NoError(t, err, "grants from other codes survive")
+
+	assert.NoError(t, repo.RevokeGrantByCodeHash(ctx, "unknown", time.Now()))
 }
 
 func TestOAuthRepository_TouchGrant(t *testing.T) {
@@ -183,9 +224,9 @@ func TestOAuthRepository_Revoke(t *testing.T) {
 	other := seedOAuthGrant(t, repo, client.ID, otherID, exp)
 	code := seedOAuthCode(t, repo, client.ID, userID, exp)
 
-	assert.ErrorIs(t, repo.RevokeGrant(ctx, first.ID, otherID), gorm.ErrRecordNotFound,
+	assert.ErrorIs(t, repo.RevokeGrant(ctx, first.ID, otherID, time.Now()), gorm.ErrRecordNotFound,
 		"a user cannot revoke someone else's grant")
-	require.NoError(t, repo.RevokeGrant(ctx, first.ID, userID))
+	require.NoError(t, repo.RevokeGrant(ctx, first.ID, userID, time.Now()))
 
 	grants, err := repo.ListGrantsForUser(ctx, userID)
 	require.NoError(t, err)
@@ -202,7 +243,7 @@ func TestOAuthRepository_Revoke(t *testing.T) {
 		assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "revoked grants are invisible")
 	}
 
-	require.NoError(t, repo.RevokeAllForUser(ctx, userID))
+	require.NoError(t, repo.RevokeAllForUser(ctx, userID, time.Now()))
 	grants, err = repo.ListGrantsForUser(ctx, userID)
 	require.NoError(t, err)
 	assert.Empty(t, grants)
@@ -226,7 +267,7 @@ func TestOAuthRepository_DeleteExpired(t *testing.T) {
 	liveCode := seedOAuthCode(t, repo, client.ID, userID, now.Add(time.Minute))
 	seedOAuthGrant(t, repo, client.ID, userID, now.Add(-time.Minute))
 	revoked := seedOAuthGrant(t, repo, client.ID, userID, now.Add(time.Hour))
-	require.NoError(t, repo.RevokeGrant(ctx, revoked.ID, userID))
+	require.NoError(t, repo.RevokeGrant(ctx, revoked.ID, userID, now))
 	live := seedOAuthGrant(t, repo, client.ID, userID, now.Add(time.Hour))
 
 	deleted, err := repo.DeleteExpired(ctx, now)

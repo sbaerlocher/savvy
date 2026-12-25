@@ -42,12 +42,16 @@ func (OAuthAuthorizationCode) TableName() string { return "oauth_authorization_c
 type OAuthGrant struct {
 	ID uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	// OAuthClientID references OAuthClient.ID, not the public OAuthClient.ClientID.
-	OAuthClientID    uuid.UUID `gorm:"column:client_id;type:uuid;not null;index:idx_oauth_grants_client_id" json:"-"`
-	UserID           uuid.UUID `gorm:"type:uuid;not null;index:idx_oauth_grants_user_id" json:"user_id"`
-	Scope            string    `gorm:"type:text;not null" json:"scope"`
-	AccessTokenHash  string    `gorm:"type:text;not null;uniqueIndex:idx_oauth_grants_access_token_hash" json:"-"`
-	AccessExpiresAt  time.Time `gorm:"type:timestamp with time zone;not null" json:"access_expires_at"`
-	RefreshTokenHash string    `gorm:"type:text;not null;uniqueIndex:idx_oauth_grants_refresh_token_hash" json:"-"`
+	OAuthClientID uuid.UUID `gorm:"column:client_id;type:uuid;not null;index:idx_oauth_grants_client_id" json:"-"`
+	UserID        uuid.UUID `gorm:"type:uuid;not null;index:idx_oauth_grants_user_id" json:"user_id"`
+	Scope         string    `gorm:"type:text;not null" json:"scope"`
+	// AuthorizedAt is when the user consented (the code's CreatedAt); it survives rotation.
+	AuthorizedAt time.Time `gorm:"type:timestamp with time zone;not null" json:"authorized_at"`
+	// AuthorizationCodeHash is the code the grant was issued from, to revoke it on replay.
+	AuthorizationCodeHash *string   `gorm:"type:text;index:idx_oauth_grants_authorization_code_hash" json:"-"`
+	AccessTokenHash       string    `gorm:"type:text;not null;uniqueIndex:idx_oauth_grants_access_token_hash" json:"-"`
+	AccessExpiresAt       time.Time `gorm:"type:timestamp with time zone;not null" json:"access_expires_at"`
+	RefreshTokenHash      string    `gorm:"type:text;not null;uniqueIndex:idx_oauth_grants_refresh_token_hash" json:"-"`
 	// PreviousRefreshTokenHash is kept to detect reuse of a rotated refresh token.
 	PreviousRefreshTokenHash *string    `gorm:"type:text;index:idx_oauth_grants_previous_refresh_token_hash" json:"-"`
 	RefreshExpiresAt         time.Time  `gorm:"type:timestamp with time zone;not null" json:"refresh_expires_at"`
