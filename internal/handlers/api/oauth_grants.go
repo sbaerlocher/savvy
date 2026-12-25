@@ -2,6 +2,7 @@
 package api //nolint:revive // "api" is a meaningful package name for API handlers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -310,4 +311,16 @@ func oauthUnauthorized(c *echo.Context) error {
 
 func oauthServerError(c *echo.Context, message string) error {
 	return c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "server_error", Message: message})
+}
+
+// revokeOAuthGrants revokes the user's OAuth grants after a password change or
+// reset. A failure does not fail the request: token verification rejects grants
+// authorized before PasswordChangedAt anyway. oauthService is nil without MCP.
+func revokeOAuthGrants(ctx context.Context, oauthService services.OAuthServiceInterface, userID uuid.UUID) {
+	if oauthService == nil {
+		return
+	}
+	if err := oauthService.RevokeAllForUser(ctx, userID); err != nil {
+		slog.Warn("Failed to revoke OAuth grants after password change", "user_id", userID) // #nosec G706 -- structured logging, not injectable
+	}
 }

@@ -311,6 +311,10 @@ func registerAPIRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *servi
 		authAPIHandler.SetSessionService(serviceContainer.SessionService)
 	}
 
+	// Revoke OAuth grants on password reset and change; nil unless MCP is enabled
+	authAPIHandler.SetOAuthService(serviceContainer.OAuthService)
+	profileAPIHandler.SetOAuthService(serviceContainer.OAuthService)
+
 	var totpAPIHandler *api.TOTPHandler
 	if serviceContainer.TOTPService != nil {
 		totpAPIHandler = api.NewTOTPHandler(serviceContainer.TOTPService, serviceContainer.UserService)

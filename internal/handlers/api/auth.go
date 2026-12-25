@@ -56,6 +56,7 @@ type AuthHandler struct {
 	emailService      email.ServiceInterface
 	totpService       services.TOTPServiceInterface
 	sessionService    services.SessionServiceInterface
+	oauthService      services.OAuthServiceInterface
 	frontendURL       string
 }
 
@@ -82,6 +83,11 @@ func (h *AuthHandler) SetTOTPService(totpService services.TOTPServiceInterface) 
 // SetSessionService sets the session service (for revoking sessions on password reset).
 func (h *AuthHandler) SetSessionService(sessionService services.SessionServiceInterface) {
 	h.sessionService = sessionService
+}
+
+// SetOAuthService sets the OAuth service (optional, only when MCP is enabled).
+func (h *AuthHandler) SetOAuthService(oauthService services.OAuthServiceInterface) {
+	h.oauthService = oauthService
 }
 
 // Login handles login via JSON API

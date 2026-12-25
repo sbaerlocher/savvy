@@ -82,6 +82,21 @@ func seedUserWithData(t *testing.T, db *gorm.DB) seededIDs {
 	require.NoError(t, db.Create(&models.PushSubscription{UserID: ids.owner, Endpoint: "https://push.example/1", P256dhKey: "p", AuthKey: "a"}).Error)
 	require.NoError(t, db.Create(&models.ExpiryReminderSent{UserID: ids.owner, ResourceType: "gift_card", ResourceID: gc.ID, DaysBefore: 7}).Error)
 
+	// OAuth: a DCR client (not user-owned) with a grant and a code per user.
+	client := &models.OAuthClient{ClientID: "del-client", RedirectURIs: []string{"http://localhost/cb"}}
+	require.NoError(t, db.Create(client).Error)
+	for _, userID := range []uuid.UUID{ids.owner, ids.recipient} {
+		require.NoError(t, db.Create(&models.OAuthGrant{
+			OAuthClientID: client.ID, UserID: userID, Scope: "read", AuthorizedAt: time.Now(),
+			AccessTokenHash: "access-" + userID.String(), AccessExpiresAt: time.Now().Add(time.Hour),
+			RefreshTokenHash: "refresh-" + userID.String(), RefreshExpiresAt: time.Now().Add(time.Hour),
+		}).Error)
+		require.NoError(t, db.Create(&models.OAuthAuthorizationCode{
+			CodeHash: "code-" + userID.String(), OAuthClientID: client.ID, UserID: userID,
+			RedirectURI: "http://localhost/cb", CodeChallenge: "c", Scope: "read", ExpiresAt: time.Now().Add(time.Minute),
+		}).Error)
+	}
+
 	return ids
 }
 
@@ -124,6 +139,11 @@ func TestAccountService_DeleteAccount_RemovesAllUserData(t *testing.T) {
 	assert.Zero(t, countWhere(t, db, &models.EmailToken{}, "user_id = ?", ids.owner), "email tokens")
 	assert.Zero(t, countWhere(t, db, &models.PushSubscription{}, "user_id = ?", ids.owner), "push subscriptions")
 	assert.Zero(t, countWhere(t, db, &models.ExpiryReminderSent{}, "user_id = ?", ids.owner), "expiry reminders")
+	// OAuth grants and codes gone; other users' rows stay.
+	assert.Zero(t, countWhere(t, db, &models.OAuthGrant{}, "user_id = ?", ids.owner), "oauth grants")
+	assert.Zero(t, countWhere(t, db, &models.OAuthAuthorizationCode{}, "user_id = ?", ids.owner), "oauth codes")
+	assert.Equal(t, int64(1), countWhere(t, db, &models.OAuthGrant{}, "user_id = ?", ids.recipient), "recipient grant")
+	assert.Equal(t, int64(1), countWhere(t, db, &models.OAuthAuthorizationCode{}, "user_id = ?", ids.recipient), "recipient code")
 	// Outgoing shares gone.
 	assert.Zero(t, countWhere(t, db, &models.VoucherShare{}, "voucher_id = ?", ids.voucherID), "outgoing voucher share")
 	assert.Zero(t, countWhere(t, db, &models.GiftCardShare{}, "gift_card_id = ?", ids.giftCardID), "outgoing gift card share")

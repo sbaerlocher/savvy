@@ -278,6 +278,27 @@ func TestProfileHandler_ChangePassword_Success(t *testing.T) {
 	mockUserService.AssertExpectations(t)
 }
 
+func TestProfileHandler_ChangePassword_RevokesOAuthGrants(t *testing.T) {
+	for name, revokeErr := range map[string]error{"success": nil, "revoke error": errors.New("db error")} {
+		t.Run(name, func(t *testing.T) {
+			handler, mockUserService, _ := setupProfileTest()
+			mockOAuthService := mocks.NewMockOAuthServiceInterface(t)
+			handler.SetOAuthService(mockOAuthService)
+
+			c, rec := createTestContext(http.MethodPost, "/api/v1/profile/change-password",
+				`{"current_password":"OldPassword123!","new_password":"NewSecurePass123!"}`)
+			user := createTestLocalUser()
+			c.Set("current_user", user)
+
+			mockUserService.On("UpdateUser", mock.Anything, mock.AnythingOfType("*models.User")).Return(nil)
+			mockOAuthService.EXPECT().RevokeAllForUser(mock.Anything, user.ID).Return(revokeErr).Once()
+
+			assert.NoError(t, handler.ChangePassword(c))
+			assert.Equal(t, http.StatusOK, rec.Code)
+		})
+	}
+}
+
 // ==================== DeleteAccount Tests ====================
 
 func TestProfileHandler_DeleteAccount_Unauthorized(t *testing.T) {

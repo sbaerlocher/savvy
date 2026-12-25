@@ -246,6 +246,7 @@ func run() int {
 					} else if count > 0 {
 						slog.Info("Expired sessions cleaned up", "count", count)
 					}
+					cleanupOAuth(appCtx, serviceContainer.OAuthService)
 				case <-appCtx.Done():
 					return
 				}
@@ -363,4 +364,18 @@ func nextScheduledTime(checkTime string, loc *time.Location) time.Time {
 	}
 
 	return target
+}
+
+// cleanupOAuth removes expired OAuth codes and grants. oauthService is nil
+// unless ENABLE_MCP is set.
+func cleanupOAuth(ctx context.Context, oauthService services.OAuthServiceInterface) {
+	if oauthService == nil {
+		return
+	}
+	count, err := oauthService.CleanupExpired(ctx, time.Now())
+	if err != nil {
+		slog.Warn("OAuth cleanup failed", "error", err)
+	} else if count > 0 {
+		slog.Info("Expired OAuth codes and grants cleaned up", "count", count)
+	}
 }
