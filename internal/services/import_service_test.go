@@ -1684,12 +1684,23 @@ func TestImportService_ImportJSON_FailedRowsDoNotLogCardNumbers(t *testing.T) {
 	s.setupMerchantFound("Manor", merchantID)
 	s.cardService.On("CreateCard", ctx, mock.AnythingOfType("*models.Card")).
 		Return(errors.New("card insert failed"))
-	s.giftCardService.On("CreateGiftCard", ctx, mock.AnythingOfType("*models.GiftCard")).
-		Return(errors.New("gift card insert failed"))
+	s.giftCardService.On("CreateGiftCard", ctx, mock.MatchedBy(func(gc *models.GiftCard) bool {
+		return gc.CardNumber == "GC-SECRET-9999"
+	})).Return(errors.New("gift card insert failed"))
+	s.giftCardService.On("CreateGiftCard", ctx, mock.MatchedBy(func(gc *models.GiftCard) bool {
+		return gc.CardNumber == "GC-SECRET-7777"
+	})).Run(func(args mock.Arguments) { args.Get(1).(*models.GiftCard).ID = uuid.New() }).Return(nil)
+	s.giftCardService.transactionErr = errors.New("transaction insert failed")
 
 	data := &ExportData{
-		Cards:     []ExportCard{{CardNumber: "CARD-SECRET-4242", MerchantName: "Manor"}},
-		GiftCards: []ExportGiftCard{{CardNumber: "GC-SECRET-9999", MerchantName: "Manor", InitialBalance: 100}},
+		Cards: []ExportCard{{CardNumber: "CARD-SECRET-4242", MerchantName: "Manor"}},
+		GiftCards: []ExportGiftCard{
+			{CardNumber: "GC-SECRET-9999", MerchantName: "Manor", InitialBalance: 100},
+			{
+				CardNumber: "GC-SECRET-7777", MerchantName: "Manor", InitialBalance: 100,
+				Transactions: []ExportGiftCardTransaction{{Amount: 80}},
+			},
+		},
 	}
 
 	_, err := s.service.ImportJSON(ctx, userID, data)
@@ -1698,8 +1709,11 @@ func TestImportService_ImportJSON_FailedRowsDoNotLogCardNumbers(t *testing.T) {
 	out := logs.String()
 	assert.Contains(t, out, "import card failed")
 	assert.Contains(t, out, "import gift card failed")
+	assert.Contains(t, out, "import gift card transactions failed")
 	assert.Contains(t, out, `"row":1`)
+	assert.Contains(t, out, `"row":2`)
 	assert.NotContains(t, out, "CARD-SECRET-4242")
 	assert.NotContains(t, out, "GC-SECRET-9999")
+	assert.NotContains(t, out, "GC-SECRET-7777")
 	assert.NotContains(t, out, "card_number")
 }
