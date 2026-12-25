@@ -11,7 +11,7 @@ require (
 	github.com/gorilla/sessions v1.4.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/labstack/echo/v5 v5.5.0
-	github.com/modelcontextprotocol/go-sdk v1.8.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/nicksnyder/go-i18n/v2 v2.7.0
 	// Kept on purpose (see .github/renovate.json packageRules); no maintained compatible replacement identified.
 	github.com/pquerna/otp v1.5.0
