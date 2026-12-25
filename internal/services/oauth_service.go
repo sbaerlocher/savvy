@@ -710,6 +710,22 @@ func isPKCEUnreserved(r rune) bool {
 		r == '-' || r == '.' || r == '_' || r == '~'
 }
 
+// authorizeParamNames are the query parameters of an authorization request.
+var authorizeParamNames = []string{
+	"response_type", "client_id", "redirect_uri", "scope", "state", "code_challenge", "code_challenge_method",
+}
+
+// RepeatedAuthorizeParam returns the first authorization parameter that occurs
+// more than once in query (RFC 6749 §3.1), or "".
+func RepeatedAuthorizeParam(query url.Values) string {
+	for _, name := range authorizeParamNames {
+		if len(query[name]) > 1 {
+			return name
+		}
+	}
+	return ""
+}
+
 // AuthorizeResponseURL adds authorization response parameters (code or error,
 // error_description, state) to redirectURI and keeps its existing query
 // (RFC 6749 §3.1.2). Empty values are left out.

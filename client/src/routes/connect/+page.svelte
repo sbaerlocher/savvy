@@ -5,7 +5,9 @@
 	import { ApiError } from '#lib/api/client.js';
 	import {
 		oauthApi,
+		parseAuthorizeQuery,
 		type AuthorizeInfo,
+		type AuthorizeParams,
 		type OAuthAccess
 	} from '#lib/api/oauth.js';
 	import { t } from '#lib/stores/i18n.js';
@@ -16,6 +18,7 @@
 
 	const pageLogger = logger.child('ConnectPage');
 
+	let params: AuthorizeParams | null = null;
 	let info = $state<AuthorizeInfo | null>(null);
 	let isLoading = $state(true);
 	let access = $state<OAuthAccess>('read');
@@ -24,7 +27,8 @@
 
 	onMount(async () => {
 		try {
-			info = await oauthApi.authorizeInfo(page.url.search);
+			params = parseAuthorizeQuery(page.url.search);
+			if (params) info = await oauthApi.authorizeInfo(params);
 		} catch (error) {
 			pageLogger.warn('Failed to load authorization request', { error });
 		} finally {
@@ -33,19 +37,25 @@
 	});
 
 	async function decide(approve: boolean) {
+		if (!params) return;
 		isSubmitting = true;
 		errorKey = '';
 		try {
-			const { redirect_to } = await oauthApi.decide(
-				page.url.search,
-				approve,
-				access
-			);
+			const { redirect_to } = await oauthApi.decide(params, approve, access);
 			// The client's redirect URI, outside the app: no goto(). The buttons
 			// stay disabled until the browser has left.
 			window.location.assign(redirect_to);
 		} catch (error) {
 			pageLogger.error('Failed to send authorization decision', { error });
+			// Session or CSRF token gone: reload, which leads through the login
+			// and back here.
+			if (
+				error instanceof ApiError &&
+				(error.status === 401 || error.error === 'csrf_token_mismatch')
+			) {
+				window.location.reload();
+				return;
+			}
 			errorKey =
 				error instanceof ApiError && error.error === 'forbidden'
 					? 'connect.impersonating'

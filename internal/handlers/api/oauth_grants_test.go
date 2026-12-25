@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"savvy/internal/i18n"
 	"savvy/internal/middleware"
 	"savvy/internal/mocks"
+	"savvy/internal/models"
 	"savvy/internal/services"
 )
 
@@ -439,4 +441,37 @@ func TestOAuthGrants_RevokeGrant_Unauthenticated(t *testing.T) {
 	require.NoError(t, h.RevokeGrant(c))
 
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+}
+
+func TestOAuthGrants_AuthorizeInfo_RepeatedParameter(t *testing.T) {
+	for _, name := range []string{
+		"response_type", "client_id", "redirect_uri", "scope", "state", "code_challenge", "code_challenge_method",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := setupOAuthGrantsTest(t) // no service call expected
+			c, rec := createTestContext(http.MethodGet, "/api/v1/oauth/authorize/info?"+name+"=a&"+name+"=b", "")
+			c.Set("current_user", &models.User{ID: uuid.New()})
+
+			require.NoError(t, h.AuthorizeInfo(c))
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			assert.Equal(t, "invalid_request", responseMap(t, rec)["error"])
+		})
+	}
+}
+
+// encoding/json matches field names case-insensitively, so anything but the
+// exact names could override what the consent page showed.
+func TestOAuthGrants_Decision_RejectsUnknownKeys(t *testing.T) {
+	for _, key := range []string{"Client_ID", "Access", "Redirect_URI", "resource"} {
+		t.Run(key, func(t *testing.T) {
+			h, _ := setupOAuthGrantsTest(t) // no service call expected
+			body := strings.Replace(decisionBody(t, true, "read"), "{", `{"`+key+`":"x",`, 1)
+			c, rec := createTestContext(http.MethodPost, "/api/v1/oauth/authorize/decision", body)
+			c.Set("current_user", &models.User{ID: uuid.New()})
+
+			require.NoError(t, h.Decision(c))
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			assert.Equal(t, "invalid_request", responseMap(t, rec)["error"])
+		})
+	}
 }

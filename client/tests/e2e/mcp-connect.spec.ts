@@ -29,6 +29,16 @@ async function authorizePath(request: APIRequestContext): Promise<string> {
 	return `/oauth/authorize?${params}`;
 }
 
+/** Click a consent button and return the URL the client is redirected to. */
+async function decide(page: Page, button: RegExp): Promise<URL> {
+	await page.route('http://127.0.0.1:8765/**', (route) =>
+		route.fulfill({ contentType: 'text/plain', body: 'ok' })
+	);
+	await page.getByRole('button', { name: button }).click();
+	await page.waitForURL(/^http:\/\/127\.0\.0\.1:8765\/cb/);
+	return new URL(page.url());
+}
+
 async function approveAndExpectCode(page: Page) {
 	await expect(page).toHaveURL(/\/connect\?/);
 	await expect(page.getByText('E2E MCP Client')).toBeVisible();
@@ -36,15 +46,7 @@ async function approveAndExpectCode(page: Page) {
 	await expect(page.locator('input[value="read"]')).toBeChecked();
 	await expect(page.locator('input[value="write"]')).not.toBeChecked();
 
-	await page.route('http://127.0.0.1:8765/**', (route) =>
-		route.fulfill({ contentType: 'text/plain', body: 'ok' })
-	);
-	await page
-		.getByRole('button', { name: /^(Zulassen|Allow|Autoriser)$/ })
-		.click();
-
-	await page.waitForURL(/^http:\/\/127\.0\.0\.1:8765\/cb/);
-	const redirected = new URL(page.url());
+	const redirected = await decide(page, /^(Zulassen|Allow|Autoriser)$/);
 	expect(redirected.searchParams.get('code')).toBeTruthy();
 	expect(redirected.searchParams.get('state')).toBe('e2e-state');
 }
@@ -84,5 +86,45 @@ test.describe('MCP consent page', () => {
 		await loginPage.submitButton.click();
 
 		await approveAndExpectCode(page);
+	});
+
+	test('should send access_denied when the user denies', async ({
+		page,
+		request,
+		loginPage
+	}) => {
+		await loginPage.login(
+			TEST_USERS.regular.email,
+			TEST_USERS.regular.password
+		);
+		await page.goto(await authorizePath(request));
+		await expect(page).toHaveURL(/\/connect\?/);
+
+		const redirected = await decide(page, /^(Ablehnen|Deny|Refuser)$/);
+		expect(redirected.searchParams.get('error')).toBe('access_denied');
+		expect(redirected.searchParams.get('state')).toBe('e2e-state');
+		expect(redirected.searchParams.get('code')).toBeNull();
+	});
+
+	test('should reject a request with a repeated parameter', async ({
+		page,
+		request,
+		loginPage
+	}) => {
+		await loginPage.login(
+			TEST_USERS.regular.email,
+			TEST_USERS.regular.password
+		);
+		const path = await authorizePath(request);
+		await page.goto(`${path.replace('/oauth/authorize', '/connect')}&client_id=x`);
+
+		await expect(
+			page.getByText(/ungültig|is invalid|est invalide/)
+		).toBeVisible();
+		await expect(
+			page.getByRole('button', {
+				name: /^(Zulassen|Allow|Autoriser|Ablehnen|Deny|Refuser)$/
+			})
+		).toHaveCount(0);
 	});
 });

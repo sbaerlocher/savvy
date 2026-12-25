@@ -18,11 +18,6 @@ import (
 // oauthScopesSupported are the scopes savvy's authorization server knows.
 var oauthScopesSupported = []string{services.ScopeCardsRead, services.ScopeCardsWrite}
 
-// oauthAuthorizeParamNames are the query parameters of an authorization request.
-var oauthAuthorizeParamNames = []string{
-	"response_type", "client_id", "redirect_uri", "scope", "state", "code_challenge", "code_challenge_method",
-}
-
 // OAuthServerHandler serves savvy's OAuth 2.1 authorization server for MCP
 // clients: metadata, dynamic client registration, the authorization endpoint
 // and the token endpoint. The consent decision itself is a session API
@@ -148,10 +143,8 @@ func (h *OAuthServerHandler) Authorize(c *echo.Context) error {
 	}
 
 	query := c.Request().URL.Query()
-	for _, name := range oauthAuthorizeParamNames {
-		if len(query[name]) > 1 {
-			return c.String(http.StatusBadRequest, "Invalid authorization request: parameter "+name+" is repeated")
-		}
+	if name := services.RepeatedAuthorizeParam(query); name != "" {
+		return c.String(http.StatusBadRequest, "Invalid authorization request: parameter "+name+" is repeated")
 	}
 	params := services.AuthorizeParams{
 		ResponseType:        query.Get("response_type"),

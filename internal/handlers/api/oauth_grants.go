@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -90,6 +91,11 @@ func (h *OAuthGrantsHandler) AuthorizeInfo(c *echo.Context) error {
 	}
 
 	query := c.Request().URL.Query()
+	if name := services.RepeatedAuthorizeParam(query); name != "" {
+		return c.JSON(http.StatusBadRequest, ErrorResponse{
+			Error: services.OAuthErrInvalidRequest, Message: "parameter " + name + " is repeated",
+		})
+	}
 	params := services.AuthorizeParams{
 		ResponseType:        query.Get("response_type"),
 		ClientID:            query.Get("client_id"),
@@ -144,8 +150,8 @@ func (h *OAuthGrantsHandler) Decision(c *echo.Context) error {
 		})
 	}
 
-	var body OAuthDecisionRequest
-	if err := json.NewDecoder(c.Request().Body).Decode(&body); err != nil {
+	body, err := decodeOAuthDecision(c.Request().Body)
+	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "Invalid request body"})
 	}
 	params := services.AuthorizeParams{
@@ -197,6 +203,34 @@ func (h *OAuthGrantsHandler) Decision(c *echo.Context) error {
 	}
 	slog.InfoContext(ctx, "oauth consent granted", "user_id", user.ID, "client_id", req.ClientID, "scope", scope)
 	return oauthRedirectTo(c, req.RedirectURI, map[string]string{"code": code, "state": req.State})
+}
+
+// oauthDecisionKeys are the JSON keys of OAuthDecisionRequest.
+var oauthDecisionKeys = []string{
+	"response_type", "client_id", "redirect_uri", "scope", "state", "code_challenge", "code_challenge_method",
+	"approve", "access",
+}
+
+// decodeOAuthDecision accepts exactly the known keys. encoding/json matches
+// field names case-insensitively, so a "Client_ID" beside "client_id" would
+// otherwise replace the client the user was shown.
+func decodeOAuthDecision(r io.Reader) (OAuthDecisionRequest, error) {
+	var body OAuthDecisionRequest
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return body, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return body, err
+	}
+	for key := range fields {
+		if !slices.Contains(oauthDecisionKeys, key) {
+			return body, errors.New("unknown field")
+		}
+	}
+	err = json.Unmarshal(raw, &body)
+	return body, err
 }
 
 // decisionError answers a failed validation or code issue: redirect-safe

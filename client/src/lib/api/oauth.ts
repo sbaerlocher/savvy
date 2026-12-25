@@ -9,19 +9,48 @@ export interface AuthorizeInfo {
 	access: OAuthAccess[];
 }
 
-/** `search` is the query string of the authorization request, with its `?`. */
+const AUTHORIZE_PARAMS = [
+	'response_type',
+	'client_id',
+	'redirect_uri',
+	'scope',
+	'state',
+	'code_challenge',
+	'code_challenge_method'
+] as const;
+
+export type AuthorizeParams = Partial<
+	Record<(typeof AUTHORIZE_PARAMS)[number], string>
+>;
+
+/**
+ * The authorization request in a query string: only the known parameters, so
+ * that what is displayed and what is decided on are the same object. Null if
+ * one of them is repeated.
+ */
+export function parseAuthorizeQuery(search: string): AuthorizeParams | null {
+	const query = new URLSearchParams(search);
+	const params: AuthorizeParams = {};
+	for (const name of AUTHORIZE_PARAMS) {
+		if (query.getAll(name).length > 1) return null;
+		const value = query.get(name);
+		if (value !== null) params[name] = value;
+	}
+	return params;
+}
+
 export const oauthApi = {
-	async authorizeInfo(search: string): Promise<AuthorizeInfo> {
-		return api.get(`/oauth/authorize/info${search}`);
+	async authorizeInfo(params: AuthorizeParams): Promise<AuthorizeInfo> {
+		return api.get(`/oauth/authorize/info?${new URLSearchParams(params)}`);
 	},
 
 	async decide(
-		search: string,
+		params: AuthorizeParams,
 		approve: boolean,
 		access: OAuthAccess
 	): Promise<{ redirect_to: string }> {
 		return api.post('/oauth/authorize/decision', {
-			...Object.fromEntries(new URLSearchParams(search)),
+			...params,
 			approve,
 			access
 		});

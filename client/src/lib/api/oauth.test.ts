@@ -9,38 +9,52 @@ vi.mock('./client', () => ({
 	api: { get: apiGet, post: apiPost }
 }));
 
-import { oauthApi } from './oauth';
+import { oauthApi, parseAuthorizeQuery } from './oauth';
 
-const SEARCH = '?response_type=code&client_id=abc&state=x%20y&code_challenge=c';
+const KNOWN = {
+	response_type: 'code',
+	client_id: 'abc',
+	redirect_uri: 'http://127.0.0.1:8765/cb',
+	scope: 'cards:read cards:write',
+	state: 'x y&z',
+	code_challenge: 'c',
+	code_challenge_method: 'S256'
+};
+const SEARCH = `?${new URLSearchParams(KNOWN)}`;
+
+describe('parseAuthorizeQuery', () => {
+	it.each(Object.keys(KNOWN))('rejects a repeated %s', (name) => {
+		expect(parseAuthorizeQuery(`${SEARCH}&${name}=evil`)).toBeNull();
+	});
+
+	it('keeps only the known names, matched exactly', () => {
+		const extra = '&Client_ID=evil&Access=write&access=write&approve=true&x=1';
+
+		expect(parseAuthorizeQuery(SEARCH + extra)).toEqual(KNOWN);
+	});
+});
 
 describe('oauthApi', () => {
 	beforeEach(() => vi.clearAllMocks());
 
-	it('passes the authorize query through to info', async () => {
-		await oauthApi.authorizeInfo(SEARCH);
+	it('asks info about the parsed params only', async () => {
+		await oauthApi.authorizeInfo(
+			parseAuthorizeQuery(`${SEARCH}&Client_ID=evil`)!
+		);
 
 		expect(apiGet).toHaveBeenCalledWith(`/oauth/authorize/info${SEARCH}`);
 	});
 
-	it('posts the original params with the decision', async () => {
-		await oauthApi.decide(SEARCH, true, 'read');
+	it('posts exactly the known params plus approve and access', async () => {
+		await oauthApi.decide(
+			parseAuthorizeQuery(`${SEARCH}&Access=write&approve=true`)!,
+			false,
+			'read'
+		);
 
-		expect(apiPost).toHaveBeenCalledWith('/oauth/authorize/decision', {
-			response_type: 'code',
-			client_id: 'abc',
-			state: 'x y',
-			code_challenge: 'c',
-			approve: true,
-			access: 'read'
-		});
-	});
-
-	it('does not let a query parameter override the decision', async () => {
-		await oauthApi.decide('?approve=true&access=write', false, 'read');
-
-		expect(apiPost).toHaveBeenCalledWith('/oauth/authorize/decision', {
-			approve: false,
-			access: 'read'
-		});
+		expect(apiPost.mock.calls[0]).toStrictEqual([
+			'/oauth/authorize/decision',
+			{ ...KNOWN, approve: false, access: 'read' }
+		]);
 	});
 });
