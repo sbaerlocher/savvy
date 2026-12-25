@@ -6,6 +6,7 @@ import (
 	context "context"
 	models "savvy/internal/models"
 	"savvy/internal/repository"
+	"savvy/internal/services"
 
 	mock "github.com/stretchr/testify/mock"
 
@@ -425,6 +426,251 @@ func (_c *MockCardServiceInterface_UpdateCard_Call) Return(_a0 error) *MockCardS
 }
 
 func (_c *MockCardServiceInterface_UpdateCard_Call) RunAndReturn(run func(context.Context, *models.Card) error) *MockCardServiceInterface_UpdateCard_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListForUser provides a mock function with given fields: ctx, userID, page, perPage
+func (_m *MockCardServiceInterface) ListForUser(ctx context.Context, userID uuid.UUID, page int, perPage int) (*repository.PaginatedResult[models.Card], error) {
+	ret := _m.Called(ctx, userID, page, perPage)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListForUser")
+	}
+
+	var r0 *repository.PaginatedResult[models.Card]
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID, int, int) (*repository.PaginatedResult[models.Card], error)); ok {
+		return rf(ctx, userID, page, perPage)
+	}
+
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID, int, int) *repository.PaginatedResult[models.Card]); ok {
+		r0 = rf(ctx, userID, page, perPage)
+	} else if ret.Get(0) != nil {
+		r0 = ret.Get(0).(*repository.PaginatedResult[models.Card])
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, uuid.UUID, int, int) error); ok {
+		r1 = rf(ctx, userID, page, perPage)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockCardServiceInterface_ListForUser_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListForUser'
+type MockCardServiceInterface_ListForUser_Call struct {
+	*mock.Call
+}
+
+// ListForUser is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+//   - page int
+//   - perPage int
+func (_e *MockCardServiceInterface_Expecter) ListForUser(ctx interface{}, userID interface{}, page interface{}, perPage interface{}) *MockCardServiceInterface_ListForUser_Call {
+	return &MockCardServiceInterface_ListForUser_Call{Call: _e.mock.On("ListForUser", ctx, userID, page, perPage)}
+}
+
+func (_c *MockCardServiceInterface_ListForUser_Call) Run(run func(ctx context.Context, userID uuid.UUID, page int, perPage int)) *MockCardServiceInterface_ListForUser_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(uuid.UUID), args[2].(int), args[3].(int))
+	})
+	return _c
+}
+
+func (_c *MockCardServiceInterface_ListForUser_Call) Return(_a0 *repository.PaginatedResult[models.Card], _a1 error) *MockCardServiceInterface_ListForUser_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockCardServiceInterface_ListForUser_Call) RunAndReturn(run func(context.Context, uuid.UUID, int, int) (*repository.PaginatedResult[models.Card], error)) *MockCardServiceInterface_ListForUser_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetForUser provides a mock function with given fields: ctx, userID, cardID
+func (_m *MockCardServiceInterface) GetForUser(ctx context.Context, userID uuid.UUID, cardID uuid.UUID) (*models.Card, *services.ResourcePermissions, error) {
+	ret := _m.Called(ctx, userID, cardID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetForUser")
+	}
+
+	var r0 *models.Card
+	var r1 *services.ResourcePermissions
+	var r2 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) (*models.Card, *services.ResourcePermissions, error)); ok {
+		return rf(ctx, userID, cardID)
+	}
+
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID) *models.Card); ok {
+		r0 = rf(ctx, userID, cardID)
+	} else if ret.Get(0) != nil {
+		r0 = ret.Get(0).(*models.Card)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, uuid.UUID, uuid.UUID) *services.ResourcePermissions); ok {
+		r1 = rf(ctx, userID, cardID)
+	} else if ret.Get(1) != nil {
+		r1 = ret.Get(1).(*services.ResourcePermissions)
+	}
+
+	if rf, ok := ret.Get(2).(func(context.Context, uuid.UUID, uuid.UUID) error); ok {
+		r2 = rf(ctx, userID, cardID)
+	} else {
+		r2 = ret.Error(2)
+	}
+
+	return r0, r1, r2
+}
+
+// MockCardServiceInterface_GetForUser_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetForUser'
+type MockCardServiceInterface_GetForUser_Call struct {
+	*mock.Call
+}
+
+// GetForUser is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+//   - cardID uuid.UUID
+func (_e *MockCardServiceInterface_Expecter) GetForUser(ctx interface{}, userID interface{}, cardID interface{}) *MockCardServiceInterface_GetForUser_Call {
+	return &MockCardServiceInterface_GetForUser_Call{Call: _e.mock.On("GetForUser", ctx, userID, cardID)}
+}
+
+func (_c *MockCardServiceInterface_GetForUser_Call) Run(run func(ctx context.Context, userID uuid.UUID, cardID uuid.UUID)) *MockCardServiceInterface_GetForUser_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(uuid.UUID), args[2].(uuid.UUID))
+	})
+	return _c
+}
+
+func (_c *MockCardServiceInterface_GetForUser_Call) Return(_a0 *models.Card, _a1 *services.ResourcePermissions, _a2 error) *MockCardServiceInterface_GetForUser_Call {
+	_c.Call.Return(_a0, _a1, _a2)
+	return _c
+}
+
+func (_c *MockCardServiceInterface_GetForUser_Call) RunAndReturn(run func(context.Context, uuid.UUID, uuid.UUID) (*models.Card, *services.ResourcePermissions, error)) *MockCardServiceInterface_GetForUser_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CreateForUser provides a mock function with given fields: ctx, userID, in
+func (_m *MockCardServiceInterface) CreateForUser(ctx context.Context, userID uuid.UUID, in services.CardCreateInput) (*services.CardCreateResult, error) {
+	ret := _m.Called(ctx, userID, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateForUser")
+	}
+
+	var r0 *services.CardCreateResult
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID, services.CardCreateInput) (*services.CardCreateResult, error)); ok {
+		return rf(ctx, userID, in)
+	}
+
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID, services.CardCreateInput) *services.CardCreateResult); ok {
+		r0 = rf(ctx, userID, in)
+	} else if ret.Get(0) != nil {
+		r0 = ret.Get(0).(*services.CardCreateResult)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, uuid.UUID, services.CardCreateInput) error); ok {
+		r1 = rf(ctx, userID, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockCardServiceInterface_CreateForUser_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateForUser'
+type MockCardServiceInterface_CreateForUser_Call struct {
+	*mock.Call
+}
+
+// CreateForUser is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+//   - in services.CardCreateInput
+func (_e *MockCardServiceInterface_Expecter) CreateForUser(ctx interface{}, userID interface{}, in interface{}) *MockCardServiceInterface_CreateForUser_Call {
+	return &MockCardServiceInterface_CreateForUser_Call{Call: _e.mock.On("CreateForUser", ctx, userID, in)}
+}
+
+func (_c *MockCardServiceInterface_CreateForUser_Call) Run(run func(ctx context.Context, userID uuid.UUID, in services.CardCreateInput)) *MockCardServiceInterface_CreateForUser_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(uuid.UUID), args[2].(services.CardCreateInput))
+	})
+	return _c
+}
+
+func (_c *MockCardServiceInterface_CreateForUser_Call) Return(_a0 *services.CardCreateResult, _a1 error) *MockCardServiceInterface_CreateForUser_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockCardServiceInterface_CreateForUser_Call) RunAndReturn(run func(context.Context, uuid.UUID, services.CardCreateInput) (*services.CardCreateResult, error)) *MockCardServiceInterface_CreateForUser_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateForUser provides a mock function with given fields: ctx, userID, cardID, in
+func (_m *MockCardServiceInterface) UpdateForUser(ctx context.Context, userID uuid.UUID, cardID uuid.UUID, in services.CardUpdateInput) (*services.CardUpdateResult, error) {
+	ret := _m.Called(ctx, userID, cardID, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateForUser")
+	}
+
+	var r0 *services.CardUpdateResult
+	var r1 error
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID, services.CardUpdateInput) (*services.CardUpdateResult, error)); ok {
+		return rf(ctx, userID, cardID, in)
+	}
+
+	if rf, ok := ret.Get(0).(func(context.Context, uuid.UUID, uuid.UUID, services.CardUpdateInput) *services.CardUpdateResult); ok {
+		r0 = rf(ctx, userID, cardID, in)
+	} else if ret.Get(0) != nil {
+		r0 = ret.Get(0).(*services.CardUpdateResult)
+	}
+
+	if rf, ok := ret.Get(1).(func(context.Context, uuid.UUID, uuid.UUID, services.CardUpdateInput) error); ok {
+		r1 = rf(ctx, userID, cardID, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// MockCardServiceInterface_UpdateForUser_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateForUser'
+type MockCardServiceInterface_UpdateForUser_Call struct {
+	*mock.Call
+}
+
+// UpdateForUser is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID uuid.UUID
+//   - cardID uuid.UUID
+//   - in services.CardUpdateInput
+func (_e *MockCardServiceInterface_Expecter) UpdateForUser(ctx interface{}, userID interface{}, cardID interface{}, in interface{}) *MockCardServiceInterface_UpdateForUser_Call {
+	return &MockCardServiceInterface_UpdateForUser_Call{Call: _e.mock.On("UpdateForUser", ctx, userID, cardID, in)}
+}
+
+func (_c *MockCardServiceInterface_UpdateForUser_Call) Run(run func(ctx context.Context, userID uuid.UUID, cardID uuid.UUID, in services.CardUpdateInput)) *MockCardServiceInterface_UpdateForUser_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run(args[0].(context.Context), args[1].(uuid.UUID), args[2].(uuid.UUID), args[3].(services.CardUpdateInput))
+	})
+	return _c
+}
+
+func (_c *MockCardServiceInterface_UpdateForUser_Call) Return(_a0 *services.CardUpdateResult, _a1 error) *MockCardServiceInterface_UpdateForUser_Call {
+	_c.Call.Return(_a0, _a1)
+	return _c
+}
+
+func (_c *MockCardServiceInterface_UpdateForUser_Call) RunAndReturn(run func(context.Context, uuid.UUID, uuid.UUID, services.CardUpdateInput) (*services.CardUpdateResult, error)) *MockCardServiceInterface_UpdateForUser_Call {
 	_c.Call.Return(run)
 	return _c
 }

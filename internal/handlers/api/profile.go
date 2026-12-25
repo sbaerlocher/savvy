@@ -21,6 +21,7 @@ type ProfileHandler struct {
 	userService    services.UserServiceInterface
 	accountService services.AccountServiceInterface
 	sessionService services.SessionServiceInterface
+	oauthService   services.OAuthServiceInterface
 }
 
 // NewProfileHandler creates a new profile API handler.
@@ -34,6 +35,11 @@ func NewProfileHandler(userService services.UserServiceInterface, accountService
 // SetSessionService sets the session service (for revoking sessions on password change).
 func (h *ProfileHandler) SetSessionService(sessionService services.SessionServiceInterface) {
 	h.sessionService = sessionService
+}
+
+// SetOAuthService sets the OAuth service (optional, only when MCP is enabled).
+func (h *ProfileHandler) SetOAuthService(oauthService services.OAuthServiceInterface) {
+	h.oauthService = oauthService
 }
 
 // GetProfile returns the authenticated user's profile
@@ -254,6 +260,8 @@ func (h *ProfileHandler) ChangePassword(c *echo.Context) error {
 			}
 		}
 	}
+
+	revokeOAuthGrants(c.Request().Context(), h.oauthService, user.ID)
 
 	return c.JSON(http.StatusOK, map[string]string{
 		"message": "Password changed successfully",

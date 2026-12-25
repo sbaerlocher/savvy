@@ -54,6 +54,7 @@ type Config struct {
 	EnableGiftCards        bool     // Enable/disable gift cards feature
 	EnableLocalLogin       bool     // Enable/disable email/password login
 	EnableRegistration     bool     // Enable/disable user registration
+	EnableMCP              bool     // Enable/disable the MCP endpoint and its OAuth server
 	CSPReportURI           string   // Optional CSP report-uri endpoint for violation reporting
 	SMTPHost               string   // SMTP server host
 	SMTPPort               int      // SMTP server port
@@ -131,6 +132,7 @@ func Load() *Config {
 		EnableGiftCards:        getBoolEnv("ENABLE_GIFT_CARDS", true),   // Default true
 		EnableLocalLogin:       getBoolEnv("ENABLE_LOCAL_LOGIN", true),  // Default true
 		EnableRegistration:     getBoolEnv("ENABLE_REGISTRATION", true), // Default true
+		EnableMCP:              getBoolEnv("ENABLE_MCP", false),         // Default false
 		CSPReportURI:           getEnv("CSP_REPORT_URI", ""),
 		SMTPHost:               getEnv("SMTP_HOST", ""),
 		SMTPPort:               getIntEnv("SMTP_PORT", 587),
@@ -153,6 +155,11 @@ func Load() *Config {
 		Timezone:                     timezone,
 		Location:                     loc,
 		CORSAllowedOrigins:           getEnvSlice("CORS_ALLOWED_ORIGINS", []string{"http://localhost:5173", "http://localhost:3000"}),
+	}
+	// The MCP OAuth issuer is derived from FrontendURL, so it must be set
+	// explicitly: the localhost default would advertise a wrong issuer.
+	if cfg.EnableMCP {
+		cfg.FrontendURL = getEnvWithFallback("OAUTH_SUCCESS_URL", "FRONTEND_URL", "")
 	}
 	if cfg.DatabaseURL == "" && !cfg.hasDatabaseParameters() {
 		cfg.DatabaseURL = "postgres://savvy:savvy_dev_password@localhost:5432/savvy?sslmode=disable"
@@ -313,6 +320,9 @@ func (c *Config) validateOAuth() error {
 
 // validateURLs checks that CSP_REPORT_URI, FrontendURL, and OTel endpoint are valid.
 func (c *Config) validateURLs() error {
+	if c.EnableMCP && c.FrontendURL == "" {
+		return errors.New("OAUTH_SUCCESS_URL/FRONTEND_URL must be set when ENABLE_MCP is true")
+	}
 	if c.CSPReportURI != "" {
 		u, err := url.Parse(c.CSPReportURI)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || strings.Contains(c.CSPReportURI, ";") {
@@ -323,6 +333,11 @@ func (c *Config) validateURLs() error {
 		u, err := url.Parse(c.FrontendURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return errors.New("OAUTH_SUCCESS_URL/FRONTEND_URL must be a valid HTTP(S) URL")
+		}
+		// The MCP OAuth issuer and its endpoint URLs derive from FrontendURL and
+		// are public: no credentials, path, query or fragment.
+		if c.EnableMCP && (u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || strings.Contains(c.FrontendURL, "#")) {
+			return errors.New("OAUTH_SUCCESS_URL/FRONTEND_URL must be an origin without credentials, path, query or fragment when ENABLE_MCP is true")
 		}
 	}
 	if c.OTelEnabled && c.OTelEndpoint != "" {

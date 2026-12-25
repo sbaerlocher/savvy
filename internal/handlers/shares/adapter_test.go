@@ -24,6 +24,10 @@ type mockAuthzService struct {
 	gcErr         error
 }
 
+func (m *mockAuthzService) SharedCardPermissions(_ context.Context, _ uuid.UUID) (map[uuid.UUID]*services.ResourcePermissions, error) {
+	return nil, nil
+}
+
 func (m *mockAuthzService) CheckCardAccess(_ context.Context, _, _ uuid.UUID) (*services.ResourcePermissions, error) {
 	return m.cardResult, m.cardErr
 }

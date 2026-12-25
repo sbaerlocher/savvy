@@ -127,8 +127,9 @@ func (s *AccountService) DeleteAccount(ctx context.Context, userID uuid.UUID) er
 		}
 
 		// Stage 5c: Delete server-side sessions
-		if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&models.Session{}).Error; err != nil {
-			return fmt.Errorf("delete sessions: %w", err)
+		// Stage 5c2: Delete OAuth grants, authorization codes and MCP tool calls
+		if err := deleteLoginData(tx, userID); err != nil {
+			return err
 		}
 
 		// Stage 5d: Delete expiry reminder tracking
@@ -235,4 +236,24 @@ func uuidStrings(ids []uuid.UUID) []string {
 		out[i] = id.String()
 	}
 	return out
+}
+
+// deleteLoginData removes everything that keeps the user signed in: sessions,
+// OAuth grants and authorization codes, plus the MCP tool call log that belongs
+// to those grants. OAuth clients are registered dynamically and are not owned
+// by a user.
+func deleteLoginData(tx *gorm.DB, userID uuid.UUID) error {
+	if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&models.Session{}).Error; err != nil {
+		return fmt.Errorf("delete sessions: %w", err)
+	}
+	if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&models.OAuthGrant{}).Error; err != nil {
+		return fmt.Errorf("delete OAuth grants: %w", err)
+	}
+	if err := tx.Unscoped().Where("user_id = ?", userID).Delete(&models.OAuthAuthorizationCode{}).Error; err != nil {
+		return fmt.Errorf("delete OAuth authorization codes: %w", err)
+	}
+	if err := tx.Where("user_id = ?", userID).Delete(&models.MCPToolCall{}).Error; err != nil {
+		return fmt.Errorf("delete MCP tool calls: %w", err)
+	}
+	return nil
 }

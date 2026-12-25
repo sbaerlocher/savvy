@@ -2,6 +2,7 @@ import { browser } from '$app/env';
 import { ApiError, authApi } from '#lib/api/index.js';
 import { authStore } from '#lib/stores/auth.js';
 import { logger } from '#lib/utils/logger.js';
+import { withNext } from '#lib/utils/safe-next.js';
 import { redirect } from '@sveltejs/kit';
 
 /**
@@ -77,10 +78,7 @@ export async function load({ url, fetch }) {
 						`Auth failed (${error.status}): redirecting to /login`
 					);
 					await authStore.clearOfflineData();
-					throw redirect(
-						303,
-						`/login?redirect=${encodeURIComponent(url.pathname)}`
-					);
+					throw redirect(303, withNext('/login', url.pathname + url.search));
 				}
 			}
 

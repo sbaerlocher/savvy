@@ -1607,3 +1607,24 @@ func TestAuthHandler_ResetPassword_PasswordComplexity_NoUppercase(t *testing.T) 
 	assert.Equal(t, "weak_password", response.Error)
 	assert.Contains(t, response.Message, "at least 3 of")
 }
+
+func TestAuthHandler_ResetPassword_RevokesOAuthGrants(t *testing.T) {
+	for name, revokeErr := range map[string]error{"success": nil, "revoke error": errors.New("db error")} {
+		t.Run(name, func(t *testing.T) {
+			handler, mockUserService, mockEmailTokenService, _ := setupAuthTestFull()
+			mockOAuthService := mocks.NewMockOAuthServiceInterface(t)
+			handler.SetOAuthService(mockOAuthService)
+
+			c, rec := createTestContext(http.MethodPost, "/api/v1/auth/reset-password",
+				`{"token":"valid-token","password":"NewSecurePass123!"}`)
+			resetUser := &models.User{ID: uuid.New(), Email: "test@example.com", AuthProvider: "local"}
+
+			mockEmailTokenService.On("ConsumePasswordResetToken", mock.Anything, "valid-token").Return(resetUser, nil)
+			mockUserService.On("UpdateUser", mock.Anything, mock.AnythingOfType("*models.User")).Return(nil)
+			mockOAuthService.EXPECT().RevokeAllForUser(mock.Anything, resetUser.ID).Return(revokeErr).Once()
+
+			assert.NoError(t, handler.ResetPassword(c))
+			assert.Equal(t, http.StatusOK, rec.Code)
+		})
+	}
+}

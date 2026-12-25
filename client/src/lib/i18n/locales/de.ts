@@ -889,6 +889,30 @@ export const de: TranslationKeys = {
 			backToLogin: 'Zurück zur Anmeldung'
 		}
 	},
+	connect: {
+		title: 'Anwendung verbinden',
+		request: '{client} möchte auf deine Kundenkarten zugreifen.',
+		redirect: 'Nach deiner Entscheidung wirst du zu {host} weitergeleitet.',
+		account: 'Angemeldet als {email}.',
+		access: 'Zugriff',
+		read: {
+			label: 'Nur lesen',
+			description:
+				'Eigene und geteilte Kundenkarten ansehen, ohne Kartennummern und Notizen.'
+		},
+		write: {
+			label: 'Lesen und bearbeiten',
+			description: 'Zusätzlich Kundenkarten erstellen und ändern.'
+		},
+		approve: 'Zulassen',
+		deny: 'Ablehnen',
+		invalid:
+			'Diese Verbindungsanfrage ist ungültig oder konnte nicht geladen werden. Starte die Verbindung in der Anwendung erneut.',
+		failed:
+			'Die Entscheidung konnte nicht gespeichert werden. Versuche es erneut.',
+		impersonating:
+			'Während du als anderer Benutzer angemeldet bist, kannst du keine Anwendungen verbinden.'
+	},
 	unsubscribe: {
 		title: 'E-Mail-Benachrichtigungen abbestellen',
 		processing: 'Wird verarbeitet...',
@@ -1092,6 +1116,18 @@ export const de: TranslationKeys = {
 			noOtherSessions: 'Keine anderen aktiven Sitzungen.',
 			unknownDevice: 'Unbekanntes Gerät',
 			unknownBrowser: 'Unbekannter Browser'
+		},
+		connectedClients: {
+			title: 'Verbundene Clients',
+			connectedAt: 'Verbunden',
+			lastUsed: 'Zuletzt verwendet',
+			neverUsed: 'noch nie',
+			disconnect: 'Trennen',
+			disconnectSuccess: 'Client wurde getrennt.',
+			disconnectError: 'Fehler beim Trennen des Clients.',
+			loadError: 'Verbundene Clients konnten nicht geladen werden.',
+			empty: 'Keine verbundenen Clients.',
+			emptyHint: 'Agenten wie Hermes verbinden sich über {url}.'
 		},
 		pushNotifications: {
 			title: 'Push-Benachrichtigungen',

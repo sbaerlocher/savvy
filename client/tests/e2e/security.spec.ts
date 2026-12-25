@@ -1,3 +1,4 @@
+import { authorizeRequest, decide, REDIRECT_URI } from './fixtures/mcp-oauth';
 import { expect, test, TEST_USERS } from './fixtures/test-fixtures';
 
 test.describe('Security', () => {
@@ -156,5 +157,72 @@ test.describe('Security', () => {
 
 			await expect(securityPage.twoFactorSection).toBeVisible();
 		});
+	});
+});
+
+test.describe('Connected clients', () => {
+	test.beforeEach(async ({ page, request }) => {
+		const config = await (await request.get('/api/v1/config')).json();
+		test.skip(!config.features?.mcp, 'MCP is disabled');
+		await page.context().clearCookies();
+	});
+
+	test('should list a connected client and disconnect it', async ({
+		page,
+		request,
+		loginPage,
+		securityPage,
+		isMobile
+	}) => {
+		await loginPage.login(
+			TEST_USERS.regular.email,
+			TEST_USERS.regular.password
+		);
+		// Unique, so that grants left over from earlier runs do not match
+		const name = `E2E Client ${Date.now()}`;
+		const { path, clientId, verifier } = await authorizeRequest(request, name);
+		await page.goto(path);
+		const code = (
+			await decide(page, /^(Zulassen|Allow|Autoriser)$/)
+		).searchParams.get('code')!;
+
+		const tokenResponse = await request.post('/oauth/token', {
+			form: {
+				grant_type: 'authorization_code',
+				code,
+				redirect_uri: REDIRECT_URI,
+				client_id: clientId,
+				code_verifier: verifier
+			}
+		});
+		expect(tokenResponse.status()).toBe(200);
+		const { access_token } = await tokenResponse.json();
+		const callMcp = () =>
+			request.post('/mcp', {
+				headers: {
+					Authorization: `Bearer ${access_token}`,
+					Accept: 'application/json, text/event-stream'
+				},
+				data: { jsonrpc: '2.0', id: 1, method: 'tools/list' }
+			});
+		expect((await callMcp()).status()).toBe(200);
+
+		if (isMobile) {
+			// On a phone the account screen at /profile is where the client is
+			// found; /security is not linked from there.
+			await page.goto('/profile');
+			await expect(page.getByText(name)).toBeVisible();
+		}
+
+		await securityPage.goto();
+		const row = page.locator('.session-row').filter({ hasText: name });
+		// The consent page preselects read-only
+		await expect(row.getByText(/Nur lesen|Read only|Lecture seule/)).toBeVisible();
+		await row
+			.getByRole('button', { name: /Trennen|Disconnect|Déconnecter/ })
+			.click();
+		await expect(row).toHaveCount(0);
+
+		expect((await callMcp()).status()).toBe(401);
 	});
 });

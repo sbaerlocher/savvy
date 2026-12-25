@@ -865,6 +865,29 @@ export const en: TranslationKeys = {
 			backToLogin: 'Back to login'
 		}
 	},
+	connect: {
+		title: 'Connect application',
+		request: '{client} wants to access your customer cards.',
+		redirect: 'After your decision you will be redirected to {host}.',
+		account: 'Signed in as {email}.',
+		access: 'Access',
+		read: {
+			label: 'Read only',
+			description:
+				'View your own and shared customer cards, without card numbers and notes.'
+		},
+		write: {
+			label: 'Read and edit',
+			description: 'Also create and change customer cards.'
+		},
+		approve: 'Allow',
+		deny: 'Deny',
+		invalid:
+			'This connection request is invalid or could not be loaded. Start the connection again in the application.',
+		failed: 'Your decision could not be saved. Please try again.',
+		impersonating:
+			'You cannot connect applications while impersonating another user.'
+	},
 	unsubscribe: {
 		title: 'Unsubscribe from email notifications',
 		processing: 'Processing...',
@@ -1063,6 +1086,18 @@ export const en: TranslationKeys = {
 			noOtherSessions: 'No other active sessions.',
 			unknownDevice: 'Unknown device',
 			unknownBrowser: 'Unknown browser'
+		},
+		connectedClients: {
+			title: 'Connected clients',
+			connectedAt: 'Connected',
+			lastUsed: 'Last used',
+			neverUsed: 'never',
+			disconnect: 'Disconnect',
+			disconnectSuccess: 'Client disconnected.',
+			disconnectError: 'Failed to disconnect the client.',
+			loadError: 'Failed to load connected clients.',
+			empty: 'No connected clients.',
+			emptyHint: 'Agents such as Hermes connect via {url}.'
 		},
 		pushNotifications: {
 			title: 'Push Notifications',

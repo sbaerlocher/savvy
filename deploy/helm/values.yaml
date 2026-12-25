@@ -271,6 +271,9 @@ config:
   enable2FA: false
   totpIssuer: "Savvy"
 
+  # MCP endpoint for AI agents; needs oauth.enabled with oauth.successUrl set to the public URL
+  enableMCP: false
+
   # OpenTelemetry (optional)
   otelEnabled: false
   otelExporterOtlpEndpoint: "" # e.g. "localhost:4318"

@@ -150,5 +150,7 @@ func GetMigrations() []*gormigrate.Migration {
 		partialUniqueIndexMerchantName(),
 		addUserOAuthSubject(),
 		addTOTPLastUsedStep(),
+		addOAuthServer(),
+		addMCPToolCalls(),
 	}
 }

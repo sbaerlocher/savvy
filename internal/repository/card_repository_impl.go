@@ -52,6 +52,11 @@ func (r *GormCardRepository) Update(ctx context.Context, card *models.Card) erro
 	return r.BaseRepository.Update(ctx, card)
 }
 
+// UpdateFields writes only the given columns (updated_at follows them).
+func (r *GormCardRepository) UpdateFields(ctx context.Context, card *models.Card, columns ...string) error {
+	return r.db.WithContext(ctx).Model(card).Select(columns).Updates(card).Error
+}
+
 // Delete soft-deletes a card from the database.
 func (r *GormCardRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	return r.BaseRepository.Delete(ctx, id)

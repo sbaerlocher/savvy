@@ -44,6 +44,7 @@ type Features struct {
 	Cards     bool `json:"cards"`
 	Vouchers  bool `json:"vouchers"`
 	GiftCards bool `json:"gift_cards"`
+	MCP       bool `json:"mcp"`
 }
 
 // GetConfig returns public app configuration
@@ -57,6 +58,7 @@ func (h *ConfigHandler) GetConfig(c *echo.Context) error {
 			Cards:     h.config.EnableCards,
 			Vouchers:  h.config.EnableVouchers,
 			GiftCards: h.config.EnableGiftCards,
+			MCP:       h.config.EnableMCP,
 		},
 		LocalLogin:    h.config.EnableLocalLogin,
 		Registration:  h.config.EnableRegistration,

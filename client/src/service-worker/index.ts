@@ -80,6 +80,7 @@ registerRoute(
 			denylist: [
 				/^\/api/, // Never handle API routes as navigation
 				/^\/auth/,
+				/^\/oauth\//, // Server redirects of the authorization flow
 				/^\/reset/,
 				/^\/health/,
 				/^\/ready/,

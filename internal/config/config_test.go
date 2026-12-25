@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -494,6 +495,72 @@ func TestValidateTOTPKeyLength(t *testing.T) {
 		c.TOTPEncryptionKey = ""
 		if err := c.Validate(); err != nil {
 			t.Errorf("expected no error for empty key, got %v", err)
+		}
+	})
+}
+
+func TestEnableMCP(t *testing.T) {
+	// Empty values count as unset for every getEnv helper.
+	t.Setenv("ENABLE_MCP", "")
+	t.Setenv("OAUTH_SUCCESS_URL", "")
+	t.Setenv("FRONTEND_URL", "")
+
+	t.Run("disabled by default", func(t *testing.T) {
+		if Load().EnableMCP {
+			t.Error("EnableMCP = true, want false")
+		}
+	})
+
+	t.Run("enabled without frontend URL fails", func(t *testing.T) {
+		t.Setenv("ENABLE_MCP", "true")
+		err := Load().Validate()
+		if err == nil || !strings.Contains(err.Error(), "ENABLE_MCP") {
+			t.Errorf("Validate() = %v, want ENABLE_MCP error", err)
+		}
+	})
+
+	t.Run("enabled with frontend URL passes", func(t *testing.T) {
+		t.Setenv("ENABLE_MCP", "true")
+		t.Setenv("FRONTEND_URL", "https://savvy.example.com")
+		cfg := Load()
+		if !cfg.EnableMCP {
+			t.Error("EnableMCP = false, want true")
+		}
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("Validate() = %v, want nil", err)
+		}
+	})
+
+	// The issuer is the frontend origin: a path, query or fragment would end up
+	// in every OAuth endpoint URL.
+	t.Run("frontend URL must be an origin", func(t *testing.T) {
+		t.Setenv("ENABLE_MCP", "true")
+		for raw, ok := range map[string]bool{
+			"https://savvy.example.com":         true,
+			"https://savvy.example.com/":        true,
+			"https://savvy.example.com/app":     false,
+			"https://savvy.example.com/?a=b":    false,
+			"https://savvy.example.com/#frag":   false,
+			"https://savvy.example.com?":        false,
+			"https://user:pw@savvy.example.com": false,
+			"https://user@savvy.example.com":    false,
+		} {
+			t.Setenv("FRONTEND_URL", raw)
+			err := Load().Validate()
+			if ok && err != nil {
+				t.Errorf("FRONTEND_URL=%q: Validate() = %v, want nil", raw, err)
+			}
+			if !ok && (err == nil || !strings.Contains(err.Error(), "FRONTEND_URL")) {
+				t.Errorf("FRONTEND_URL=%q: Validate() = %v, want FRONTEND_URL error", raw, err)
+			}
+		}
+	})
+
+	t.Run("frontend URL with path is fine without MCP", func(t *testing.T) {
+		t.Setenv("ENABLE_MCP", "false")
+		t.Setenv("FRONTEND_URL", "https://savvy.example.com/app")
+		if err := Load().Validate(); err != nil {
+			t.Errorf("Validate() = %v, want nil", err)
 		}
 	})
 }

@@ -74,21 +74,21 @@ test.describe('Authentication', () => {
 			page.getByRole('link', { name: /Wieder anmelden|Sign in again/i })
 		).toHaveAttribute('href', '/login');
 		await page.goto('/dashboard');
-		await expect(page).toHaveURL('/login');
+		await expect(page).toHaveURL('/login?next=%2Fdashboard');
 	});
 
 	test('should redirect to login when accessing protected route without auth', async ({
 		page
 	}) => {
 		await page.goto('/dashboard');
-		await expect(page).toHaveURL('/login', { timeout: 5000 });
+		await expect(page).toHaveURL('/login?next=%2Fdashboard', { timeout: 5000 });
 	});
 
 	test('should redirect to login when accessing cards without auth', async ({
 		page
 	}) => {
 		await page.goto('/cards');
-		await expect(page).toHaveURL('/login', { timeout: 5000 });
+		await expect(page).toHaveURL('/login?next=%2Fcards', { timeout: 5000 });
 	});
 
 	test('should persist login across page navigation', async ({

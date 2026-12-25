@@ -49,7 +49,7 @@ func newCardsHandlerWithRealStack(db *gorm.DB) *CardsHandler {
 	notificationService := services.NewNotificationService(notificationRepo, userRepo)
 
 	return NewCardsHandler(
-		services.NewCardService(cardRepo),
+		services.NewCardService(cardRepo, services.NewMerchantService(merchantRepo), services.NewAuthzService(cardRepo, voucherRepo, giftCardRepo, cardShareRepo, voucherShareRepo, giftCardShareRepo)),
 		services.NewAuthzService(
 			cardRepo, voucherRepo, giftCardRepo,
 			cardShareRepo, voucherShareRepo, giftCardShareRepo,

@@ -15,6 +15,7 @@
 	import TwoFactorSettings from '#lib/components/TwoFactorSettings.svelte';
 	import SectionLabel from '#lib/components/ui/SectionLabel.svelte';
 	import AdminHubSection from './AdminHubSection.svelte';
+	import ConnectedClients from './ConnectedClients.svelte';
 	import NotificationsSection from './NotificationsSection.svelte';
 	import { authStore } from '#lib/stores/auth.js';
 	import { configStore } from '#lib/stores/config.js';
@@ -1028,6 +1029,13 @@
 			{/each}
 		{/if}
 	</div>
+
+	{#if $configStore.features.mcp}
+		<!-- The only place on a phone to see and disconnect AI agents. -->
+		<div class="mb-2">
+			<ConnectedClients />
+		</div>
+	{/if}
 
 	<!-- ============ NOTIFICATIONS ============ -->
 	<NotificationsSection {profile} {onProfileUpdated} />

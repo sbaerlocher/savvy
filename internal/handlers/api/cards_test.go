@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,15 +17,15 @@ import (
 
 	"savvy/internal/mocks"
 	"savvy/internal/models"
+	"savvy/internal/repository"
 	"savvy/internal/services"
 )
 
 // ==================== Helper Functions ====================
 
-func setupCardsTest() (*CardsHandler, *mocks.MockCardServiceInterface, *mocks.MockAuthzServiceInterface, *mocks.MockMerchantServiceInterface, *mocks.MockUserServiceInterface, *mocks.MockFavoriteServiceInterface, *mocks.MockShareServiceInterface, *mocks.MockTransferServiceInterface, *mocks.MockAdminServiceInterface) {
+func setupCardsTest() (*CardsHandler, *mocks.MockCardServiceInterface, *mocks.MockAuthzServiceInterface, *mocks.MockUserServiceInterface, *mocks.MockFavoriteServiceInterface, *mocks.MockShareServiceInterface, *mocks.MockTransferServiceInterface, *mocks.MockAdminServiceInterface) {
 	mockCardService := new(mocks.MockCardServiceInterface)
 	mockAuthzService := new(mocks.MockAuthzServiceInterface)
-	mockMerchantService := new(mocks.MockMerchantServiceInterface)
 	mockUserService := new(mocks.MockUserServiceInterface)
 	mockFavoriteService := new(mocks.MockFavoriteServiceInterface)
 	mockShareService := new(mocks.MockShareServiceInterface)
@@ -34,7 +35,7 @@ func setupCardsTest() (*CardsHandler, *mocks.MockCardServiceInterface, *mocks.Mo
 	handler := NewCardsHandler(
 		mockCardService,
 		mockAuthzService,
-		mockMerchantService,
+		nil,
 		mockUserService,
 		mockFavoriteService,
 		mockShareService,
@@ -42,7 +43,7 @@ func setupCardsTest() (*CardsHandler, *mocks.MockCardServiceInterface, *mocks.Mo
 		mockAdminService,
 	)
 
-	return handler, mockCardService, mockAuthzService, mockMerchantService, mockUserService, mockFavoriteService, mockShareService, mockTransferService, mockAdminService
+	return handler, mockCardService, mockAuthzService, mockUserService, mockFavoriteService, mockShareService, mockTransferService, mockAdminService
 }
 
 func createTestContext(method, path string, body string) (*echo.Context, *httptest.ResponseRecorder) {
@@ -83,13 +84,14 @@ func createTestCard() *models.Card {
 // ==================== List Tests ====================
 
 func TestCardsHandler_List_Success(t *testing.T) {
-	handler, mockCardService, _, _, _, mockFavoriteService, mockShareService, _, _ := setupCardsTest()
+	handler, mockCardService, _, _, mockFavoriteService, mockShareService, _, _ := setupCardsTest()
 	c, rec := createTestContext(http.MethodGet, "/api/v1/cards", "")
 	user := createTestUser()
 	c.Set("current_user", user)
 
 	cards := []models.Card{*createTestCard()}
-	mockCardService.On("GetUserCards", mock.Anything, user.ID).Return(cards, nil)
+	mockCardService.On("ListForUser", mock.Anything, user.ID, 0, 0).
+		Return(&repository.PaginatedResult[models.Card]{Items: cards, Total: 1}, nil)
 	mockFavoriteService.On("IsFavorite", mock.Anything, user.ID, "card", cards[0].ID).Return(false, nil)
 	mockShareService.On("GetCardShareCounts", mock.Anything, mock.Anything).Return(map[uuid.UUID]int64{}, nil)
 
@@ -107,24 +109,44 @@ func TestCardsHandler_List_Success(t *testing.T) {
 }
 
 func TestCardsHandler_List_ServiceError(t *testing.T) {
-	handler, mockCardService, _, _, _, _, _, _, _ := setupCardsTest()
+	handler, mockCardService, _, _, _, _, _, _ := setupCardsTest()
 	c, rec := createTestContext(http.MethodGet, "/api/v1/cards", "")
 	user := createTestUser()
 	c.Set("current_user", user)
 
-	mockCardService.On("GetUserCards", mock.Anything, user.ID).Return([]models.Card(nil), errors.New("database error"))
+	mockCardService.On("ListForUser", mock.Anything, user.ID, 0, 0).Return(nil, errors.New("database error"))
 
 	err := handler.List(c)
 
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assertErrorCode(t, rec, "server_error")
 	mockCardService.AssertExpectations(t)
+}
+
+func TestCardsHandler_List_Paginated(t *testing.T) {
+	handler, cardService, _, _, _, shareService, _, _ := setupCardsTest()
+	c, rec := createTestContext(http.MethodGet, "/api/v1/cards?page=2&per_page=10", "")
+	user := createTestUser()
+	c.Set("current_user", user)
+
+	cardService.On("ListForUser", mock.Anything, user.ID, 2, 10).
+		Return(&repository.PaginatedResult[models.Card]{Total: 11, Page: 2, PerPage: 10, TotalPages: 2}, nil)
+	shareService.On("GetCardShareCounts", mock.Anything, mock.Anything).Return(map[uuid.UUID]int64{}, nil)
+
+	assert.NoError(t, handler.List(c))
+	assert.Equal(t, http.StatusOK, rec.Code)
+
+	var response CardListResponse
+	assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+	assert.Equal(t, &PaginationMeta{Total: 11, Page: 2, PerPage: 10, TotalPages: 2}, response.Pagination)
+	cardService.AssertExpectations(t)
 }
 
 // ==================== Show Tests ====================
 
 func TestCardsHandler_Show_Success(t *testing.T) {
-	handler, mockCardService, mockAuthzService, _, _, mockFavoriteService, mockShareService, _, _ := setupCardsTest()
+	handler, mockCardService, _, _, mockFavoriteService, mockShareService, _, _ := setupCardsTest()
 	c, rec := createTestContext(http.MethodGet, "/api/v1/cards/:id", "")
 	user := createTestUser()
 	card := createTestCard()
@@ -138,8 +160,7 @@ func TestCardsHandler_Show_Success(t *testing.T) {
 		IsOwner:   true,
 	}
 
-	mockAuthzService.On("CheckCardAccess", mock.Anything, user.ID, card.ID).Return(perms, nil)
-	mockCardService.On("GetCard", mock.Anything, card.ID).Return(card, nil)
+	mockCardService.On("GetForUser", mock.Anything, user.ID, card.ID).Return(card, perms, nil)
 	mockFavoriteService.On("IsFavorite", mock.Anything, user.ID, "card", card.ID).Return(false, nil)
 	mockShareService.On("GetCardShares", mock.Anything, card.ID).Return([]models.CardShare{}, nil)
 
@@ -152,14 +173,13 @@ func TestCardsHandler_Show_Success(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &response)
 	assert.Equal(t, card.ID.String(), response.Card.ID)
 	assert.True(t, response.Permissions.IsOwner)
-	mockAuthzService.AssertExpectations(t)
 	mockCardService.AssertExpectations(t)
 	mockFavoriteService.AssertExpectations(t)
 	mockShareService.AssertExpectations(t)
 }
 
 func TestCardsHandler_Show_InvalidID(t *testing.T) {
-	handler, _, _, _, _, _, _, _, _ := setupCardsTest()
+	handler, _, _, _, _, _, _, _ := setupCardsTest()
 	c, rec := createTestContext(http.MethodGet, "/api/v1/cards/:id", "")
 	user := createTestUser()
 	c.Set("current_user", user)
@@ -173,126 +193,82 @@ func TestCardsHandler_Show_InvalidID(t *testing.T) {
 }
 
 func TestCardsHandler_Show_Forbidden(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
+	handler, cardService, _, _, _, _, _, _ := setupCardsTest()
 	c, rec := createTestContext(http.MethodGet, "/api/v1/cards/:id", "")
 	user := createTestUser()
 	cardID := uuid.New()
 	c.Set("current_user", user)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: cardID.String()}})
 
-	mockAuthzService.On("CheckCardAccess", mock.Anything, user.ID, cardID).Return((*services.ResourcePermissions)(nil), errors.New("forbidden"))
+	cardService.On("GetForUser", mock.Anything, user.ID, cardID).Return(nil, nil, services.ErrForbidden)
 
 	err := handler.Show(c)
 
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusForbidden, rec.Code)
-	mockAuthzService.AssertExpectations(t)
+	assertErrorCode(t, rec, "forbidden")
+	cardService.AssertExpectations(t)
 }
 
 func TestCardsHandler_Show_NotFound(t *testing.T) {
-	handler, mockCardService, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
+	handler, cardService, _, _, _, _, _, _ := setupCardsTest()
 	c, rec := createTestContext(http.MethodGet, "/api/v1/cards/:id", "")
 	user := createTestUser()
 	cardID := uuid.New()
 	c.Set("current_user", user)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: cardID.String()}})
 
-	perms := &services.ResourcePermissions{CanView: true}
-	mockAuthzService.On("CheckCardAccess", mock.Anything, user.ID, cardID).Return(perms, nil)
-	mockCardService.On("GetCard", mock.Anything, cardID).Return((*models.Card)(nil), errors.New("not found"))
+	cardService.On("GetForUser", mock.Anything, user.ID, cardID).Return(nil, nil, services.ErrCardNotFound)
 
 	err := handler.Show(c)
 
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusNotFound, rec.Code)
-	mockAuthzService.AssertExpectations(t)
-	mockCardService.AssertExpectations(t)
+	assertErrorCode(t, rec, "not_found")
+	cardService.AssertExpectations(t)
 }
 
 // ==================== Create Tests ====================
 
+// expectCreate stubs CreateForUser, matching the input the handler must build from the body.
+func expectCreate(cardService *mocks.MockCardServiceInterface, userID uuid.UUID, in services.CardCreateInput, result *services.CardCreateResult, err error) {
+	cardService.On("CreateForUser", mock.Anything, userID, in).Return(result, err).Once()
+}
+
+func strPtr(s string) *string { return &s }
+
 func TestCardsHandler_Create_Success(t *testing.T) {
-	handler, mockCardService, _, mockMerchantService, _, _, _, _, _ := setupCardsTest()
-	merchantID := uuid.New()
-	body := `{"merchant_id":"` + merchantID.String() + `","card_number":"1234567890","barcode_type":"CODE128"}`
+	handler, cardService, _, _, _, _, _, _ := setupCardsTest()
+	body := `{"merchant_id":"m1","new_merchant_name":"New Merchant","card_number":"1234567890",` +
+		`"program":"Gold","barcode_type":"QR","notes":"n","status":"lost"}`
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", body)
 	user := createTestUser()
 	c.Set("current_user", user)
 
-	merchant := &models.Merchant{ID: merchantID, Name: "Test Merchant"}
-	mockMerchantService.On("GetMerchantByID", mock.Anything, merchantID).Return(merchant, nil)
-	mockCardService.On("CheckDuplicate", mock.Anything, "1234567890", user.ID, (*uuid.UUID)(nil)).Return((*models.Card)(nil), nil)
-	mockCardService.On("CheckSharedDuplicate", mock.Anything, "1234567890", mock.Anything, user.ID).Return((*models.Card)(nil), nil)
-	mockCardService.On("FindDeletedDuplicate", mock.Anything, "1234567890", user.ID).Return((*models.Card)(nil), nil)
-	mockCardService.On("CreateCard", mock.Anything, mock.AnythingOfType("*models.Card")).Return(nil)
-	mockCardService.On("GetCard", mock.Anything, mock.AnythingOfType("uuid.UUID")).Return(createTestCard(), nil)
+	card := createTestCard()
+	expectCreate(cardService, user.ID, services.CardCreateInput{
+		MerchantID:      strPtr("m1"),
+		NewMerchantName: strPtr("New Merchant"),
+		Program:         strPtr("Gold"),
+		CardNumber:      "1234567890",
+		BarcodeType:     strPtr("QR"),
+		Notes:           strPtr("n"),
+		Status:          strPtr("lost"),
+	}, &services.CardCreateResult{Card: card}, nil)
 
-	err := handler.Create(c)
-
-	assert.NoError(t, err)
+	assert.NoError(t, handler.Create(c))
 	assert.Equal(t, http.StatusCreated, rec.Code)
-	mockMerchantService.AssertExpectations(t)
-	mockCardService.AssertExpectations(t)
-}
 
-func TestCardsHandler_Create_RaceDuplicateKey_Returns409(t *testing.T) {
-	handler, cardService, _, merchantService, _, _, _, _, _ := setupCardsTest()
-	merchantID := uuid.New()
-	user := createTestUser()
-	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", `{"merchant_id":"`+merchantID.String()+`","card_number":"1234567890"}`)
-	c.Set("current_user", user)
-	merchantService.On("GetMerchantByID", mock.Anything, merchantID).Return(&models.Merchant{ID: merchantID, Name: "Test Merchant"}, nil)
-	existing := &models.Card{ID: uuid.New(), CardNumber: "1234567890", MerchantName: "Test Merchant"}
-	cardService.On("CheckDuplicate", mock.Anything, "1234567890", user.ID, (*uuid.UUID)(nil)).Return((*models.Card)(nil), nil).Once()
-	cardService.On("CheckDuplicate", mock.Anything, "1234567890", user.ID, (*uuid.UUID)(nil)).Return(existing, nil).Once()
-	cardService.On("FindDeletedDuplicate", mock.Anything, "1234567890", user.ID).Return((*models.Card)(nil), nil)
-	cardService.On("CheckSharedDuplicate", mock.Anything, "1234567890", mock.Anything, user.ID).Return((*models.Card)(nil), nil)
-	cardService.On("CreateCard", mock.Anything, mock.AnythingOfType("*models.Card")).Return(errors.New("duplicate key value violates unique constraint (SQLSTATE 23505)"))
-
-	err := handler.Create(c)
-
-	assert.NoError(t, err)
-	assert.Equal(t, http.StatusConflict, rec.Code)
-	assertErrorCode(t, rec, "duplicate_barcode")
+	var response CardDetailResponse
+	assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+	assert.Equal(t, card.ID.String(), response.Card.ID)
+	assert.Equal(t, PermissionDTO{CanView: true, CanEdit: true, CanDelete: true, IsOwner: true}, response.Permissions)
+	assert.Nil(t, response.DuplicateWarning)
 	cardService.AssertExpectations(t)
 }
 
-func TestCardsHandler_Create_LostAndBlockedStatus(t *testing.T) {
-	for _, status := range []string{"lost", "blocked"} {
-		t.Run(status, func(t *testing.T) {
-			handler, cardService, _, merchantService, _, _, _, _, _ := setupCardsTest()
-			merchantID := uuid.New()
-			body := `{"merchant_id":"` + merchantID.String() + `","card_number":"1234567890","status":"` + status + `"}`
-			c, rec := createTestContext(http.MethodPost, "/api/v1/cards", body)
-			user := createTestUser()
-			c.Set("current_user", user)
-
-			merchantService.On("GetMerchantByID", mock.Anything, merchantID).Return(&models.Merchant{ID: merchantID, Name: "Test Merchant"}, nil)
-			cardService.On("CheckDuplicate", mock.Anything, "1234567890", user.ID, (*uuid.UUID)(nil)).Return((*models.Card)(nil), nil)
-			cardService.On("CheckSharedDuplicate", mock.Anything, "1234567890", mock.Anything, user.ID).Return((*models.Card)(nil), nil)
-			cardService.On("FindDeletedDuplicate", mock.Anything, "1234567890", user.ID).Return((*models.Card)(nil), nil)
-			cardService.On("CreateCard", mock.Anything, mock.MatchedBy(func(card *models.Card) bool {
-				return card.Status == status
-			})).Return(nil)
-			createdCard := createTestCard()
-			createdCard.Status = status
-			cardService.On("GetCard", mock.Anything, mock.AnythingOfType("uuid.UUID")).Return(createdCard, nil)
-
-			err := handler.Create(c)
-
-			assert.NoError(t, err)
-			assert.Equal(t, http.StatusCreated, rec.Code)
-			var response CardDetailResponse
-			assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
-			assert.Equal(t, status, response.Card.Status)
-			merchantService.AssertExpectations(t)
-			cardService.AssertExpectations(t)
-		})
-	}
-}
-
 func TestCardsHandler_Create_InvalidRequest(t *testing.T) {
-	handler, _, _, _, _, _, _, _, _ := setupCardsTest()
+	handler, _, _, _, _, _, _, _ := setupCardsTest()
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", "invalid-json")
 	user := createTestUser()
 	c.Set("current_user", user)
@@ -301,324 +277,96 @@ func TestCardsHandler_Create_InvalidRequest(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assertErrorCode(t, rec, "invalid_request")
 }
 
-func TestCardsHandler_Create_MissingCardNumber(t *testing.T) {
-	handler, _, _, _, _, _, _, _, _ := setupCardsTest()
-	merchantID := uuid.New()
-	body := `{"merchant_id":"` + merchantID.String() + `"}`
+func TestCardsHandler_Create_ReloadFailureStillShares(t *testing.T) {
+	handler, cardService, _, userService, _, shareService, _, _ := setupCardsTest()
+	body := `{"new_merchant_name":"New Merchant","card_number":"1234567890",` +
+		`"share_with_email":" Friend@Example.com ","share_can_edit":true}`
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", body)
 	user := createTestUser()
 	c.Set("current_user", user)
 
-	err := handler.Create(c)
+	card := createTestCard()
+	friend := createTestUser()
+	expectCreate(cardService, user.ID,
+		services.CardCreateInput{NewMerchantName: strPtr("New Merchant"), CardNumber: "1234567890"},
+		&services.CardCreateResult{Card: card},
+		&services.ServerError{Message: "Card created but failed to reload", Err: errors.New("boom")})
+	userService.On("GetUserByEmail", mock.Anything, "friend@example.com").Return(friend, nil)
+	shareService.On("CreateCardShare", mock.Anything, user.ID, card.ID, friend.ID, true, false).Return(nil)
 
-	assert.Error(t, err)
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-}
-
-func TestCardsHandler_Create_WithNewMerchant(t *testing.T) {
-	handler, mockCardService, _, mockMerchantService, _, _, _, _, _ := setupCardsTest()
-	body := `{"new_merchant_name":"New Merchant","card_number":"1234567890"}`
-	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", body)
-	user := createTestUser()
-	c.Set("current_user", user)
-
-	mockMerchantService.On("GetOrCreateByName", mock.Anything, mock.AnythingOfType("string")).Return(&models.Merchant{ID: uuid.New(), Name: "New Merchant"}, nil)
-	mockCardService.On("CheckDuplicate", mock.Anything, "1234567890", user.ID, (*uuid.UUID)(nil)).Return((*models.Card)(nil), nil)
-	mockCardService.On("CheckSharedDuplicate", mock.Anything, "1234567890", mock.Anything, user.ID).Return((*models.Card)(nil), nil)
-	mockCardService.On("FindDeletedDuplicate", mock.Anything, "1234567890", user.ID).Return((*models.Card)(nil), nil)
-	mockCardService.On("CreateCard", mock.Anything, mock.AnythingOfType("*models.Card")).Return(nil)
-	mockCardService.On("GetCard", mock.Anything, mock.AnythingOfType("uuid.UUID")).Return(createTestCard(), nil)
-
-	err := handler.Create(c)
-
-	assert.NoError(t, err)
-	assert.Equal(t, http.StatusCreated, rec.Code)
-	mockMerchantService.AssertExpectations(t)
-	mockCardService.AssertExpectations(t)
-}
-
-func TestCardsHandler_Create_MissingMerchant(t *testing.T) {
-	handler, mockCardService, _, _, _, _, _, _, _ := setupCardsTest()
-	body := `{"card_number":"1234567890"}`
-	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", body)
-	user := createTestUser()
-	c.Set("current_user", user)
-
-	err := handler.Create(c)
-
-	assert.Error(t, err)
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assertErrorCode(t, rec, "missing_merchant")
-	mockCardService.AssertNotCalled(t, "CheckDuplicate", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-	mockCardService.AssertNotCalled(t, "CreateCard", mock.Anything, mock.Anything)
-}
-
-func TestCardsHandler_Create_EmptyMerchantIDWithNewName(t *testing.T) {
-	handler, mockCardService, _, mockMerchantService, _, _, _, _, _ := setupCardsTest()
-	body := `{"merchant_id":"","new_merchant_name":"New Merchant","card_number":"1234567890"}`
-	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", body)
-	user := createTestUser()
-	c.Set("current_user", user)
-
-	mockMerchantService.On("GetOrCreateByName", mock.Anything, mock.AnythingOfType("string")).Return(&models.Merchant{ID: uuid.New(), Name: "New Merchant"}, nil)
-	mockCardService.On("CheckDuplicate", mock.Anything, "1234567890", user.ID, (*uuid.UUID)(nil)).Return((*models.Card)(nil), nil)
-	mockCardService.On("CheckSharedDuplicate", mock.Anything, "1234567890", mock.Anything, user.ID).Return((*models.Card)(nil), nil)
-	mockCardService.On("FindDeletedDuplicate", mock.Anything, "1234567890", user.ID).Return((*models.Card)(nil), nil)
-	mockCardService.On("CreateCard", mock.Anything, mock.AnythingOfType("*models.Card")).Return(nil)
-	mockCardService.On("GetCard", mock.Anything, mock.AnythingOfType("uuid.UUID")).Return(createTestCard(), nil)
-
-	err := handler.Create(c)
-
-	assert.NoError(t, err)
-	assert.Equal(t, http.StatusCreated, rec.Code)
-	mockMerchantService.AssertExpectations(t)
-	mockCardService.AssertExpectations(t)
-}
-
-func TestCardsHandler_Create_InvalidMerchantID(t *testing.T) {
-	handler, mockCardService, _, _, _, _, _, _, _ := setupCardsTest()
-	body := `{"merchant_id":"invalid-uuid","card_number":"1234567890"}`
-	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", body)
-	user := createTestUser()
-	c.Set("current_user", user)
-
-	err := handler.Create(c)
-
-	assert.Error(t, err)
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assertErrorCode(t, rec, "invalid_merchant_id")
-	mockCardService.AssertNotCalled(t, "CheckDuplicate", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-	mockCardService.AssertNotCalled(t, "CreateCard", mock.Anything, mock.Anything)
-}
-
-func TestCardsHandler_Create_DuplicateDoesNotCreateMerchant(t *testing.T) {
-	for _, tc := range []struct {
-		name            string
-		deleted         bool
-		emptyMerchantID bool
-	}{
-		{name: "active"},
-		{name: "active with empty merchant id", emptyMerchantID: true},
-		{name: "soft-deleted", deleted: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			handler, cardService, _, merchantService, _, _, _, _, _ := setupCardsTest()
-			body := `{"new_merchant_name":"New Merchant","card_number":"1234567890"}`
-			if tc.emptyMerchantID {
-				body = `{"merchant_id":"","new_merchant_name":"New Merchant","card_number":"1234567890"}`
-			}
-			c, rec := createTestContext(http.MethodPost, "/api/v1/cards", body)
-			user := createTestUser()
-			c.Set("current_user", user)
-
-			duplicate := createTestCard()
-			duplicate.UserID = &user.ID
-			cardService.On("CheckDuplicate", mock.Anything, "1234567890", user.ID, (*uuid.UUID)(nil)).Return(func() *models.Card {
-				if tc.deleted {
-					return nil
-				}
-				return duplicate
-			}(), nil)
-			if tc.deleted {
-				cardService.On("FindDeletedDuplicate", mock.Anything, "1234567890", user.ID).Return(duplicate, nil)
-			}
-
-			assert.NoError(t, handler.Create(c))
-			assert.Equal(t, http.StatusConflict, rec.Code)
-			var response DuplicateErrorResponse
-			assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
-			assert.Equal(t, "duplicate_barcode", response.Error)
-			if assert.NotNil(t, response.Duplicate) {
-				assert.Equal(t, tc.deleted, response.Duplicate.Deleted)
-			}
-			merchantService.AssertNotCalled(t, "GetOrCreateByName", mock.Anything, mock.Anything)
-			cardService.AssertNotCalled(t, "CheckSharedDuplicate", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-			cardService.AssertNotCalled(t, "CreateCard", mock.Anything, mock.Anything)
-			cardService.AssertExpectations(t)
-		})
-	}
-}
-
-func TestCardsHandler_Create_ValidationBeforeServiceCalls(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		body string
-		code string
-	}{
-		{"missing card number", `{"new_merchant_name":"New Merchant"}`, "missing_fields"},
-		{"whitespace card number", `{"new_merchant_name":"New Merchant","card_number":"  "}`, "missing_fields"},
-		{"whitespace merchant name", `{"new_merchant_name":"   ","card_number":"1234567890"}`, "missing_merchant"},
-		{"notes too long", `{"new_merchant_name":"New Merchant","card_number":"1234567890","notes":"` + strings.Repeat("x", 100000) + `"}`, "field_too_long"},
-		{"merchant name too long", `{"new_merchant_name":"` + strings.Repeat("x", 100000) + `","card_number":"1234567890"}`, "field_too_long"},
-		{"invalid status and no merchant", `{"card_number":"1234567890","status":"bogus"}`, "missing_merchant"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			handler, cardService, _, merchantService, _, _, _, _, _ := setupCardsTest()
-			c, rec := createTestContext(http.MethodPost, "/api/v1/cards", tc.body)
-			c.Set("current_user", createTestUser())
-
-			assert.Error(t, handler.Create(c))
-			assert.Equal(t, http.StatusBadRequest, rec.Code)
-			assertErrorCode(t, rec, tc.code)
-			// Any service call would panic on the unconfigured mocks; assert explicitly too.
-			cardService.AssertNotCalled(t, "CheckDuplicate", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-			merchantService.AssertNotCalled(t, "GetOrCreateByName", mock.Anything, mock.Anything)
-		})
-	}
-}
-
-func TestCardsHandler_Create_MerchantNotFound(t *testing.T) {
-	handler, mockCardService, _, mockMerchantService, _, _, _, _, _ := setupCardsTest()
-	merchantID := uuid.New()
-	body := `{"merchant_id":"` + merchantID.String() + `","card_number":"1234567890"}`
-	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", body)
-	user := createTestUser()
-	c.Set("current_user", user)
-
-	mockMerchantService.On("GetMerchantByID", mock.Anything, merchantID).Return((*models.Merchant)(nil), errors.New("not found"))
-
-	err := handler.Create(c)
-
-	assert.Error(t, err)
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assertErrorCode(t, rec, "invalid_merchant")
-	mockMerchantService.AssertExpectations(t)
-	mockCardService.AssertNotCalled(t, "CreateCard", mock.Anything, mock.Anything)
-}
-
-func TestCardsHandler_Create_InvalidStatus_DoesNotCreateMerchant(t *testing.T) {
-	handler, mockCardService, _, mockMerchantService, _, _, _, _, _ := setupCardsTest()
-	body := `{"new_merchant_name":"New Merchant","card_number":"1234567890","status":"bogus"}`
-	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", body)
-	c.Set("current_user", createTestUser())
-
-	err := handler.Create(c)
-
-	assert.Error(t, err)
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assertErrorCode(t, rec, "invalid_status")
-	mockMerchantService.AssertNotCalled(t, "GetOrCreateByName", mock.Anything, mock.Anything)
-	mockCardService.AssertNotCalled(t, "CreateCard", mock.Anything, mock.Anything)
+	assert.NoError(t, handler.Create(c))
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.JSONEq(t, `{"error":"server_error","message":"Card created but failed to reload"}`, rec.Body.String())
+	shareService.AssertExpectations(t)
 }
 
 // ==================== Update Tests ====================
 
 func TestCardsHandler_Update_Success(t *testing.T) {
-	handler, mockCardService, mockAuthzService, _, _, mockFavoriteService, mockShareService, _, _ := setupCardsTest()
+	handler, cardService, authzService, _, favoriteService, shareService, _, _ := setupCardsTest()
 	card := createTestCard()
-	body := `{"card_number":"0987654321"}`
-	c, rec := createTestContext(http.MethodPut, "/api/v1/cards/:id", body)
-	user := createTestUser()
-	c.Set("current_user", user)
-	c.SetPathValues(echo.PathValues{{Name: "id", Value: card.ID.String()}})
-
-	perms := &services.ResourcePermissions{
-		CanView:   true,
-		CanEdit:   true,
-		CanDelete: true,
-		IsOwner:   true,
-	}
-
-	mockAuthzService.On("CheckCardAccess", mock.Anything, user.ID, card.ID).Return(perms, nil)
-	mockCardService.On("GetCard", mock.Anything, card.ID).Return(card, nil).Twice()
-	mockCardService.On("CheckDuplicate", mock.Anything, "0987654321", user.ID, &card.ID).Return((*models.Card)(nil), nil)
-	mockCardService.On("UpdateCard", mock.Anything, mock.AnythingOfType("*models.Card")).Return(nil)
-	mockFavoriteService.On("IsFavorite", mock.Anything, user.ID, "card", card.ID).Return(false, nil)
-	mockShareService.On("GetCardShares", mock.Anything, card.ID).Return([]models.CardShare{}, nil)
-
-	err := handler.Update(c)
-
-	assert.NoError(t, err)
-	assert.Equal(t, http.StatusOK, rec.Code)
-	mockAuthzService.AssertExpectations(t)
-	mockCardService.AssertExpectations(t)
-	mockFavoriteService.AssertExpectations(t)
-	mockShareService.AssertExpectations(t)
-}
-
-func TestCardsHandler_Update_ClearsOptionalFields(t *testing.T) {
-	handler, mockCardService, mockAuthzService, _, _, mockFavoriteService, mockShareService, _, _ := setupCardsTest()
-	card := createTestCard()
-	card.Merchant = &models.Merchant{ID: *card.MerchantID, Name: card.MerchantName}
-	card.Program = "Gold"
-	card.Notes = "old notes"
-	body := `{"merchant_id":"","program":"","notes":""}`
+	body := `{"merchant_id":"","program":"p","card_number":"0987654321","barcode_type":"QR","notes":"","status":"blocked"}`
 	c, rec := createTestContext(http.MethodPut, "/api/v1/cards/:id", body)
 	user := createTestUser()
 	c.Set("current_user", user)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: card.ID.String()}})
 
 	perms := &services.ResourcePermissions{CanView: true, CanEdit: true, CanDelete: true, IsOwner: true}
+	duplicate := createTestCard()
 
-	mockAuthzService.On("CheckCardAccess", mock.Anything, user.ID, card.ID).Return(perms, nil)
-	mockCardService.On("GetCard", mock.Anything, card.ID).Return(card, nil).Twice()
-	// The preloaded relation must be dropped, otherwise GORM restores MerchantID on Save().
-	mockCardService.On("UpdateCard", mock.Anything, mock.MatchedBy(func(updated *models.Card) bool {
-		return updated.MerchantID == nil && updated.Merchant == nil && updated.MerchantName == "" &&
-			updated.Program == "" && updated.Notes == ""
-	})).Return(nil)
-	mockFavoriteService.On("IsFavorite", mock.Anything, user.ID, "card", card.ID).Return(false, nil)
-	mockShareService.On("GetCardShares", mock.Anything, card.ID).Return([]models.CardShare{}, nil)
+	authzService.On("CheckCardAccess", mock.Anything, user.ID, card.ID).Return(perms, nil)
+	cardService.On("UpdateForUser", mock.Anything, user.ID, card.ID, services.CardUpdateInput{
+		MerchantID:  strPtr(""),
+		Program:     strPtr("p"),
+		CardNumber:  strPtr("0987654321"),
+		BarcodeType: strPtr("QR"),
+		Notes:       strPtr(""),
+		Status:      strPtr("blocked"),
+	}).Return(&services.CardUpdateResult{Card: card, Permissions: perms, Duplicate: duplicate}, nil)
+	favoriteService.On("IsFavorite", mock.Anything, user.ID, "card", card.ID).Return(false, nil)
+	shareService.On("GetCardShares", mock.Anything, card.ID).Return([]models.CardShare{}, nil)
 
 	err := handler.Update(c)
 
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
-	mockCardService.AssertExpectations(t)
-}
 
-func TestCardsHandler_Update_LostAndBlockedStatus(t *testing.T) {
-	for _, status := range []string{"lost", "blocked"} {
-		t.Run(status, func(t *testing.T) {
-			handler, cardService, authzService, _, _, favoriteService, shareService, _, _ := setupCardsTest()
-			card := createTestCard()
-			c, rec := createTestContext(http.MethodPut, "/api/v1/cards/:id", `{"status":"`+status+`"}`)
-			user := createTestUser()
-			c.Set("current_user", user)
-			c.SetPathValues(echo.PathValues{{Name: "id", Value: card.ID.String()}})
-
-			authzService.On("CheckCardAccess", mock.Anything, user.ID, card.ID).Return(&services.ResourcePermissions{CanView: true, CanEdit: true, IsOwner: true}, nil)
-			cardService.On("GetCard", mock.Anything, card.ID).Return(card, nil).Twice()
-			cardService.On("UpdateCard", mock.Anything, mock.MatchedBy(func(updated *models.Card) bool {
-				return updated.Status == status
-			})).Return(nil)
-			favoriteService.On("IsFavorite", mock.Anything, user.ID, "card", card.ID).Return(false, nil)
-			shareService.On("GetCardShares", mock.Anything, card.ID).Return([]models.CardShare{}, nil)
-
-			err := handler.Update(c)
-
-			assert.NoError(t, err)
-			assert.Equal(t, http.StatusOK, rec.Code)
-			cardService.AssertExpectations(t)
-		})
+	var response CardDetailResponse
+	assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+	if assert.NotNil(t, response.DuplicateWarning) {
+		assert.Equal(t, duplicate.ID.String(), response.DuplicateWarning.ExistingID)
+		assert.False(t, response.DuplicateWarning.IsShared)
 	}
+	authzService.AssertExpectations(t)
+	cardService.AssertExpectations(t)
+	favoriteService.AssertExpectations(t)
+	shareService.AssertExpectations(t)
 }
 
-func TestCardsHandler_Update_InvalidMerchantID_DoesNotUpdate(t *testing.T) {
-	handler, mockCardService, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
-	card := createTestCard()
-	body := `{"merchant_id":"not-a-uuid"}`
-	c, rec := createTestContext(http.MethodPut, "/api/v1/cards/:id", body)
+func TestCardsHandler_Update_InvalidMerchantID(t *testing.T) {
+	handler, cardService, authzService, _, _, _, _, _ := setupCardsTest()
+	cardID := uuid.New()
+	c, rec := createTestContext(http.MethodPut, "/api/v1/cards/:id", `{"merchant_id":"not-a-uuid"}`)
 	user := createTestUser()
 	c.Set("current_user", user)
-	c.SetPathValues(echo.PathValues{{Name: "id", Value: card.ID.String()}})
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: cardID.String()}})
 
-	perms := &services.ResourcePermissions{CanView: true, CanEdit: true, IsOwner: true}
-	mockAuthzService.On("CheckCardAccess", mock.Anything, user.ID, card.ID).Return(perms, nil)
-	mockCardService.On("GetCard", mock.Anything, card.ID).Return(card, nil)
+	authzService.On("CheckCardAccess", mock.Anything, user.ID, cardID).Return(&services.ResourcePermissions{CanEdit: true}, nil)
+	cardService.On("UpdateForUser", mock.Anything, user.ID, cardID, mock.Anything).Return(nil,
+		&services.ValidationError{Code: "invalid_merchant_id", Message: "Invalid merchant ID format"})
 
 	err := handler.Update(c)
 
 	assert.Error(t, err)
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assertErrorCode(t, rec, "invalid_merchant_id")
-	mockCardService.AssertNotCalled(t, "UpdateCard", mock.Anything, mock.Anything)
 }
 
 func TestCardsHandler_Update_InvalidID(t *testing.T) {
-	handler, _, _, _, _, _, _, _, _ := setupCardsTest()
+	handler, _, _, _, _, _, _, _ := setupCardsTest()
 	c, rec := createTestContext(http.MethodPut, "/api/v1/cards/:id", `{}`)
 	user := createTestUser()
 	c.Set("current_user", user)
@@ -632,7 +380,7 @@ func TestCardsHandler_Update_InvalidID(t *testing.T) {
 }
 
 func TestCardsHandler_Update_Forbidden(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	c, rec := createTestContext(http.MethodPut, "/api/v1/cards/:id", `{}`)
 	user := createTestUser()
@@ -649,8 +397,22 @@ func TestCardsHandler_Update_Forbidden(t *testing.T) {
 	mockAuthzService.AssertExpectations(t)
 }
 
+func TestCardsHandler_Update_ForbiddenBeforeBodyBinding(t *testing.T) {
+	handler, _, authzService, _, _, _, _, _ := setupCardsTest()
+	cardID := uuid.New()
+	c, rec := createTestContext(http.MethodPut, "/api/v1/cards/:id", "invalid-json")
+	user := createTestUser()
+	c.Set("current_user", user)
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: cardID.String()}})
+
+	authzService.On("CheckCardAccess", mock.Anything, user.ID, cardID).Return(&services.ResourcePermissions{CanView: true}, nil)
+
+	assert.NoError(t, handler.Update(c))
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+}
+
 func TestCardsHandler_Update_InvalidRequest(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	c, rec := createTestContext(http.MethodPut, "/api/v1/cards/:id", "invalid-json")
 	user := createTestUser()
@@ -668,7 +430,7 @@ func TestCardsHandler_Update_InvalidRequest(t *testing.T) {
 }
 
 func TestCardsHandler_Update_NotFound(t *testing.T) {
-	handler, mockCardService, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
+	handler, mockCardService, mockAuthzService, _, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	c, rec := createTestContext(http.MethodPut, "/api/v1/cards/:id", `{}`)
 	user := createTestUser()
@@ -677,7 +439,7 @@ func TestCardsHandler_Update_NotFound(t *testing.T) {
 
 	perms := &services.ResourcePermissions{CanEdit: true}
 	mockAuthzService.On("CheckCardAccess", mock.Anything, user.ID, cardID).Return(perms, nil)
-	mockCardService.On("GetCard", mock.Anything, cardID).Return((*models.Card)(nil), errors.New("not found"))
+	mockCardService.On("UpdateForUser", mock.Anything, user.ID, cardID, services.CardUpdateInput{}).Return(nil, services.ErrCardNotFound)
 
 	err := handler.Update(c)
 
@@ -690,7 +452,7 @@ func TestCardsHandler_Update_NotFound(t *testing.T) {
 // ==================== Delete Tests ====================
 
 func TestCardsHandler_Delete_Success(t *testing.T) {
-	handler, mockCardService, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
+	handler, mockCardService, mockAuthzService, _, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	c, rec := createTestContext(http.MethodDelete, "/api/v1/cards/:id", "")
 	user := createTestUser()
@@ -714,7 +476,7 @@ func TestCardsHandler_Delete_Success(t *testing.T) {
 }
 
 func TestCardsHandler_Delete_Forbidden(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	c, rec := createTestContext(http.MethodDelete, "/api/v1/cards/:id", "")
 	user := createTestUser()
@@ -734,7 +496,7 @@ func TestCardsHandler_Delete_Forbidden(t *testing.T) {
 // ==================== ToggleFavorite Tests ====================
 
 func TestCardsHandler_ToggleFavorite_Success(t *testing.T) {
-	handler, _, mockAuthzService, _, _, mockFavoriteService, _, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, mockFavoriteService, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards/:id/favorite", "")
 	user := createTestUser()
@@ -759,7 +521,7 @@ func TestCardsHandler_ToggleFavorite_Success(t *testing.T) {
 }
 
 func TestCardsHandler_ToggleFavorite_Forbidden(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards/:id/favorite", "")
 	user := createTestUser()
@@ -778,7 +540,7 @@ func TestCardsHandler_ToggleFavorite_Forbidden(t *testing.T) {
 // ==================== CreateShare Tests ====================
 
 func TestCardsHandler_CreateShare_Success(t *testing.T) {
-	handler, _, mockAuthzService, _, mockUserService, _, mockShareService, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, mockUserService, _, mockShareService, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	sharedUserID := uuid.New()
 	body := `{"emails":["shared@example.com"],"can_edit":true,"can_delete":false}`
@@ -809,7 +571,7 @@ func TestCardsHandler_CreateShare_Success(t *testing.T) {
 }
 
 func TestCardsHandler_CreateShare_NotOwner(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	body := `{"email":"shared@example.com"}`
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards/:id/share", body)
@@ -828,7 +590,7 @@ func TestCardsHandler_CreateShare_NotOwner(t *testing.T) {
 }
 
 func TestCardsHandler_CreateShare_UserNotFound(t *testing.T) {
-	handler, _, mockAuthzService, _, mockUserService, _, mockShareService, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, mockUserService, _, mockShareService, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	body := `{"emails":["notfound@example.com"]}`
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards/:id/share", body)
@@ -855,7 +617,7 @@ func TestCardsHandler_CreateShare_UserNotFound(t *testing.T) {
 }
 
 func TestCardsHandler_CreateShare_SelfShare(t *testing.T) {
-	handler, _, mockAuthzService, _, mockUserService, _, mockShareService, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, mockUserService, _, mockShareService, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	body := `{"emails":["test@example.com"]}`
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards/:id/share", body)
@@ -883,7 +645,7 @@ func TestCardsHandler_CreateShare_SelfShare(t *testing.T) {
 // ==================== UpdateShare Tests ====================
 
 func TestCardsHandler_UpdateShare_Success(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, mockShareService, _, mockAdminService := setupCardsTest()
+	handler, _, mockAuthzService, _, _, mockShareService, _, mockAdminService := setupCardsTest()
 	cardID := uuid.New()
 	sharedWithID := uuid.New()
 	body := `{"can_edit":true,"can_delete":true}`
@@ -908,7 +670,7 @@ func TestCardsHandler_UpdateShare_Success(t *testing.T) {
 }
 
 func TestCardsHandler_UpdateShare_NotOwner(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	sharedWithID := uuid.New()
 	c, rec := createTestContext(http.MethodPatch, "/api/v1/cards/:id/share/:sharedWithID", `{}`)
@@ -929,7 +691,7 @@ func TestCardsHandler_UpdateShare_NotOwner(t *testing.T) {
 // ==================== DeleteShare Tests ====================
 
 func TestCardsHandler_DeleteShare_Success(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, mockShareService, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, _, mockShareService, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	sharedWithID := uuid.New()
 	c, rec := createTestContext(http.MethodDelete, "/api/v1/cards/:id/share/:sharedWithID", "")
@@ -950,7 +712,7 @@ func TestCardsHandler_DeleteShare_Success(t *testing.T) {
 }
 
 func TestCardsHandler_DeleteShare_NotOwner(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	sharedWithID := uuid.New()
 	c, rec := createTestContext(http.MethodDelete, "/api/v1/cards/:id/share/:sharedWithID", "")
@@ -971,7 +733,7 @@ func TestCardsHandler_DeleteShare_NotOwner(t *testing.T) {
 // ==================== DeleteAllShares Tests ====================
 
 func TestCardsHandler_DeleteAllShares_Success(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, mockShareService, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, _, mockShareService, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	c, rec := createTestContext(http.MethodDelete, "/api/v1/cards/:id/shares", "")
 	user := createTestUser()
@@ -991,7 +753,7 @@ func TestCardsHandler_DeleteAllShares_Success(t *testing.T) {
 }
 
 func TestCardsHandler_DeleteAllShares_NotOwner(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, mockShareService, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, _, mockShareService, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	c, rec := createTestContext(http.MethodDelete, "/api/v1/cards/:id/shares", "")
 	user := createTestUser()
@@ -1012,7 +774,7 @@ func TestCardsHandler_DeleteAllShares_NotOwner(t *testing.T) {
 // ==================== Transfer Tests ====================
 
 func TestCardsHandler_Transfer_Success(t *testing.T) {
-	handler, _, mockAuthzService, _, mockUserService, _, _, mockTransferService, _ := setupCardsTest()
+	handler, _, mockAuthzService, mockUserService, _, _, mockTransferService, _ := setupCardsTest()
 	cardID := uuid.New()
 	newOwnerID := uuid.New()
 	body := `{"new_owner_email":"newowner@example.com"}`
@@ -1038,7 +800,7 @@ func TestCardsHandler_Transfer_Success(t *testing.T) {
 }
 
 func TestCardsHandler_Transfer_NotOwner(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, _, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards/:id/transfer", `{"new_owner_email":"test@example.com"}`)
 	user := createTestUser()
@@ -1056,7 +818,7 @@ func TestCardsHandler_Transfer_NotOwner(t *testing.T) {
 }
 
 func TestCardsHandler_Transfer_SelfTransfer(t *testing.T) {
-	handler, _, mockAuthzService, _, mockUserService, _, _, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, mockUserService, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	body := `{"new_owner_email":"test@example.com"}`
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards/:id/transfer", body)
@@ -1079,7 +841,7 @@ func TestCardsHandler_Transfer_SelfTransfer(t *testing.T) {
 // ==================== Error Message Sanitization Tests ====================
 
 func TestCardsHandler_CreateShare_ServiceError_NoLeakedDetails(t *testing.T) {
-	handler, _, mockAuthzService, _, mockUserService, _, mockShareService, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, mockUserService, _, mockShareService, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	sharedUserID := uuid.New()
 	body := `{"emails":["shared@example.com"],"can_edit":true,"can_delete":false}`
@@ -1116,53 +878,11 @@ func TestCardsHandler_CreateShare_ServiceError_NoLeakedDetails(t *testing.T) {
 	mockShareService.AssertExpectations(t)
 }
 
-// ==================== Restore Tests ====================
-
-func TestCardsHandler_Create_DeletedDuplicate_Returns409WithDeletedFlag(t *testing.T) {
-	handler, mockCardService, _, mockMerchantService, _, _, _, _, _ := setupCardsTest()
-	merchantID := uuid.New()
-	body := `{"merchant_id":"` + merchantID.String() + `","card_number":"1234567890","barcode_type":"CODE128"}`
-	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", body)
-	user := createTestUser()
-	c.Set("current_user", user)
-
-	deletedCard := &models.Card{
-		ID:           uuid.New(),
-		UserID:       &user.ID,
-		MerchantName: "Test Merchant",
-		CardNumber:   "1234567890",
-		BarcodeType:  "CODE128",
-		Status:       "active",
-	}
-
-	merchant := &models.Merchant{ID: merchantID, Name: "Test Merchant"}
-	mockMerchantService.On("GetMerchantByID", mock.Anything, merchantID).Return(merchant, nil)
-	// No active duplicate
-	mockCardService.On("CheckDuplicate", mock.Anything, "1234567890", user.ID, (*uuid.UUID)(nil)).Return((*models.Card)(nil), nil)
-	// Soft-deleted duplicate found — this check runs before the shared-duplicate
-	// advisory and short-circuits, so CheckSharedDuplicate is never reached.
-	mockCardService.On("FindDeletedDuplicate", mock.Anything, "1234567890", user.ID).Return(deletedCard, nil)
-
-	err := handler.Create(c)
-
-	assert.NoError(t, err)
-	assert.Equal(t, http.StatusConflict, rec.Code)
-
-	var response DuplicateErrorResponse
-	_ = json.Unmarshal(rec.Body.Bytes(), &response)
-	assert.Equal(t, "duplicate_barcode", response.Error)
-	assert.NotNil(t, response.Duplicate)
-	assert.True(t, response.Duplicate.Deleted, "expected duplicate.deleted == true")
-	assert.Equal(t, deletedCard.ID.String(), response.Duplicate.ExistingID)
-	mockMerchantService.AssertExpectations(t)
-	mockCardService.AssertExpectations(t)
-}
+// ==================== Create Advisory Tests ====================
 
 func TestCardsHandler_Create_SharedDuplicate_Returns201WithAdvisoryWarning(t *testing.T) {
-	handler, mockCardService, _, mockMerchantService, _, _, _, _, _ := setupCardsTest()
-	merchantID := uuid.New()
-	body := `{"merchant_id":"` + merchantID.String() + `","card_number":"1234567890","barcode_type":"CODE128"}`
-	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", body)
+	handler, cardService, _, _, _, _, _, _ := setupCardsTest()
+	c, rec := createTestContext(http.MethodPost, "/api/v1/cards", `{"new_merchant_name":"Test Merchant","card_number":"1234567890"}`)
 	user := createTestUser()
 	c.Set("current_user", user)
 
@@ -1174,16 +894,10 @@ func TestCardsHandler_Create_SharedDuplicate_Returns201WithAdvisoryWarning(t *te
 		CardNumber:   "1234567890",
 		User:         &models.User{ID: ownerID, Email: "owner@example.com", FirstName: "Owner", LastName: "Person"},
 	}
-
-	merchant := &models.Merchant{ID: merchantID, Name: "Test Merchant"}
-	mockMerchantService.On("GetMerchantByID", mock.Anything, merchantID).Return(merchant, nil)
-	// No owned or deleted duplicate, but a shared one exists — creation proceeds and
-	// the warning is attached as advisory (family cards are intentionally allowed).
-	mockCardService.On("CheckDuplicate", mock.Anything, "1234567890", user.ID, (*uuid.UUID)(nil)).Return((*models.Card)(nil), nil)
-	mockCardService.On("FindDeletedDuplicate", mock.Anything, "1234567890", user.ID).Return((*models.Card)(nil), nil)
-	mockCardService.On("CheckSharedDuplicate", mock.Anything, "1234567890", mock.Anything, user.ID).Return(sharedCard, nil)
-	mockCardService.On("CreateCard", mock.Anything, mock.AnythingOfType("*models.Card")).Return(nil)
-	mockCardService.On("GetCard", mock.Anything, mock.AnythingOfType("uuid.UUID")).Return(createTestCard(), nil)
+	// Creation proceeds and the warning is attached as advisory (family cards are intentionally allowed).
+	expectCreate(cardService, user.ID,
+		services.CardCreateInput{NewMerchantName: strPtr("Test Merchant"), CardNumber: "1234567890"},
+		&services.CardCreateResult{Card: createTestCard(), SharedDuplicate: sharedCard}, nil)
 
 	err := handler.Create(c)
 
@@ -1197,12 +911,74 @@ func TestCardsHandler_Create_SharedDuplicate_Returns201WithAdvisoryWarning(t *te
 	assert.Equal(t, sharedCard.ID.String(), response.DuplicateWarning.ExistingID)
 	assert.NotNil(t, response.DuplicateWarning.SharedBy)
 	assert.Equal(t, "owner@example.com", response.DuplicateWarning.SharedBy.Email)
-	mockMerchantService.AssertExpectations(t)
-	mockCardService.AssertExpectations(t)
+	cardService.AssertExpectations(t)
 }
 
+// ==================== Error Mapping Tests ====================
+
+func TestMapCardServiceError(t *testing.T) {
+	existingID := uuid.New()
+	duplicateBody := func(message string, deleted bool) string {
+		body, _ := json.Marshal(DuplicateErrorResponse{
+			Error:   "duplicate_barcode",
+			Message: message,
+			Duplicate: &DuplicateWarning{
+				HasDuplicate: true, MerchantName: "Shop", ResourceNumber: "123",
+				ExistingID: existingID.String(), Deleted: deleted,
+			},
+		})
+		return string(body)
+	}
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+		body   string
+	}{
+		{
+			"validation", &services.ValidationError{Code: "invalid_status", Message: "bad"},
+			http.StatusBadRequest, `{"error":"invalid_status","message":"bad"}`,
+		},
+		{
+			"duplicate", &services.DuplicateCardError{ExistingID: existingID, MerchantName: "Shop", CardNumber: "123", Message: "exists"},
+			http.StatusConflict, duplicateBody("exists", false),
+		},
+		{
+			"deleted duplicate", &services.DuplicateCardError{Deleted: true, ExistingID: existingID, MerchantName: "Shop", CardNumber: "123", Message: "restore"},
+			http.StatusConflict, duplicateBody("restore", true),
+		},
+		{
+			"server", &services.ServerError{Message: "Failed to create card", Err: errors.New("secret")},
+			http.StatusInternalServerError, `{"error":"server_error","message":"Failed to create card"}`,
+		},
+		{
+			"forbidden", fmt.Errorf("%w: %w", services.ErrForbidden, errors.New("secret")),
+			http.StatusForbidden, `{"error":"forbidden","message":"fallback"}`,
+		},
+		{
+			"not found", fmt.Errorf("%w: %w", services.ErrCardNotFound, errors.New("secret")),
+			http.StatusNotFound, `{"error":"not_found","message":"Card not found"}`,
+		},
+		{
+			"other", errors.New("secret"),
+			http.StatusInternalServerError, `{"error":"server_error","message":"fallback"}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, rec := createTestContext(http.MethodGet, "/api/v1/cards", "")
+
+			_ = mapCardServiceError(c, tc.err, "fallback")
+
+			assert.Equal(t, tc.status, rec.Code)
+			assert.JSONEq(t, tc.body, rec.Body.String())
+		})
+	}
+}
+
+// ==================== Restore Tests ====================
+
 func TestCardsHandler_Restore_Success(t *testing.T) {
-	handler, mockCardService, _, _, _, mockFavoriteService, _, _, _ := setupCardsTest()
+	handler, mockCardService, _, _, mockFavoriteService, _, _, _ := setupCardsTest()
 	restoredCard := createTestCard()
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards/:id/restore", "")
 	user := createTestUser()
@@ -1225,7 +1001,7 @@ func TestCardsHandler_Restore_Success(t *testing.T) {
 }
 
 func TestCardsHandler_Restore_NotFound(t *testing.T) {
-	handler, mockCardService, _, _, _, _, _, _, _ := setupCardsTest()
+	handler, mockCardService, _, _, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards/:id/restore", "")
 	user := createTestUser()
@@ -1242,7 +1018,7 @@ func TestCardsHandler_Restore_NotFound(t *testing.T) {
 }
 
 func TestCardsHandler_Restore_InvalidID(t *testing.T) {
-	handler, _, _, _, _, _, _, _, _ := setupCardsTest()
+	handler, _, _, _, _, _, _, _ := setupCardsTest()
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards/:id/restore", "")
 	user := createTestUser()
 	c.Set("current_user", user)
@@ -1255,7 +1031,7 @@ func TestCardsHandler_Restore_InvalidID(t *testing.T) {
 }
 
 func TestCardsHandler_Restore_ServiceError(t *testing.T) {
-	handler, mockCardService, _, _, _, _, _, _, _ := setupCardsTest()
+	handler, mockCardService, _, _, _, _, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	c, rec := createTestContext(http.MethodPost, "/api/v1/cards/:id/restore", "")
 	user := createTestUser()
@@ -1272,7 +1048,7 @@ func TestCardsHandler_Restore_ServiceError(t *testing.T) {
 }
 
 func TestCardsHandler_UpdateShare_ServiceError_NoLeakedDetails(t *testing.T) {
-	handler, _, mockAuthzService, _, _, _, mockShareService, _, _ := setupCardsTest()
+	handler, _, mockAuthzService, _, _, mockShareService, _, _ := setupCardsTest()
 	cardID := uuid.New()
 	sharedWithID := uuid.New()
 	body := `{"can_edit":true,"can_delete":false}`

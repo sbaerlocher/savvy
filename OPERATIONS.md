@@ -101,6 +101,8 @@ RATE_LIMIT_AUTH_RATE=5                   # Auth endpoint rate (requests/second)
 RATE_LIMIT_AUTH_BURST=10                 # Auth endpoint burst
 RATE_LIMIT_PASSWORD_RESET_RATE=2         # Password reset rate
 RATE_LIMIT_PASSWORD_RESET_BURST=5        # Password reset burst
+RATE_LIMIT_OAUTH_REGISTER_RATE=0.0028   # MCP client registration rate (default 10/hour per IP)
+RATE_LIMIT_OAUTH_REGISTER_BURST=3        # MCP client registration burst
 RATE_LIMIT_USER_RATE=10                  # Per-user rate
 RATE_LIMIT_USER_BURST=20                 # Per-user burst
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"savvy/internal/models"
 	"savvy/internal/repository"
 
 	"github.com/google/uuid"
@@ -26,6 +27,9 @@ var ErrForbidden = errors.New("access forbidden")
 // AuthzServiceInterface defines the interface for authorization checks
 type AuthzServiceInterface interface {
 	CheckCardAccess(ctx context.Context, userID, cardID uuid.UUID) (*ResourcePermissions, error)
+	// SharedCardPermissions returns the user's permissions on every card shared
+	// with them, by card ID.
+	SharedCardPermissions(ctx context.Context, userID uuid.UUID) (map[uuid.UUID]*ResourcePermissions, error)
 	CheckVoucherAccess(ctx context.Context, userID, voucherID uuid.UUID) (*ResourcePermissions, error)
 	CheckGiftCardAccess(ctx context.Context, userID, giftCardID uuid.UUID) (*ResourcePermissions, error)
 }
@@ -88,12 +92,24 @@ func (s *AuthzService) CheckCardAccess(ctx context.Context, userID, cardID uuid.
 		return nil, fmt.Errorf("check card share access: %w", err)
 	}
 
-	return &ResourcePermissions{
-		CanView:   true,
-		CanEdit:   share.CanEdit,
-		CanDelete: share.CanDelete,
-		IsOwner:   false,
-	}, nil
+	return cardSharePermissions(share), nil
+}
+
+func cardSharePermissions(share *models.CardShare) *ResourcePermissions {
+	return &ResourcePermissions{CanView: true, CanEdit: share.CanEdit, CanDelete: share.CanDelete}
+}
+
+// SharedCardPermissions loads the permissions of all cards shared with the user in one query.
+func (s *AuthzService) SharedCardPermissions(ctx context.Context, userID uuid.UUID) (map[uuid.UUID]*ResourcePermissions, error) {
+	shares, err := s.cardShareRepo.GetByUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("load shared card permissions: %w", err)
+	}
+	perms := make(map[uuid.UUID]*ResourcePermissions, len(shares))
+	for i := range shares {
+		perms[shares[i].CardID] = cardSharePermissions(&shares[i])
+	}
+	return perms, nil
 }
 
 // CheckVoucherAccess checks if a user has access to a voucher and returns permissions

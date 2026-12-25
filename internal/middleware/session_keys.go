@@ -26,6 +26,10 @@ const (
 	// SessionKeyOAuthState stores the OAuth CSRF state parameter (string).
 	SessionKeyOAuthState = "oauth_state"
 
+	// SessionKeyOAuthNext stores the path to return to after the OAuth login (string).
+	// Only values that passed IsSafeNext are stored.
+	SessionKeyOAuthNext = "oauth_next"
+
 	// SessionKeyOAuthLogin indicates this session was created via OAuth (bool).
 	SessionKeyOAuthLogin = "oauth_login"
 
@@ -113,6 +117,14 @@ func GetSession2FAPendingCreatedAt(session *sessions.Session) int64 {
 // GetSessionOAuthState returns the OAuth state string, or empty string if not set.
 func GetSessionOAuthState(session *sessions.Session) string {
 	if s, ok := session.Values[SessionKeyOAuthState].(string); ok {
+		return s
+	}
+	return ""
+}
+
+// GetSessionOAuthNext returns the post-login path, or empty string if not set.
+func GetSessionOAuthNext(session *sessions.Session) string {
+	if s, ok := session.Values[SessionKeyOAuthNext].(string); ok {
 		return s
 	}
 	return ""

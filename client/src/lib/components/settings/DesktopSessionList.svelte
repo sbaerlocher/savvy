@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { SessionDTO } from '#lib/api/index.js';
 	import { t } from '#lib/stores/i18n.js';
+	import { formatRelativeTime } from '#lib/utils/date.js';
 	import { get } from 'svelte/store';
 
 	const tr = (key: string, params?: Record<string, string | number>) =>
@@ -31,25 +32,6 @@
 		return /mobile|phone|android|iphone|ipad|tablet/i.test(
 			session.device_info || ''
 		);
-	}
-
-	function formatRelativeTime(dateStr: string): string {
-		try {
-			const date = new Date(dateStr);
-			const diffMs = Date.now() - date.getTime();
-			const diffMinutes = Math.floor(diffMs / 60000);
-			const diffHours = Math.floor(diffMs / 3600000);
-			const diffDays = Math.floor(diffMs / 86400000);
-
-			if (diffMinutes < 1) return tr('notifications.timeAgo.justNow');
-			if (diffMinutes < 60)
-				return tr('notifications.timeAgo.minutesAgo', { count: diffMinutes });
-			if (diffHours < 24)
-				return tr('notifications.timeAgo.hoursAgo', { count: diffHours });
-			return tr('notifications.timeAgo.daysAgo', { count: diffDays });
-		} catch {
-			return dateStr;
-		}
 	}
 </script>
 
@@ -140,7 +122,7 @@
 						</div>
 						<div class="mt-0.5 font-mono text-mono-sm text-text-muted">
 							{#if session.ip_address}{session.ip_address} ·
-							{/if}{formatRelativeTime(session.last_active_at)}
+							{/if}{formatRelativeTime(session.last_active_at, tr)}
 						</div>
 					</div>
 

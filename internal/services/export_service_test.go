@@ -730,3 +730,5 @@ func TestExportService_ExportUserData_VoucherRepoError(t *testing.T) {
 	assert.Nil(t, result)
 	assert.EqualError(t, err, "voucher db error")
 }
+
+func (m *mockExportCardRepo) UpdateFields(context.Context, *models.Card, ...string) error { return nil }

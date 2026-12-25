@@ -374,6 +374,8 @@ func (h *AuthHandler) ResetPassword(c *echo.Context) error {
 		}
 	}
 
+	revokeOAuthGrants(c.Request().Context(), h.oauthService, user.ID)
+
 	return c.JSON(http.StatusOK, map[string]string{
 		"message": "Password has been reset successfully. You can now log in with your new password.",
 	})

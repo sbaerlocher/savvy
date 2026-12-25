@@ -11,12 +11,14 @@
 	import { authStore } from '#lib/stores/auth.js';
 	import { configStore } from '#lib/stores/config.js';
 	import { t } from '#lib/stores/i18n.js';
+	import { formatRelativeTime } from '#lib/utils/date.js';
 	import { toastStore } from '#lib/stores/toast.js';
 	import { logger } from '#lib/utils/logger.js';
 	import { platform } from '#lib/utils/platform.js';
 	import { onMount } from 'svelte';
 	import { get } from 'svelte/store';
 	import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
+	import ConnectedClients from '#lib/components/settings/ConnectedClients.svelte';
 	import DesktopSessionList from '#lib/components/settings/DesktopSessionList.svelte';
 
 	// `platform` is a module constant, so a plain const, not $derived. Desktop
@@ -121,26 +123,6 @@
 			toastStore.error(tr('settings.password.error'));
 		} finally {
 			isChangingPassword = false;
-		}
-	}
-
-	function formatRelativeTime(dateStr: string): string {
-		try {
-			const date = new Date(dateStr);
-			const now = new Date();
-			const diffMs = now.getTime() - date.getTime();
-			const diffMinutes = Math.floor(diffMs / 60000);
-			const diffHours = Math.floor(diffMs / 3600000);
-			const diffDays = Math.floor(diffMs / 86400000);
-
-			if (diffMinutes < 1) return tr('notifications.timeAgo.justNow');
-			if (diffMinutes < 60)
-				return tr('notifications.timeAgo.minutesAgo', { count: diffMinutes });
-			if (diffHours < 24)
-				return tr('notifications.timeAgo.hoursAgo', { count: diffHours });
-			return tr('notifications.timeAgo.daysAgo', { count: diffDays });
-		} catch {
-			return dateStr;
 		}
 	}
 
@@ -307,7 +289,11 @@
 		</div>
 
 		<!-- Active Sessions (on mobile: second, on desktop: right side) -->
-		<div class="w-full {IS_DESKTOP ? 'lg:w-95 lg:flex-none' : 'lg:w-1/3'}">
+		<div
+			class="w-full space-y-6 {IS_DESKTOP
+				? 'lg:w-95 lg:flex-none'
+				: 'lg:w-1/3'}"
+		>
 			{#if IS_DESKTOP}
 				<DesktopSessionList
 					{sessions}
@@ -389,7 +375,7 @@
 											{/if}
 											<span>
 												{tr('settings.sessions.lastActive')}:
-												{formatRelativeTime(session.last_active_at)}
+												{formatRelativeTime(session.last_active_at, tr)}
 											</span>
 										</div>
 									</div>
@@ -432,6 +418,10 @@
 						</div>
 					{/if}
 				</div>
+			{/if}
+
+			{#if $configStore.features.mcp}
+				<ConnectedClients />
 			{/if}
 		</div>
 	</div>

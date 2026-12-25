@@ -269,6 +269,7 @@ type RateLimiters struct {
 	Auth           *middleware.IPRateLimiter
 	PasswordReset  *middleware.IPRateLimiter
 	TwoFAChallenge *middleware.IPRateLimiter // Stricter limiter for 2FA challenge endpoint
+	OAuthRegister  *middleware.IPRateLimiter // Open client registration (POST /oauth/register)
 	User           *middleware.UserRateLimiter
 }
 
@@ -287,6 +288,10 @@ func InitRateLimiters() *RateLimiters {
 	twoFAChallengeRate := getEnvAsFloat("RATE_LIMIT_2FA_CHALLENGE_RATE", 1.0/3.0)
 	twoFAChallengeB := getEnvAsInt("RATE_LIMIT_2FA_CHALLENGE_BURST", 2)
 
+	// Open OAuth client registration: 10 per hour per IP (burst 3), each call stores a client
+	oauthRegisterRate := getEnvAsFloat("RATE_LIMIT_OAUTH_REGISTER_RATE", 10.0/3600.0)
+	oauthRegisterBurst := getEnvAsInt("RATE_LIMIT_OAUTH_REGISTER_BURST", 3)
+
 	userRate := getEnvAsFloat("RATE_LIMIT_USER_RATE", 30)
 	userBurst := getEnvAsInt("RATE_LIMIT_USER_BURST", 20)
 
@@ -294,6 +299,7 @@ func InitRateLimiters() *RateLimiters {
 	authLimiter := middleware.NewIPRateLimiter(rate.Limit(authRate), authBurst)
 	passwordResetLimiter := middleware.NewIPRateLimiter(rate.Limit(passwordResetRate), passwordResetBurst)
 	twoFAChallengeLimiter := middleware.NewIPRateLimiter(rate.Limit(twoFAChallengeRate), twoFAChallengeB)
+	oauthRegisterLimiter := middleware.NewIPRateLimiter(rate.Limit(oauthRegisterRate), oauthRegisterBurst)
 	userLimiter := middleware.NewUserRateLimiter(rate.Limit(userRate), userBurst)
 
 	slog.Info("Rate limiters initialized",
@@ -305,6 +311,8 @@ func InitRateLimiters() *RateLimiters {
 		"password_reset_burst", passwordResetBurst,
 		"2fa_challenge_rate", fmt.Sprintf("%.4f req/s (1 per %.0fs)", twoFAChallengeRate, 1.0/twoFAChallengeRate),
 		"2fa_challenge_burst", twoFAChallengeB,
+		"oauth_register_rate", fmt.Sprintf("%.4f req/s (1 per %.0fs)", oauthRegisterRate, 1.0/oauthRegisterRate),
+		"oauth_register_burst", oauthRegisterBurst,
 		"user_rate", fmt.Sprintf("%.0f req/s", userRate),
 		"user_burst", userBurst)
 
@@ -313,6 +321,7 @@ func InitRateLimiters() *RateLimiters {
 		Auth:           authLimiter,
 		PasswordReset:  passwordResetLimiter,
 		TwoFAChallenge: twoFAChallengeLimiter,
+		OAuthRegister:  oauthRegisterLimiter,
 		User:           userLimiter,
 	}
 }
@@ -369,6 +378,7 @@ func Shutdown(shutdownFn func(context.Context) error, rateLimiters *RateLimiters
 		rateLimiters.Auth.Shutdown()
 		rateLimiters.PasswordReset.Shutdown()
 		rateLimiters.TwoFAChallenge.Shutdown()
+		rateLimiters.OAuthRegister.Shutdown()
 		rateLimiters.User.Shutdown()
 		slog.Info("Rate limiters stopped")
 	}

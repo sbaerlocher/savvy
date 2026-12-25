@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **AI agent access over MCP** - With `ENABLE_MCP=true` (default off, requires
+  `FRONTEND_URL` or `OAUTH_SUCCESS_URL`), MCP clients can connect to `/mcp`
+  and list, view, create and change loyalty cards. They sign in through
+  savvy's own OAuth 2.1 server, and the user grants read-only or read-and-edit
+  access. Card numbers and notes are never returned, cards cannot be deleted
+  or shared, and new cards are limited to 10 attempts per hour. Connected
+  clients are listed on `/security` and can be disconnected there; a password
+  change or reset disconnects all of them. With `AUTO_MIGRATE=false`, apply
+  `202612120001_add_oauth_server` and `202612120002_add_mcp_tool_calls` before
+  starting the new version.
+
 ### Changed
 
 - Filled delete buttons use the shared danger red instead of Tailwind's red,

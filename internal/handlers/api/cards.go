@@ -6,10 +6,10 @@ package api //nolint:revive // "api" is a meaningful package name for API handle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"savvy/internal/audit"
-	"savvy/internal/database"
 	"savvy/internal/models"
 	"savvy/internal/services"
 	"strings"
@@ -22,7 +22,6 @@ import (
 type CardsHandler struct {
 	cardService     services.CardServiceInterface
 	authzService    services.AuthzServiceInterface
-	merchantService services.MerchantServiceInterface
 	userService     services.UserServiceInterface
 	favoriteService services.FavoriteServiceInterface
 	shareService    services.ShareServiceInterface
@@ -34,7 +33,7 @@ type CardsHandler struct {
 func NewCardsHandler(
 	cardService services.CardServiceInterface,
 	authzService services.AuthzServiceInterface,
-	merchantService services.MerchantServiceInterface,
+	_ services.MerchantServiceInterface, // merchants are resolved by the card service
 	userService services.UserServiceInterface,
 	favoriteService services.FavoriteServiceInterface,
 	shareService services.ShareServiceInterface,
@@ -44,7 +43,6 @@ func NewCardsHandler(
 	return &CardsHandler{
 		cardService:     cardService,
 		authzService:    authzService,
-		merchantService: merchantService,
 		userService:     userService,
 		favoriteService: favoriteService,
 		shareService:    shareService,
@@ -71,64 +69,37 @@ func NewCardsHandler(
 func (h *CardsHandler) List(c *echo.Context) error {
 	user := c.Get("current_user").(*models.User)
 
+	// Without pagination parameters perPage is 0, which returns all cards.
 	page, perPage, isPaginated := parsePaginationParams(c)
 
-	if isPaginated {
-		result, err := h.cardService.GetUserCardsPaginated(c.Request().Context(), user.ID, page, perPage)
-		if err != nil {
-			return c.JSON(http.StatusInternalServerError, ErrorResponse{
-				Error:   "server_error",
-				Message: "Failed to load cards",
-			})
-		}
-
-		cardIDs := make([]uuid.UUID, len(result.Items))
-		for i, card := range result.Items {
-			cardIDs[i] = card.ID
-		}
-		favoriteIDs := getFavoriteIDsForResources(c.Request().Context(), h.favoriteService, user.ID, "card", cardIDs)
-		shareCounts, _ := h.shareService.GetCardShareCounts(c.Request().Context(), cardIDs)
-
-		dtos := ToCardDTOs(result.Items, favoriteIDs)
-		for i, card := range result.Items {
-			dtos[i].SharedWithCount = int(shareCounts[card.ID])
-		}
-
-		return c.JSON(http.StatusOK, CardListResponse{
-			Cards: dtos,
-			Pagination: &PaginationMeta{
-				Total:      result.Total,
-				Page:       result.Page,
-				PerPage:    result.PerPage,
-				TotalPages: result.TotalPages,
-			},
-		})
-	}
-
-	// Non-paginated: return all (backward-compatible)
-	cards, err := h.cardService.GetUserCards(c.Request().Context(), user.ID)
+	result, err := h.cardService.ListForUser(c.Request().Context(), user.ID, page, perPage)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, ErrorResponse{
-			Error:   "server_error",
-			Message: "Failed to load cards",
-		})
+		return mapCardServiceError(c, err, "Failed to load cards")
 	}
 
-	cardIDs := make([]uuid.UUID, len(cards))
-	for i, card := range cards {
+	cardIDs := make([]uuid.UUID, len(result.Items))
+	for i, card := range result.Items {
 		cardIDs[i] = card.ID
 	}
 	favoriteIDs := getFavoriteIDsForResources(c.Request().Context(), h.favoriteService, user.ID, "card", cardIDs)
 	shareCounts, _ := h.shareService.GetCardShareCounts(c.Request().Context(), cardIDs)
 
-	dtos := ToCardDTOs(cards, favoriteIDs)
-	for i, card := range cards {
+	dtos := ToCardDTOs(result.Items, favoriteIDs)
+	for i, card := range result.Items {
 		dtos[i].SharedWithCount = int(shareCounts[card.ID])
 	}
 
-	return c.JSON(http.StatusOK, CardListResponse{
-		Cards: dtos,
-	})
+	response := CardListResponse{Cards: dtos}
+	if isPaginated {
+		response.Pagination = &PaginationMeta{
+			Total:      result.Total,
+			Page:       result.Page,
+			PerPage:    result.PerPage,
+			TotalPages: result.TotalPages,
+		}
+	}
+
+	return c.JSON(http.StatusOK, response)
 }
 
 // Show returns a single card with permissions
@@ -154,21 +125,9 @@ func (h *CardsHandler) Show(c *echo.Context) error {
 		return err
 	}
 
-	// Check authorization
-	perms, err := h.authzService.CheckCardAccess(c.Request().Context(), user.ID, cardID)
+	card, perms, err := h.cardService.GetForUser(c.Request().Context(), user.ID, cardID)
 	if err != nil {
-		return c.JSON(http.StatusForbidden, ErrorResponse{
-			Error:   "forbidden",
-			Message: "You don't have access to this card",
-		})
-	}
-
-	card, err := h.cardService.GetCard(c.Request().Context(), cardID)
-	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{
-			Error:   "not_found",
-			Message: "Card not found",
-		})
+		return mapCardServiceError(c, err, "You don't have access to this card")
 	}
 
 	// Check if favorited
@@ -203,15 +162,38 @@ func (h *CardsHandler) Show(c *echo.Context) error {
 	})
 }
 
+// mapCardServiceError writes the response for an error from the card use cases.
+// message is the operation-specific text for forbidden and unclassified errors.
+func mapCardServiceError(c *echo.Context, err error, message string) error {
+	var validationErr *services.ValidationError
+	var duplicateErr *services.DuplicateCardError
+	var serverErr *services.ServerError
+
+	switch {
+	case errors.As(err, &validationErr):
+		return writeBadRequest(c, validationErr.Code, validationErr.Message)
+	case errors.As(err, &duplicateErr):
+		return c.JSON(http.StatusConflict, duplicateConflictResponse(&duplicateInfo{
+			ID:           duplicateErr.ExistingID,
+			MerchantName: duplicateErr.MerchantName,
+			Number:       duplicateErr.CardNumber,
+		}, duplicateErr.Message, duplicateErr.Deleted))
+	case errors.As(err, &serverErr):
+		return c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "server_error", Message: serverErr.Message})
+	case errors.Is(err, services.ErrForbidden):
+		return c.JSON(http.StatusForbidden, ErrorResponse{Error: "forbidden", Message: message})
+	case errors.Is(err, services.ErrCardNotFound):
+		return c.JSON(http.StatusNotFound, ErrorResponse{Error: "not_found", Message: "Card not found"})
+	default:
+		return c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "server_error", Message: message})
+	}
+}
+
 // sharedDuplicateWarning reports a card with this number that another owner already
 // shared with the user. This is advisory only — a shared card belongs to a different
 // user_id and violates no unique constraint, so creation proceeds (family cards are
-// intentionally allowed). Lookup errors are logged and yield no warning.
-func (h *CardsHandler) sharedDuplicateWarning(ctx context.Context, cardNumber string, merchantID *uuid.UUID, userID uuid.UUID) *DuplicateWarning {
-	sharedDup, err := h.cardService.CheckSharedDuplicate(ctx, cardNumber, merchantID, userID)
-	if err != nil {
-		slog.ErrorContext(ctx, "failed to check shared duplicate", "error", err)
-	}
+// intentionally allowed).
+func sharedDuplicateWarning(sharedDup *models.Card) *DuplicateWarning {
 	if sharedDup == nil {
 		return nil
 	}
@@ -227,40 +209,6 @@ func (h *CardsHandler) sharedDuplicateWarning(ctx context.Context, cardNumber st
 		warning.SharedBy = &owner
 	}
 	return warning
-}
-
-// validateCardCreate checks required fields and string lengths for a card create request.
-// A non-nil error means the error response has been sent; callers should return it directly.
-func validateCardCreate(c *echo.Context, req *CardCreateRequest) error {
-	if strings.TrimSpace(req.CardNumber) == "" {
-		return writeBadRequest(c, "missing_fields", "Card number is required")
-	}
-
-	if err := validateStringLength(req.CardNumber, "card_number"); err != nil {
-		return writeBadRequest(c, "field_too_long", err.Error())
-	}
-	if err := validateStringLengthPtr(req.Notes, "notes"); err != nil {
-		return writeBadRequest(c, "field_too_long", err.Error())
-	}
-	if err := validateStringLengthPtr(req.Program, "program"); err != nil {
-		return writeBadRequest(c, "field_too_long", err.Error())
-	}
-	if err := validateStringLengthPtr(req.NewMerchantName, "name"); err != nil {
-		return writeBadRequest(c, "field_too_long", err.Error())
-	}
-
-	if err := validateMerchantPresence(c, req.MerchantID, req.NewMerchantName); err != nil {
-		return err
-	}
-
-	if err := validateEnum(c, stringOrDefault(req.BarcodeType, "CODE128"), validBarcodeTypes, "barcode_type"); err != nil {
-		return err
-	}
-	if err := validateEnum(c, stringOrDefault(req.Status, "active"), validCardStatuses, "status"); err != nil {
-		return err
-	}
-
-	return nil
 }
 
 // Create creates a new card
@@ -289,87 +237,21 @@ func (h *CardsHandler) Create(c *echo.Context) error {
 		return writeBadRequest(c, "invalid_request", "Invalid request body")
 	}
 
-	if err := validateCardCreate(c, &req); err != nil {
-		return err
+	result, createErr := h.cardService.CreateForUser(c.Request().Context(), user.ID, services.CardCreateInput{
+		MerchantID:      req.MerchantID,
+		NewMerchantName: req.NewMerchantName,
+		Program:         req.Program,
+		CardNumber:      req.CardNumber,
+		BarcodeType:     req.BarcodeType,
+		Notes:           req.Notes,
+		Status:          req.Status,
+	})
+	// A result alongside an error means the card exists and only the reload failed,
+	// so it is still shared before the error is reported.
+	if result == nil {
+		return mapCardServiceError(c, createErr, "Failed to create card")
 	}
-	barcodeType := stringOrDefault(req.BarcodeType, "CODE128")
-	status := stringOrDefault(req.Status, "active")
-
-	// Resolve an existing merchant before duplicate checks to preserve merchant errors.
-	// Only a new merchant must wait until the checks have passed.
-	var merchantID *uuid.UUID
-	var merchantName string
-	var err error
-	if req.MerchantID != nil && *req.MerchantID != "" {
-		merchantID, merchantName, err = resolveMerchant(c, h.merchantService, req.MerchantID, req.NewMerchantName)
-		if err != nil {
-			return err
-		}
-	}
-
-	// Check for duplicates — blocks creation to prevent DB unique constraint violation
-	cardInfo := func(card *models.Card) duplicateInfo {
-		return duplicateInfo{ID: card.ID, MerchantName: card.MerchantName, Number: card.CardNumber}
-	}
-	activeLookup := adaptDuplicateLookup(func() (*models.Card, error) {
-		return h.cardService.CheckDuplicate(c.Request().Context(), req.CardNumber, user.ID, nil)
-	}, cardInfo)
-
-	// Soft-deleted twin owned by this user → offer restore instead of a hard failure.
-	// Checked before the shared-duplicate advisory: restoring one's own card is the
-	// more actionable path and must not be shadowed by a same-numbered shared card.
-	deletedLookup := adaptDuplicateLookup(func() (*models.Card, error) {
-		return h.cardService.FindDeletedDuplicate(c.Request().Context(), req.CardNumber, user.ID)
-	}, cardInfo)
-	guard := duplicateGuard{
-		ctx:            c.Request().Context(),
-		active:         activeLookup,
-		deleted:        deletedLookup,
-		resource:       "card",
-		activeMessage:  "A card with this number already exists",
-		deletedMessage: "A soft-deleted card with this number exists and can be restored",
-	}
-	if conflict := guard.check(); conflict != nil {
-		return c.JSON(http.StatusConflict, conflict)
-	}
-
-	// The shared-duplicate check below needs the merchant ID, so a new merchant is
-	// created here — after the blocking checks, before the advisory one.
-	if merchantID == nil {
-		merchantID, merchantName, err = resolveMerchant(c, h.merchantService, req.MerchantID, req.NewMerchantName)
-		if err != nil {
-			return err
-		}
-	}
-
-	// Shared duplicate: advisory only, attached to the created response.
-	sharedWarning := h.sharedDuplicateWarning(c.Request().Context(), req.CardNumber, merchantID, user.ID)
-
-	// Create card
-	card := &models.Card{
-		UserID:       &user.ID,
-		MerchantID:   merchantID,
-		MerchantName: merchantName,
-		Program:      stringOrDefault(req.Program, ""),
-		CardNumber:   req.CardNumber,
-		BarcodeType:  barcodeType,
-		Status:       status,
-		Notes:        stringOrDefault(req.Notes, ""),
-	}
-
-	if err := h.cardService.CreateCard(c.Request().Context(), card); err != nil {
-		if database.IsDuplicateError(err) {
-			// TOCTOU race: two concurrent requests with the same barcode — re-fetch to return details
-			if conflict := guard.race(); conflict != nil {
-				return c.JSON(http.StatusConflict, conflict)
-			}
-		}
-		slog.ErrorContext(c.Request().Context(), "failed to create card", "error", err)
-		return c.JSON(http.StatusInternalServerError, ErrorResponse{
-			Error:   "server_error",
-			Message: "Failed to create card",
-		})
-	}
+	card := result.Card
 
 	slog.InfoContext(c.Request().Context(), "card created", "card_id", card.ID)
 
@@ -390,14 +272,8 @@ func (h *CardsHandler) Create(c *echo.Context) error {
 		// Silently ignore errors during share creation - card is still created
 	}
 
-	// Reload with merchant relation
-	card, err = h.cardService.GetCard(c.Request().Context(), card.ID)
-	if err != nil {
-		slog.ErrorContext(c.Request().Context(), "failed to reload card after creation", "card_id", card.ID, "error", err)
-		return c.JSON(http.StatusInternalServerError, ErrorResponse{
-			Error:   "server_error",
-			Message: "Card created but failed to reload",
-		})
+	if createErr != nil {
+		return mapCardServiceError(c, createErr, "Failed to create card")
 	}
 
 	cardDTO := ToCardDTO(card, false)
@@ -412,7 +288,7 @@ func (h *CardsHandler) Create(c *echo.Context) error {
 	return c.JSON(http.StatusCreated, CardDetailResponse{
 		Card:             cardDTO,
 		Permissions:      permDTO,
-		DuplicateWarning: sharedWarning, // advisory: same number already shared with the user
+		DuplicateWarning: sharedDuplicateWarning(result.SharedDuplicate), // advisory: same number already shared with the user
 	})
 }
 
@@ -443,13 +319,12 @@ func (h *CardsHandler) Update(c *echo.Context) error {
 		return err
 	}
 
-	// Check authorization
-	perms, err := h.authzService.CheckCardAccess(c.Request().Context(), user.ID, cardID)
-	if err != nil || !perms.CanEdit {
-		return c.JSON(http.StatusForbidden, ErrorResponse{
-			Error:   "forbidden",
-			Message: "You don't have permission to edit this card",
-		})
+	// Checked before binding so that a caller without edit permission gets 403
+	// even for a malformed body.
+	const forbiddenMessage = "You don't have permission to edit this card"
+	access, err := h.authzService.CheckCardAccess(c.Request().Context(), user.ID, cardID)
+	if err != nil || !access.CanEdit {
+		return mapCardServiceError(c, services.ErrForbidden, forbiddenMessage)
 	}
 
 	var req CardUpdateRequest
@@ -460,97 +335,29 @@ func (h *CardsHandler) Update(c *echo.Context) error {
 		})
 	}
 
-	// Validate string lengths
-	if err := validateStringLengthPtr(req.CardNumber, "card_number"); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "field_too_long", Message: err.Error()})
-	}
-	if err := validateStringLengthPtr(req.Notes, "notes"); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "field_too_long", Message: err.Error()})
-	}
-	if err := validateStringLengthPtr(req.Program, "program"); err != nil {
-		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "field_too_long", Message: err.Error()})
-	}
-
-	// Get existing card
-	card, err := h.cardService.GetCard(c.Request().Context(), cardID)
+	result, err := h.cardService.UpdateForUser(c.Request().Context(), user.ID, cardID, services.CardUpdateInput{
+		MerchantID:  req.MerchantID,
+		Program:     req.Program,
+		CardNumber:  req.CardNumber,
+		BarcodeType: req.BarcodeType,
+		Notes:       req.Notes,
+		Status:      req.Status,
+	})
 	if err != nil {
-		return c.JSON(http.StatusNotFound, ErrorResponse{
-			Error:   "not_found",
-			Message: "Card not found",
-		})
+		return mapCardServiceError(c, err, forbiddenMessage)
 	}
+	card, perms := result.Card, result.Permissions
 
-	// Apply updates
-	if req.MerchantID != nil {
-		mid, name, err := resolveMerchantUpdate(c, h.merchantService, *req.MerchantID)
-		if err != nil {
-			return err
-		}
-		card.MerchantID = mid
-		card.MerchantName = name
-		// CRITICAL: Clear the Merchant relation to prevent GORM from overwriting MerchantID
-		// from the old preloaded relation during Save() (also when the merchant is removed)
-		card.Merchant = nil
-	}
-	if req.Program != nil {
-		card.Program = *req.Program
-	}
-	if req.CardNumber != nil {
-		card.CardNumber = *req.CardNumber
-	}
-	if req.BarcodeType != nil {
-		if err := validateEnum(c, *req.BarcodeType, validBarcodeTypes, "barcode_type"); err != nil {
-			return err
-		}
-		card.BarcodeType = *req.BarcodeType
-	}
-	if req.Notes != nil {
-		card.Notes = *req.Notes
-	}
-	if req.Status != nil {
-		if err := validateEnum(c, *req.Status, validCardStatuses, "status"); err != nil {
-			return err
-		}
-		card.Status = *req.Status
-	}
-
-	// Check for duplicates if card number changed (warning only)
 	var duplicateWarning *DuplicateWarning
-	if req.CardNumber != nil && *req.CardNumber != "" {
-		duplicate, err := h.cardService.CheckDuplicate(c.Request().Context(), card.CardNumber, user.ID, &cardID)
-		if err != nil {
-			slog.WarnContext(c.Request().Context(), "failed to check duplicate", "error", err)
-		}
-		if duplicate != nil {
-			duplicateWarning = &DuplicateWarning{
-				HasDuplicate:   true,
-				MerchantName:   duplicate.MerchantName,
-				ResourceNumber: duplicate.CardNumber,
-				ExistingID:     duplicate.ID.String(),
-			}
-			slog.InfoContext(c.Request().Context(), "duplicate card detected during update", "existing_id", duplicate.ID)
+	if duplicate := result.Duplicate; duplicate != nil {
+		duplicateWarning = &DuplicateWarning{
+			HasDuplicate:   true,
+			MerchantName:   duplicate.MerchantName,
+			ResourceNumber: duplicate.CardNumber,
+			ExistingID:     duplicate.ID.String(),
 		}
 	}
 
-	slog.DebugContext(c.Request().Context(), "updating card", "card_id", cardID, "merchant_id", card.MerchantID, "merchant_name", card.MerchantName)
-
-	if err := h.cardService.UpdateCard(c.Request().Context(), card); err != nil {
-		slog.ErrorContext(c.Request().Context(), "failed to update card", "card_id", cardID, "error", err)
-		return c.JSON(http.StatusInternalServerError, ErrorResponse{
-			Error:   "server_error",
-			Message: "Failed to update card",
-		})
-	}
-
-	// Reload with relations
-	card, err = h.cardService.GetCard(c.Request().Context(), cardID)
-	if err != nil {
-		slog.ErrorContext(c.Request().Context(), "failed to reload card after update", "card_id", cardID, "error", err)
-		return c.JSON(http.StatusInternalServerError, ErrorResponse{
-			Error:   "server_error",
-			Message: "Card updated but failed to reload",
-		})
-	}
 	isFavorite, err := h.favoriteService.IsFavorite(c.Request().Context(), user.ID, "card", cardID)
 	if err != nil {
 		slog.WarnContext(c.Request().Context(), "failed to check favorite status", "resource_type", "card", "resource_id", cardID, "error", err)

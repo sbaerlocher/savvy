@@ -907,3 +907,7 @@ func TestTransferOwnership_NotesNeverReachNotificationDescription(t *testing.T) 
 		d.notifService.AssertCalled(t, "CreateTransferNotification", ctx, match)
 	})
 }
+
+func (m *transferMockCardRepo) UpdateFields(context.Context, *models.Card, ...string) error {
+	return nil
+}

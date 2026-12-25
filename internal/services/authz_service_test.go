@@ -120,6 +120,20 @@ func TestAuthzService_CheckCardAccess_SharedUser(t *testing.T) {
 	assert.True(t, perms.CanView)
 	assert.True(t, perms.CanEdit)    // Granted by share
 	assert.False(t, perms.CanDelete) // Not granted
+
+	// The batch lookup agrees with the single check and only covers shares.
+	shared, err := service.SharedCardPermissions(context.Background(), sharedUser.ID)
+	assert.NoError(t, err)
+	assert.Equal(t, map[uuid.UUID]*ResourcePermissions{card.ID: perms}, shared)
+	none, err := service.SharedCardPermissions(context.Background(), owner.ID)
+	assert.NoError(t, err)
+	assert.Empty(t, none)
+
+	// A revoked share is gone from the batch lookup, too.
+	assert.NoError(t, db.Delete(share).Error)
+	shared, err = service.SharedCardPermissions(context.Background(), sharedUser.ID)
+	assert.NoError(t, err)
+	assert.Empty(t, shared)
 }
 
 func TestAuthzService_CheckCardAccess_NoAccess(t *testing.T) {

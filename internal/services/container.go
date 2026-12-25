@@ -30,6 +30,8 @@ type Container struct {
 	ReminderService     ReminderServiceInterface
 	TOTPService         TOTPServiceInterface
 	SessionService      SessionServiceInterface
+	// OAuthService is nil unless ENABLE_MCP is set; cmd/server wires it.
+	OAuthService OAuthServiceInterface
 }
 
 // NewContainer creates a new service container with all services initialized.
@@ -60,10 +62,14 @@ func NewContainer(db *gorm.DB, emailService email.ServiceInterface) *Container {
 	userService := NewUserService(userRepo)
 
 	// Initialize services needed by multiple consumers
-	cardService := NewCardService(cardRepo)
+	merchantService := NewMerchantService(merchantRepo)
+	authzService := NewAuthzService(
+		cardRepo, voucherRepo, giftCardRepo,
+		cardShareRepo, voucherShareRepo, giftCardShareRepo,
+	)
+	cardService := NewCardService(cardRepo, merchantService, authzService)
 	voucherService := NewVoucherService(voucherRepo)
 	giftCardService := NewGiftCardService(giftCardRepo)
-	merchantService := NewMerchantService(merchantRepo)
 
 	// Initialize services
 	return &Container{
@@ -77,11 +83,8 @@ func NewContainer(db *gorm.DB, emailService email.ServiceInterface) *Container {
 			cardShareRepo, voucherShareRepo, giftCardShareRepo,
 			userRepo, auditLogRepo, notificationService,
 		),
-		FavoriteService: NewFavoriteService(favoriteRepo, cardRepo, voucherRepo, giftCardRepo),
-		AuthzService: NewAuthzService(
-			cardRepo, voucherRepo, giftCardRepo,
-			cardShareRepo, voucherShareRepo, giftCardShareRepo,
-		),
+		FavoriteService:  NewFavoriteService(favoriteRepo, cardRepo, voucherRepo, giftCardRepo),
+		AuthzService:     authzService,
 		DashboardService: NewDashboardService(dashboardRepo),
 		AdminService:     NewAdminService(userRepo, auditLogRepo),
 		TransferService: NewTransferService(

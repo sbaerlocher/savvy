@@ -415,6 +415,68 @@ func (_c *MockCardRepository_Update_Call) RunAndReturn(run func(context.Context,
 	return _c
 }
 
+// UpdateFields provides a mock function with given fields: ctx, card, columns
+func (_m *MockCardRepository) UpdateFields(ctx context.Context, card *models.Card, columns ...string) error {
+	_va := make([]interface{}, len(columns))
+	for _i := range columns {
+		_va[_i] = columns[_i]
+	}
+	var _ca []interface{}
+	_ca = append(_ca, ctx, card)
+	_ca = append(_ca, _va...)
+	ret := _m.Called(_ca...)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateFields")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, *models.Card, ...string) error); ok {
+		r0 = rf(ctx, card, columns...)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockCardRepository_UpdateFields_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateFields'
+type MockCardRepository_UpdateFields_Call struct {
+	*mock.Call
+}
+
+// UpdateFields is a helper method to define mock.On call
+//   - ctx context.Context
+//   - card *models.Card
+//   - columns ...string
+func (_e *MockCardRepository_Expecter) UpdateFields(ctx interface{}, card interface{}, columns ...interface{}) *MockCardRepository_UpdateFields_Call {
+	return &MockCardRepository_UpdateFields_Call{Call: _e.mock.On("UpdateFields",
+		append([]interface{}{ctx, card}, columns...)...)}
+}
+
+func (_c *MockCardRepository_UpdateFields_Call) Run(run func(ctx context.Context, card *models.Card, columns ...string)) *MockCardRepository_UpdateFields_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		variadicArgs := make([]string, len(args)-2)
+		for i, a := range args[2:] {
+			if a != nil {
+				variadicArgs[i] = a.(string)
+			}
+		}
+		run(args[0].(context.Context), args[1].(*models.Card), variadicArgs...)
+	})
+	return _c
+}
+
+func (_c *MockCardRepository_UpdateFields_Call) Return(_a0 error) *MockCardRepository_UpdateFields_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockCardRepository_UpdateFields_Call) RunAndReturn(run func(context.Context, *models.Card, ...string) error) *MockCardRepository_UpdateFields_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetAllForUserPaginated provides a mock function with given fields: ctx, userID, params
 func (_m *MockCardRepository) GetAllForUserPaginated(ctx context.Context, userID uuid.UUID, params repository.PaginationParams) (*repository.PaginatedResult[models.Card], error) {
 	ret := _m.Called(ctx, userID, params)

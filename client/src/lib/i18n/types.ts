@@ -822,6 +822,20 @@ export type TranslationKeys = {
 			backToLogin: string;
 		};
 	};
+	connect: {
+		title: string;
+		request: string;
+		redirect: string;
+		account: string;
+		access: string;
+		read: { label: string; description: string };
+		write: { label: string; description: string };
+		approve: string;
+		deny: string;
+		invalid: string;
+		failed: string;
+		impersonating: string;
+	};
 	unsubscribe: {
 		title: string;
 		processing: string;
@@ -998,6 +1012,18 @@ export type TranslationKeys = {
 			statusDisabled: string;
 			permissionDenied: string;
 			error: string;
+		};
+		connectedClients: {
+			title: string;
+			connectedAt: string;
+			lastUsed: string;
+			neverUsed: string;
+			disconnect: string;
+			disconnectSuccess: string;
+			disconnectError: string;
+			loadError: string;
+			empty: string;
+			emptyHint: string;
 		};
 		sessions: {
 			title: string;

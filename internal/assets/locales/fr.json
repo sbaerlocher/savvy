@@ -295,6 +295,10 @@
     "translation": "Utilisateur introuvable"
   },
   {
+    "id": "oauth.unnamed_client",
+    "translation": "Application sans nom"
+  },
+  {
     "id": "push.expiry.body",
     "translation": "Votre {{.Resource}} de {{.Merchant}} expire dans {{.Days}} jours"
   },
