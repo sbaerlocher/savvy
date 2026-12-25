@@ -337,6 +337,11 @@ func TestOAuthFlow_EndToEnd(t *testing.T) {
 	req, _ = http.NewRequestWithContext(ctx, http.MethodGet, s.url+"/api/v1/oauth/authorize/info?"+params.Encode(), http.NoBody)
 	resp = do(browser, req)
 	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var info struct {
+		AccountID string `json:"account_id"`
+	}
+	decode(resp, &info)
+	require.Equal(t, user.ID.String(), info.AccountID)
 	var csrf string
 	for _, ck := range jar.Cookies(base) {
 		if ck.Name == middleware.CSRFCookieName {
@@ -346,7 +351,7 @@ func TestOAuthFlow_EndToEnd(t *testing.T) {
 	require.NotEmpty(t, csrf)
 
 	// 4. Decision: approve read and write.
-	decision := map[string]any{"approve": true, "access": "write"}
+	decision := map[string]any{"approve": true, "access": "write", "account_id": info.AccountID}
 	for k := range params {
 		decision[k] = params.Get(k)
 	}
