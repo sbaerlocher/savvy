@@ -109,7 +109,7 @@ func (s *CardService) CreateForUser(ctx context.Context, userID uuid.UUID, in Ca
 		merchant, err := s.existingMerchant(ctx, *in.MerchantID, "Invalid merchant ID")
 		if err != nil {
 			if errors.Is(err, ErrInvalidMerchantID) {
-				slog.WarnContext(ctx, "failed to parse merchant ID", "merchant_id", logsafe.String(*in.MerchantID))
+				slog.WarnContext(ctx, "failed to parse merchant ID")
 			}
 			return nil, err
 		}

@@ -355,6 +355,7 @@ func revokeOAuthGrants(ctx context.Context, oauthService services.OAuthServiceIn
 		return
 	}
 	if err := oauthService.RevokeAllForUser(ctx, userID); err != nil {
-		slog.Warn("Failed to revoke OAuth grants after password change", "user_id", userID) // #nosec G706 -- structured logging, not injectable
+		slog.WarnContext(ctx, "failed to revoke oauth grants after password change or reset",
+			"user_id", userID, "error", logsafe.Error(err))
 	}
 }
