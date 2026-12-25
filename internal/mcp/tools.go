@@ -41,6 +41,7 @@ const (
 	msgServerError      = "Interner Fehler. Bitte später erneut versuchen."
 	msgInvalidArguments = "Ungültige Parameter. Bitte das Eingabeschema des Tools prüfen."
 	msgInvalidCardID    = "Ungültige card_id."
+	msgMerchantNotFound = "Händler nicht gefunden."
 	msgBothMerchants    = "Bitte entweder merchant_id oder merchant_name angeben, nicht beides."
 	msgUnauthenticated  = "Nicht angemeldet."
 	msgMissingScope     = "Zugriff verweigert: Diese Verbindung hat die Berechtigung %s nicht."
@@ -112,7 +113,7 @@ type CreateCardInput struct {
 type UpdateCardInput struct {
 	CardID       string  `json:"card_id" jsonschema:"card ID from list_cards"`
 	MerchantID   string  `json:"merchant_id,omitempty" jsonschema:"ID of an existing merchant"`
-	MerchantName string  `json:"merchant_name,omitempty" jsonschema:"merchant name; an unknown name creates the merchant"`
+	MerchantName string  `json:"merchant_name,omitempty" jsonschema:"name of an existing merchant; an update never creates a merchant"`
 	Program      *string `json:"program,omitempty" jsonschema:"loyalty program name; empty clears it"`
 	Status       *string `json:"status,omitempty" jsonschema:"active, inactive, expired, lost or blocked"`
 }
@@ -143,7 +144,7 @@ func registerCardTools(server *sdk.Server, t *cardTools) {
 	}, handle(ToolCreateCard, services.ScopeCardsWrite, t.createCard))
 	sdk.AddTool(server, &sdk.Tool{
 		Name: ToolUpdateCard,
-		Description: "Change merchant, program or status of a card the user may edit. " +
+		Description: "Change merchant (existing ones only), program or status of a card the user may edit. " +
 			"Omitted fields stay unchanged; number and notes can only be changed in savvy.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: &notDestructive, IdempotentHint: true},
 	}, handle(ToolUpdateCard, services.ScopeCardsWrite, t.updateCard))
@@ -201,9 +202,12 @@ func (t *cardTools) listCards(ctx context.Context, userID uuid.UUID, _ ListCards
 		perms := ownerPermissions
 		if card.UserID == nil || *card.UserID != userID {
 			// Shared card: its permissions come from the share. A share revoked
-			// since the list was read drops the card.
+			// since the list was read drops the card; any other failure fails the call.
 			if _, perms, err = t.cards.GetForUser(ctx, userID, card.ID); err != nil {
-				continue
+				if errors.Is(err, services.ErrForbidden) || errors.Is(err, services.ErrCardNotFound) {
+					continue
+				}
+				return CardListOutput{}, cardError(err)
 			}
 		}
 		out.Cards = append(out.Cards, toCardOutput(card, perms))
@@ -237,7 +241,7 @@ func (t *cardTools) createCard(ctx context.Context, userID uuid.UUID, in CreateC
 	result, err := t.cards.CreateForUser(ctx, userID, services.CardCreateInput{
 		MerchantID:      optional(in.MerchantID),
 		NewMerchantName: optional(in.MerchantName),
-		Program:         in.Program,
+		Program:         trimmed(in.Program),
 		CardNumber:      in.CardNumber,
 		Status:          in.Status,
 	})
@@ -266,7 +270,7 @@ func (t *cardTools) updateCard(ctx context.Context, userID uuid.UUID, in UpdateC
 	result, err := t.cards.UpdateForUser(ctx, userID, cardID, services.CardUpdateInput{
 		MerchantID:      optional(in.MerchantID),
 		NewMerchantName: optional(in.MerchantName),
-		Program:         in.Program,
+		Program:         trimmed(in.Program),
 		Status:          in.Status,
 	})
 	if err != nil {
@@ -309,6 +313,8 @@ func cardError(err error) error {
 	var dup *services.DuplicateCardError
 	var verr *services.ValidationError
 	switch {
+	case errors.Is(err, services.ErrMerchantNotFound):
+		return &toolError{outcome: "invalid", msg: msgMerchantNotFound}
 	case errors.As(err, &dup):
 		// Active and deleted duplicates read the same, without any detail.
 		return &toolError{outcome: "duplicate", msg: msgDuplicate}
@@ -353,10 +359,20 @@ func toCardOutput(card *models.Card, perms *services.ResourcePermissions) CardOu
 	return out
 }
 
-// optional maps a blank string to nil, the service's "not set".
+// optional trims s and maps a blank result to nil, the service's "not set".
 func optional(s string) *string {
-	if strings.TrimSpace(s) == "" {
+	s = strings.TrimSpace(s)
+	if s == "" {
 		return nil
 	}
 	return &s
+}
+
+// trimmed trims a given value; an empty result stays empty (update_card: clears the program).
+func trimmed(s *string) *string {
+	if s == nil {
+		return nil
+	}
+	v := strings.TrimSpace(*s)
+	return &v
 }

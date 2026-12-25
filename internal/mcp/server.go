@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"savvy/internal/logsafe"
+	"savvy/internal/middleware"
 	"savvy/internal/repository"
 	"savvy/internal/services"
 )
@@ -27,6 +29,9 @@ type Options struct {
 	CardService  services.CardServiceInterface
 	// ToolCalls backs the create_card rate limit. Without it create_card fails.
 	ToolCalls repository.MCPToolCallRepository
+	// UserLimiter limits requests per token user (same budget as the user's
+	// session API traffic). Nil disables the per-user limit.
+	UserLimiter *middleware.UserRateLimiter
 	// EnableCards registers the card tools; off, the server offers no tools.
 	EnableCards bool
 	Version     string
@@ -40,11 +45,36 @@ var errVerifyUnavailable = errors.New("token verification unavailable")
 // server. Every request gets the same server; the user comes from the token.
 func NewHandler(opts Options) http.Handler {
 	server := newServer(opts)
-	stream := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return server },
+	var handler http.Handler = sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return server },
 		&sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	if opts.UserLimiter != nil {
+		handler = limitPerUser(opts.UserLimiter, handler)
+	}
 	return auth.RequireBearerToken(tokenVerifier(opts.OAuthService), &auth.RequireBearerTokenOptions{
 		ResourceMetadataURL: opts.OAuthService.Issuer() + ResourceMetadataPath,
-	})(stream)
+	})(handler)
+}
+
+// limitPerUser rate-limits by the token's user. It runs after the bearer
+// check, which puts the TokenInfo into the request context.
+func limitPerUser(limiter *middleware.UserRateLimiter, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		info := auth.TokenInfoFromContext(r.Context())
+		if info == nil {
+			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+			return
+		}
+		userID, err := uuid.Parse(info.UserID)
+		if err != nil {
+			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+			return
+		}
+		if !limiter.GetLimiter(userID).Allow() {
+			http.Error(w, http.StatusText(http.StatusTooManyRequests), http.StatusTooManyRequests)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func newServer(opts Options) *sdk.Server {

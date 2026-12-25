@@ -4,7 +4,9 @@ package database
 import (
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
+	"os"
 	"strings"
 	"time"
 
@@ -26,7 +28,7 @@ var DB *gorm.DB
 func Connect(databaseURL string, logLevel string) error {
 	var err error
 	DB, err = gorm.Open(postgres.Open(databaseURL), &gorm.Config{
-		Logger:      logger.Default.LogMode(mapLogLevel(logLevel)),
+		Logger:      newGormLogger(logLevel),
 		PrepareStmt: true, // Use prepared statements for better performance
 		NowFunc: func() time.Time {
 			return time.Now().UTC()
@@ -102,6 +104,23 @@ func AutoMigrate() error {
 
 	slog.Info("✓ Database auto-migration completed")
 	return nil
+}
+
+// newGormLogger is GORM's default logger (stdout, 200 ms slow threshold) at
+// the application's level, but printing SQL without bound values: failed and
+// slow queries must not put card numbers, notes or other user data into the log.
+func newGormLogger(logLevel string) logger.Interface {
+	return logger.New(log.New(os.Stdout, "\r\n", log.LstdFlags), gormLoggerConfig(logLevel))
+}
+
+func gormLoggerConfig(logLevel string) logger.Config {
+	return logger.Config{
+		SlowThreshold:             200 * time.Millisecond,
+		LogLevel:                  mapLogLevel(logLevel),
+		IgnoreRecordNotFoundError: false,
+		Colorful:                  true,
+		ParameterizedQueries:      true,
+	}
 }
 
 // mapLogLevel converts an application log level string to a GORM logger level.

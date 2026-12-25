@@ -78,7 +78,7 @@ func RegisterRoutes(rc *RouteConfig) {
 	// OAuth Authorization Server for MCP clients (ENABLE_MCP only)
 	// ========================================
 	registerOAuthServerRoutes(e, cfg, serviceContainer.OAuthService, serviceContainer.UserService, rc.RateLimiters)
-	registerMCPRoutes(e, cfg, serviceContainer, rc.MCPToolCalls)
+	registerMCPRoutes(e, cfg, serviceContainer, rc.MCPToolCalls, rc.RateLimiters)
 
 	// ========================================
 	// PWA Reset Page (Server-rendered, bypasses SPA + Service Worker)
@@ -588,20 +588,30 @@ func registerOAuthServerRoutes(e *echo.Echo, cfg *config.Config, oauthService se
 // registerMCPRoutes mounts the MCP endpoint. Like the OAuth server it lives
 // outside /api/v1: no session, no CSRF; the bearer token is the only credential.
 // Stateless Streamable HTTP uses POST; GET and DELETE are answered by the SDK.
-func registerMCPRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *services.Container, toolCalls repository.MCPToolCallRepository) {
+// Limits: the global per-IP limiter before the bearer check, the per-user
+// limiter (keyed on the token's user) after it.
+func registerMCPRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *services.Container, toolCalls repository.MCPToolCallRepository, rateLimiters *RateLimiters) {
 	if !mcpEnabled(cfg, serviceContainer.OAuthService) {
 		return
 	}
-	h := echo.WrapHandler(mcp.NewHandler(mcp.Options{
+	opts := mcp.Options{
 		OAuthService: serviceContainer.OAuthService,
 		CardService:  serviceContainer.CardService,
 		ToolCalls:    toolCalls,
 		EnableCards:  cfg.EnableCards,
 		Version:      cfg.ServiceVersion,
-	}))
-	e.POST("/mcp", h)
-	e.GET("/mcp", h)
-	e.DELETE("/mcp", h)
+	}
+	var limit []echo.MiddlewareFunc
+	if rateLimiters != nil {
+		opts.UserLimiter = rateLimiters.User
+		if rateLimiters.Global != nil {
+			limit = append(limit, middleware.RateLimitMiddleware(rateLimiters.Global))
+		}
+	}
+	h := echo.WrapHandler(mcp.NewHandler(opts))
+	e.POST("/mcp", h, limit...)
+	e.GET("/mcp", h, limit...)
+	e.DELETE("/mcp", h, limit...)
 }
 
 // registerOAuthAPIRoutes registers the consent and connected-clients endpoints

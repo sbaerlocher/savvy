@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // CardCreateInput is the input for CreateForUser. Nil optional fields take their defaults.
@@ -29,8 +30,9 @@ type CardCreateInput struct {
 // CardUpdateInput is a partial update; nil fields keep their current value.
 type CardUpdateInput struct {
 	MerchantID *string // empty removes the merchant
-	// NewMerchantName resolves or creates a merchant by name. Only used when
-	// MerchantID is nil; blank counts as not set.
+	// NewMerchantName selects an existing merchant by name (never creates one).
+	// Only used when MerchantID is nil; blank counts as not set. The REST API
+	// does not set it.
 	NewMerchantName *string
 	Program         *string
 	CardNumber      *string
@@ -227,11 +229,15 @@ func (s *CardService) applyCardUpdate(ctx context.Context, card *models.Card, in
 		// CRITICAL: clear the relation, otherwise GORM's Save() overwrites
 		// MerchantID from the old preloaded Merchant (also on removal).
 		card.Merchant = nil
-	} else if strings.TrimSpace(valueOr(in.NewMerchantName, "")) != "" {
-		merchant, err := s.merchants.GetOrCreateByName(ctx, *in.NewMerchantName)
+	} else if name := strings.TrimSpace(valueOr(in.NewMerchantName, "")); name != "" {
+		// Lookup only: an update never creates a merchant.
+		merchant, err := s.merchants.GetMerchantByName(ctx, name)
 		if err != nil {
-			slog.ErrorContext(ctx, "failed to create merchant", "name", logsafe.String(*in.NewMerchantName), "error", logsafe.Error(err))
-			return &ServerError{Message: "Failed to create merchant", Err: err}
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return &ValidationError{Code: "invalid_merchant", Message: "Merchant not found", Err: ErrMerchantNotFound}
+			}
+			slog.ErrorContext(ctx, "failed to load merchant", "name", logsafe.String(name), "error", logsafe.Error(err))
+			return &ServerError{Message: "Failed to load merchant", Err: err}
 		}
 		card.MerchantID, card.MerchantName = &merchant.ID, merchant.Name
 		card.Merchant = nil

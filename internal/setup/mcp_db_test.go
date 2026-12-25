@@ -155,6 +155,32 @@ func TestMCPDB_ReadScopeCannotWrite(t *testing.T) {
 	assert.Zero(t, count, "a call without scope does not count against the limit")
 }
 
+// update_card resolves merchant_name against existing merchants only.
+func TestMCPDB_UpdateMerchantNameLookupOnly(t *testing.T) {
+	s := newDBStack(t)
+	user := s.user(t, "Updater")
+	card := s.card(t, user, s.merchant(t, "Old Shop"), "TEST-UPD-1")
+	existing := s.merchant(t, "New Shop")
+	unknown := "Unknown Shop " + uuid.NewString()[:8]
+
+	session, _ := connectMCP(t, s.url, s.token(t, user.ID, "cards:read cards:write"))
+
+	res := callTool(t, session, "update_card", map[string]any{"card_id": card.ID.String(), "merchant_name": unknown})
+	assert.True(t, res.IsError)
+	assert.Equal(t, "Händler nicht gefunden.", resultText(t, res))
+	var count int64
+	require.NoError(t, s.db.Unscoped().Model(&models.Merchant{}).Where("name = ?", unknown).Count(&count).Error)
+	assert.Zero(t, count, "update_card must not create a merchant")
+
+	res = callTool(t, session, "update_card", map[string]any{"card_id": card.ID.String(), "merchant_name": " " + existing.Name + " "})
+	require.False(t, res.IsError, resultText(t, res))
+	var stored models.Card
+	require.NoError(t, s.db.First(&stored, "id = ?", card.ID).Error)
+	require.NotNil(t, stored.MerchantID)
+	assert.Equal(t, existing.ID, *stored.MerchantID)
+	assert.Equal(t, existing.Name, stored.MerchantName)
+}
+
 // Review Focus 5: a revoked grant and a grant from before a password change give 401.
 func TestMCPDB_RevocationAndPasswordChangeGive401(t *testing.T) {
 	s := newDBStack(t)

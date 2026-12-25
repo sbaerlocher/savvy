@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/time/rate"
 
 	"savvy/internal/config"
 	"savvy/internal/mcp"
@@ -86,6 +88,17 @@ func (rt *recordingTransport) responses() string {
 // mcpServer runs the production RegisterRoutes with MCP on behind a real HTTP server.
 func mcpServer(t *testing.T, enableCards bool, container *services.Container, toolCalls repository.MCPToolCallRepository) string {
 	t.Helper()
+	user := middleware.NewUserRateLimiter(1000, 1000)
+	t.Cleanup(user.Shutdown)
+	return mcpServerWithLimits(t, enableCards, container, toolCalls, &RateLimiters{
+		Global: middleware.NewIPRateLimiter(1000, 1000),
+		Auth:   middleware.NewIPRateLimiter(1000, 1000),
+		User:   user,
+	})
+}
+
+func mcpServerWithLimits(t *testing.T, enableCards bool, container *services.Container, toolCalls repository.MCPToolCallRepository, limits *RateLimiters) string {
+	t.Helper()
 	previous := middleware.Store
 	store := sessions.NewCookieStore([]byte("test-secret-key-32chars-minimum"))
 	store.Options = &sessions.Options{Path: "/", MaxAge: 86400, HttpOnly: true}
@@ -97,7 +110,7 @@ func mcpServer(t *testing.T, enableCards bool, container *services.Container, to
 		Echo:             e,
 		Config:           &config.Config{Environment: "production", EnableMCP: true, EnableCards: enableCards},
 		ServiceContainer: container,
-		RateLimiters:     &RateLimiters{Auth: middleware.NewIPRateLimiter(1000, 1000)},
+		RateLimiters:     limits,
 		MCPToolCalls:     toolCalls,
 	})
 	srv := httptest.NewServer(e)
@@ -177,6 +190,12 @@ type mockStack struct {
 
 func newMockStack(t *testing.T, enableCards bool) *mockStack {
 	t.Helper()
+	return newMockStackWithLimits(t, enableCards, nil)
+}
+
+// newMockStackWithLimits uses the given rate limiters, or generous defaults when nil.
+func newMockStackWithLimits(t *testing.T, enableCards bool, limits *RateLimiters) *mockStack {
+	t.Helper()
 	s := &mockStack{
 		userID: uuid.New(),
 		oauth:  mocks.NewMockOAuthServiceInterface(t),
@@ -193,7 +212,12 @@ func newMockStack(t *testing.T, enableCards bool) *mockStack {
 		s.oauth.EXPECT().VerifyAccessToken(mock.Anything, token).
 			Return(&services.TokenInfo{UserID: s.userID, Scopes: scopes, Expiration: exp}, nil).Maybe()
 	}
-	s.url = mcpServer(t, enableCards, &services.Container{OAuthService: s.oauth, CardService: s.cards}, s.calls)
+	container := &services.Container{OAuthService: s.oauth, CardService: s.cards}
+	if limits == nil {
+		s.url = mcpServer(t, enableCards, container, s.calls)
+	} else {
+		s.url = mcpServerWithLimits(t, enableCards, container, s.calls, limits)
+	}
 	return s
 }
 
@@ -335,6 +359,14 @@ func TestMCP_ScopeEnforcement(t *testing.T) {
 	card := s.ownCard()
 	s.cards.EXPECT().ListForUser(mock.Anything, s.userID, 0, 0).
 		Return(&repository.PaginatedResult[models.Card]{Items: []models.Card{*card}}, nil).Once()
+	// Harmless fallbacks, so a missing scope check fails the asserts below
+	// instead of hanging on an unexpected mock call in the server goroutine.
+	s.cards.EXPECT().CreateForUser(mock.Anything, mock.Anything, mock.Anything).
+		Return(&services.CardCreateResult{Card: card}, nil).Maybe()
+	s.cards.EXPECT().UpdateForUser(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(&services.CardUpdateResult{Card: card, Permissions: ownerPerms()}, nil).Maybe()
+	s.cards.EXPECT().GetForUser(mock.Anything, mock.Anything, mock.Anything).Return(card, ownerPerms(), nil).Maybe()
+	s.calls.EXPECT().RecordAndCount(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(1, nil).Maybe()
 
 	read, _ := connectMCP(t, s.url, readToken)
 
@@ -358,7 +390,12 @@ func TestMCP_ScopeEnforcement(t *testing.T) {
 		assert.True(t, res.IsError, tool)
 		assert.Contains(t, resultText(t, res), "cards:read", tool)
 	}
-	// No CardService or rate-limit call beyond the one list: the mocks fail on any other.
+
+	s.cards.AssertNotCalled(t, "CreateForUser", mock.Anything, mock.Anything, mock.Anything)
+	s.cards.AssertNotCalled(t, "UpdateForUser", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	s.cards.AssertNotCalled(t, "GetForUser", mock.Anything, mock.Anything, mock.Anything)
+	s.calls.AssertNotCalled(t, "RecordAndCount", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	s.cards.AssertNumberOfCalls(t, "ListForUser", 1)
 }
 
 func TestMCP_ListAndGetUseAllowList(t *testing.T) {
@@ -439,7 +476,7 @@ func TestMCP_UpdateKeepsOmittedFields(t *testing.T) {
 
 	res := callTool(t, session, "update_card", map[string]any{"card_id": card.ID.String(), "status": "inactive"})
 	require.False(t, res.IsError, resultText(t, res))
-	res = callTool(t, session, "update_card", map[string]any{"card_id": card.ID.String(), "merchant_name": "Neu", "program": ""})
+	res = callTool(t, session, "update_card", map[string]any{"card_id": card.ID.String(), "merchant_name": "  Neu ", "program": "  "})
 	require.False(t, res.IsError, resultText(t, res))
 
 	// Unknown parameters such as notes are rejected by the schema.
@@ -588,4 +625,79 @@ func TestMCP_CreateCardCountsFailedCallsAndFailsClosed(t *testing.T) {
 	res = callTool(t, session, "create_card", map[string]any{"merchant_name": "Shop", "card_number": "1"})
 	assert.True(t, res.IsError)
 	assert.Equal(t, "Interner Fehler. Bitte später erneut versuchen.", resultText(t, res))
+}
+
+func TestMCP_UpdateUnknownMerchantName(t *testing.T) {
+	s := newMockStack(t, true)
+	cardID := uuid.New()
+	s.cards.EXPECT().UpdateForUser(mock.Anything, s.userID, cardID, mock.MatchedBy(func(in services.CardUpdateInput) bool {
+		return in.NewMerchantName != nil && *in.NewMerchantName == "Nirgendwo"
+	})).Return(nil, &services.ValidationError{Code: "invalid_merchant", Message: "Merchant not found", Err: services.ErrMerchantNotFound}).Once()
+
+	session, _ := connectMCP(t, s.url, writeToken)
+	res := callTool(t, session, "update_card", map[string]any{"card_id": cardID.String(), "merchant_name": "Nirgendwo"})
+
+	assert.True(t, res.IsError)
+	assert.Equal(t, "Händler nicht gefunden.", resultText(t, res))
+}
+
+func TestMCP_ListSharedCardErrors(t *testing.T) {
+	ownerID := uuid.New()
+	shared := models.Card{ID: uuid.New(), UserID: &ownerID, MerchantName: "Coop", Status: "active"}
+
+	t.Run("share gone: card dropped", func(t *testing.T) {
+		s := newMockStack(t, true)
+		own := s.ownCard()
+		s.cards.EXPECT().ListForUser(mock.Anything, s.userID, 0, 0).
+			Return(&repository.PaginatedResult[models.Card]{Items: []models.Card{*own, shared}}, nil).Once()
+		s.cards.EXPECT().GetForUser(mock.Anything, s.userID, shared.ID).
+			Return(nil, nil, fmt.Errorf("%w: %w", services.ErrForbidden, services.ErrForbidden)).Once()
+
+		session, _ := connectMCP(t, s.url, readToken)
+		res := callTool(t, session, "list_cards", map[string]any{})
+
+		require.False(t, res.IsError, resultText(t, res))
+		cards := res.StructuredContent.(map[string]any)["cards"].([]any)
+		require.Len(t, cards, 1)
+		assert.Equal(t, own.ID.String(), cards[0].(map[string]any)["id"])
+	})
+
+	t.Run("other error: call fails", func(t *testing.T) {
+		s := newMockStack(t, true)
+		s.cards.EXPECT().ListForUser(mock.Anything, s.userID, 0, 0).
+			Return(&repository.PaginatedResult[models.Card]{Items: []models.Card{shared}}, nil).Once()
+		s.cards.EXPECT().GetForUser(mock.Anything, s.userID, shared.ID).
+			Return(nil, nil, errors.New("db down")).Once()
+
+		session, _ := connectMCP(t, s.url, readToken)
+		res := callTool(t, session, "list_cards", map[string]any{})
+
+		assert.True(t, res.IsError)
+		assert.Equal(t, "Interner Fehler. Bitte später erneut versuchen.", resultText(t, res))
+	})
+}
+
+// The per-user limiter is keyed on the token's user, not the IP.
+func TestMCP_PerUserRateLimit(t *testing.T) {
+	user := middleware.NewUserRateLimiter(rate.Limit(0.0001), 2)
+	t.Cleanup(user.Shutdown)
+	s := newMockStackWithLimits(t, true, &RateLimiters{Global: middleware.NewIPRateLimiter(1000, 1000), User: user})
+	s.oauth.EXPECT().VerifyAccessToken(mock.Anything, "other-user-token").
+		Return(&services.TokenInfo{UserID: uuid.New(), Scopes: []string{services.ScopeCardsRead}, Expiration: time.Now().Add(time.Hour)}, nil)
+
+	assert.Equal(t, http.StatusOK, postMCP(t, s.url, readToken).StatusCode)
+	assert.Equal(t, http.StatusOK, postMCP(t, s.url, readToken).StatusCode)
+	limited := postMCP(t, s.url, readToken)
+	assert.Equal(t, http.StatusTooManyRequests, limited.StatusCode)
+	assert.Equal(t, "Too Many Requests\n", limited.Body)
+	assert.Equal(t, http.StatusOK, postMCP(t, s.url, "other-user-token").StatusCode)
+}
+
+// The global per-IP limiter runs before the bearer check.
+func TestMCP_IPRateLimit(t *testing.T) {
+	s := newMockStackWithLimits(t, true, &RateLimiters{Global: middleware.NewIPRateLimiter(rate.Limit(0.0001), 2)})
+
+	assert.Equal(t, http.StatusUnauthorized, postMCP(t, s.url, "").StatusCode)
+	assert.Equal(t, http.StatusUnauthorized, postMCP(t, s.url, "").StatusCode)
+	assert.Equal(t, http.StatusTooManyRequests, postMCP(t, s.url, "").StatusCode)
 }
