@@ -295,6 +295,10 @@
     "translation": "Benutzer nicht gefunden"
   },
   {
+    "id": "oauth.unnamed_client",
+    "translation": "Unbenannte Anwendung"
+  },
+  {
     "id": "push.expiry.body",
     "translation": "Dein {{.Resource}} von {{.Merchant}} läuft in {{.Days}} Tagen ab"
   },

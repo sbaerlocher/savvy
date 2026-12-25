@@ -707,3 +707,21 @@ func isPKCEUnreserved(r rune) bool {
 	return (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') ||
 		r == '-' || r == '.' || r == '_' || r == '~'
 }
+
+// AuthorizeResponseURL adds authorization response parameters (code or error,
+// error_description, state) to redirectURI and keeps its existing query
+// (RFC 6749 §3.1.2). Empty values are left out.
+func AuthorizeResponseURL(redirectURI string, params map[string]string) (string, error) {
+	u, err := url.Parse(redirectURI)
+	if err != nil {
+		return "", fmt.Errorf("parse redirect_uri: %w", err)
+	}
+	q := u.Query()
+	for k, v := range params {
+		if v != "" {
+			q.Set(k, v)
+		}
+	}
+	u.RawQuery = q.Encode()
+	return u.String(), nil
+}

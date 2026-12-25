@@ -71,6 +71,11 @@ func RegisterRoutes(rc *RouteConfig) {
 	}
 
 	// ========================================
+	// OAuth Authorization Server for MCP clients (ENABLE_MCP only)
+	// ========================================
+	registerOAuthServerRoutes(e, cfg, serviceContainer.OAuthService, serviceContainer.UserService, rc.RateLimiters)
+
+	// ========================================
 	// PWA Reset Page (Server-rendered, bypasses SPA + Service Worker)
 	// ========================================
 	resetHandler := handlers.NewResetHandler()
@@ -136,6 +141,9 @@ func RegisterRoutes(rc *RouteConfig) {
 		spaProtected.GET("/profile", spaHandler.ServeSPA)
 		spaProtected.GET("/security", spaHandler.ServeSPA)
 		spaProtected.GET("/notifications", spaHandler.ServeSPA)
+
+		// OAuth consent page for MCP clients (ENABLE_MCP only)
+		registerConnectSPARoute(spaProtected, cfg, serviceContainer.OAuthService, spaHandler.ServeSPA)
 
 		// Search
 
@@ -358,6 +366,9 @@ func registerAPIRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *servi
 		apiProtected.Use(middleware.UserRateLimitMiddleware(rateLimiters.User))
 	}
 
+	// OAuth consent and connected clients (ENABLE_MCP only)
+	registerOAuthAPIRoutes(apiProtected, cfg, serviceContainer.OAuthService, rateLimiters)
+
 	// Auth
 	apiProtected.GET("/auth/me", authAPIHandler.Me)
 	apiProtected.POST("/auth/request-verification", authAPIHandler.RequestVerification)
@@ -528,4 +539,62 @@ func registerAPIRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *servi
 
 	// Stop impersonation - NO RequireAdmin middleware (impersonated user is not admin)
 	apiProtected.POST("/admin/impersonate/stop", adminAPIHandler.StopImpersonation)
+}
+
+// mcpEnabled reports whether the MCP endpoint and its OAuth server are on.
+// ENABLE_MCP without a service (not wired) registers nothing.
+func mcpEnabled(cfg *config.Config, oauthService services.OAuthServiceInterface) bool {
+	return cfg.EnableMCP && oauthService != nil
+}
+
+// authRateLimit returns the stricter auth rate limiter as route middleware, or
+// nothing when it isn't configured.
+func authRateLimit(rateLimiters *RateLimiters) []echo.MiddlewareFunc {
+	if rateLimiters == nil || rateLimiters.Auth == nil {
+		return nil
+	}
+	return []echo.MiddlewareFunc{middleware.RateLimitMiddleware(rateLimiters.Auth)}
+}
+
+// registerOAuthServerRoutes registers the OAuth authorization server for MCP
+// clients outside /api/v1: its clients are native apps without session or
+// CSRF token, so the API CSRF middleware must not apply. Only the authorization
+// endpoint reads the session, to send a logged-out user to /login first.
+func registerOAuthServerRoutes(e *echo.Echo, cfg *config.Config, oauthService services.OAuthServiceInterface, userService middleware.UserService, rateLimiters *RateLimiters) {
+	if !mcpEnabled(cfg, oauthService) {
+		return
+	}
+	h := handlers.NewOAuthServerHandler(oauthService)
+	limit := authRateLimit(rateLimiters)
+
+	e.GET("/.well-known/oauth-authorization-server", h.AuthorizationServerMetadata)
+	e.GET("/.well-known/oauth-protected-resource", h.ProtectedResourceMetadata)
+	e.GET("/.well-known/oauth-protected-resource/mcp", h.ProtectedResourceMetadata)
+
+	e.POST("/oauth/register", h.Register, limit...)
+	e.POST("/oauth/token", h.Token, limit...)
+	e.GET("/oauth/authorize", h.Authorize, append(limit, middleware.SetCurrentUserWithService(userService))...)
+}
+
+// registerOAuthAPIRoutes registers the consent and connected-clients endpoints
+// on the protected API group (session + CSRF).
+func registerOAuthAPIRoutes(apiProtected *echo.Group, cfg *config.Config, oauthService services.OAuthServiceInterface, rateLimiters *RateLimiters) {
+	if !mcpEnabled(cfg, oauthService) {
+		return
+	}
+	h := api.NewOAuthGrantsHandler(oauthService)
+
+	apiProtected.GET("/oauth/authorize/info", h.AuthorizeInfo)
+	apiProtected.POST("/oauth/authorize/decision", h.Decision, authRateLimit(rateLimiters)...)
+	apiProtected.GET("/oauth/grants", h.ListGrants)
+	apiProtected.DELETE("/oauth/grants/:id", h.RevokeGrant)
+}
+
+// registerConnectSPARoute registers the SPA consent page /connect on the
+// protected SPA group (production only; Vite serves it in development).
+func registerConnectSPARoute(spaProtected *echo.Group, cfg *config.Config, oauthService services.OAuthServiceInterface, serveSPA echo.HandlerFunc) {
+	if !mcpEnabled(cfg, oauthService) {
+		return
+	}
+	spaProtected.GET("/connect", serveSPA)
 }
