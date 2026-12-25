@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/time/rate"
 
 	"savvy/internal/config"
 	"savvy/internal/middleware"
@@ -44,6 +45,11 @@ var mcpRoutes = []string{
 // registers the SPA routes (/connect); dev builds serve a dummy frontend FS.
 func newRoutedServer(t *testing.T, enableMCP bool, oauthService services.OAuthServiceInterface) *echo.Echo {
 	t.Helper()
+	return newRoutedServerWithLimits(t, enableMCP, oauthService, &RateLimiters{Auth: middleware.NewIPRateLimiter(100, 100)})
+}
+
+func newRoutedServerWithLimits(t *testing.T, enableMCP bool, oauthService services.OAuthServiceInterface, limiters *RateLimiters) *echo.Echo {
+	t.Helper()
 	previous := middleware.Store
 	store := sessions.NewCookieStore([]byte("test-secret-key-32chars-minimum"))
 	store.Options = &sessions.Options{Path: "/", MaxAge: 86400, HttpOnly: true}
@@ -60,7 +66,7 @@ func newRoutedServer(t *testing.T, enableMCP bool, oauthService services.OAuthSe
 		Echo:             e,
 		Config:           &config.Config{Environment: "production", EnableMCP: enableMCP},
 		ServiceContainer: &services.Container{OAuthService: oauthService},
-		RateLimiters:     &RateLimiters{Auth: middleware.NewIPRateLimiter(100, 100)},
+		RateLimiters:     limiters,
 	})
 	return e
 }
@@ -152,4 +158,26 @@ func TestOAuthRoutes_AuthorizeWithoutSessionRedirectsToLogin(t *testing.T) {
 
 	assert.Equal(t, http.StatusFound, rec.Code)
 	assert.Equal(t, "/login?next="+url.QueryEscape("/oauth/authorize?client_id=c&state=s"), rec.Header().Get(echo.HeaderLocation))
+}
+
+// Open client registration has its own per-IP limit, stricter than the other
+// OAuth endpoints, so one address cannot fill oauth_clients.
+func TestOAuthRoutes_RegisterHasOwnRateLimit(t *testing.T) {
+	e := newRoutedServerWithLimits(t, true, mocks.NewMockOAuthServiceInterface(t), &RateLimiters{
+		Auth:          middleware.NewIPRateLimiter(100, 100),
+		OAuthRegister: middleware.NewIPRateLimiter(rate.Limit(0.0001), 2),
+	})
+	post := func(path, contentType, body string) int {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set(echo.HeaderContentType, contentType)
+		return serve(e, req).Code
+	}
+
+	// An invalid body is rejected before the service, but still counts.
+	assert.Equal(t, http.StatusBadRequest, post("/oauth/register", echo.MIMEApplicationJSON, "x"))
+	assert.Equal(t, http.StatusBadRequest, post("/oauth/register", echo.MIMEApplicationJSON, "x"))
+	assert.Equal(t, http.StatusTooManyRequests, post("/oauth/register", echo.MIMEApplicationJSON, "x"))
+
+	assert.NotEqual(t, http.StatusTooManyRequests, post("/oauth/token", echo.MIMEApplicationForm, "grant_type=unknown"),
+		"the token endpoint keeps the auth limit")
 }

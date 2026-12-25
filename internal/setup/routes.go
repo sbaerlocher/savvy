@@ -580,7 +580,11 @@ func registerOAuthServerRoutes(e *echo.Echo, cfg *config.Config, oauthService se
 	e.GET("/.well-known/oauth-protected-resource", h.ProtectedResourceMetadata)
 	e.GET("/.well-known/oauth-protected-resource/mcp", h.ProtectedResourceMetadata)
 
-	e.POST("/oauth/register", h.Register, limit...)
+	registerLimit := limit
+	if rateLimiters != nil && rateLimiters.OAuthRegister != nil {
+		registerLimit = append(registerLimit[:len(registerLimit):len(registerLimit)], middleware.RateLimitMiddleware(rateLimiters.OAuthRegister))
+	}
+	e.POST("/oauth/register", h.Register, registerLimit...)
 	e.POST("/oauth/token", h.Token, limit...)
 	e.GET("/oauth/authorize", h.Authorize, append(limit, middleware.SetCurrentUserWithService(userService))...)
 }
