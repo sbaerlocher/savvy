@@ -1086,6 +1086,18 @@ export const en: TranslationKeys = {
 			unknownDevice: 'Unknown device',
 			unknownBrowser: 'Unknown browser'
 		},
+		connectedClients: {
+			title: 'Connected clients',
+			connectedAt: 'Connected',
+			lastUsed: 'Last used',
+			neverUsed: 'never',
+			disconnect: 'Disconnect',
+			disconnectSuccess: 'Client disconnected.',
+			disconnectError: 'Failed to disconnect the client.',
+			loadError: 'Failed to load connected clients.',
+			empty: 'No connected clients.',
+			emptyHint: 'Agents such as Hermes connect via {url}.'
+		},
 		pushNotifications: {
 			title: 'Push Notifications',
 			description: 'Receive push notifications for shares and transfers.',

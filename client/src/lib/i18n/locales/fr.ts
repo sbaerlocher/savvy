@@ -1117,6 +1117,18 @@ export const fr: TranslationKeys = {
 			unknownDevice: 'Appareil inconnu',
 			unknownBrowser: 'Navigateur inconnu'
 		},
+		connectedClients: {
+			title: 'Clients connectés',
+			connectedAt: 'Connecté',
+			lastUsed: 'Dernière utilisation',
+			neverUsed: 'jamais',
+			disconnect: 'Déconnecter',
+			disconnectSuccess: 'Client déconnecté.',
+			disconnectError: 'Impossible de déconnecter le client.',
+			loadError: 'Impossible de charger les clients connectés.',
+			empty: 'Aucun client connecté.',
+			emptyHint: 'Des agents comme Hermes se connectent via {url}.'
+		},
 		pushNotifications: {
 			title: 'Notifications push',
 			description:

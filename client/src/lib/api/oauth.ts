@@ -39,7 +39,23 @@ export function parseAuthorizeQuery(search: string): AuthorizeParams | null {
 	return params;
 }
 
+export interface OAuthGrant {
+	id: string;
+	client_name: string;
+	access: OAuthAccess;
+	created_at: string;
+	last_used_at: string | null;
+}
+
 export const oauthApi = {
+	async listGrants(): Promise<{ grants: OAuthGrant[] }> {
+		return api.get('/oauth/grants');
+	},
+
+	async revokeGrant(id: string): Promise<{ message: string }> {
+		return api.delete(`/oauth/grants/${id}`);
+	},
+
 	async authorizeInfo(params: AuthorizeParams): Promise<AuthorizeInfo> {
 		return api.get(`/oauth/authorize/info?${new URLSearchParams(params)}`);
 	},

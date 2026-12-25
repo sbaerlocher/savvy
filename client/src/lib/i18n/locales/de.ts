@@ -1116,6 +1116,18 @@ export const de: TranslationKeys = {
 			unknownDevice: 'Unbekanntes Gerät',
 			unknownBrowser: 'Unbekannter Browser'
 		},
+		connectedClients: {
+			title: 'Verbundene Clients',
+			connectedAt: 'Verbunden',
+			lastUsed: 'Zuletzt verwendet',
+			neverUsed: 'noch nie',
+			disconnect: 'Trennen',
+			disconnectSuccess: 'Client wurde getrennt.',
+			disconnectError: 'Fehler beim Trennen des Clients.',
+			loadError: 'Verbundene Clients konnten nicht geladen werden.',
+			empty: 'Keine verbundenen Clients.',
+			emptyHint: 'Agenten wie Hermes verbinden sich über {url}.'
+		},
 		pushNotifications: {
 			title: 'Push-Benachrichtigungen',
 			description:

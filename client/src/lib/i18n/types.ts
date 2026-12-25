@@ -1012,6 +1012,18 @@ export type TranslationKeys = {
 			permissionDenied: string;
 			error: string;
 		};
+		connectedClients: {
+			title: string;
+			connectedAt: string;
+			lastUsed: string;
+			neverUsed: string;
+			disconnect: string;
+			disconnectSuccess: string;
+			disconnectError: string;
+			loadError: string;
+			empty: string;
+			emptyHint: string;
+		};
 		sessions: {
 			title: string;
 			current: string;

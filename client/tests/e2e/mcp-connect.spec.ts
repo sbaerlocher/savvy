@@ -1,43 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { authorizeRequest, decide } from './fixtures/mcp-oauth';
 import { expect, test, TEST_USERS } from './fixtures/test-fixtures';
-
-// Nothing listens here; the navigation is answered by page.route. Not a port on
-// the browsers' blocklist (such as 9), which fails before the route is asked.
-const REDIRECT_URI = 'http://127.0.0.1:8765/cb';
-
-/** Register a client and build an authorization request for it. */
-async function authorizePath(request: APIRequestContext): Promise<string> {
-	const response = await request.post('/oauth/register', {
-		data: { client_name: 'E2E MCP Client', redirect_uris: [REDIRECT_URI] }
-	});
-	expect(response.status()).toBe(201);
-	const { client_id } = await response.json();
-
-	const challenge = createHash('sha256')
-		.update(randomBytes(32).toString('base64url'))
-		.digest('base64url');
-	const params = new URLSearchParams({
-		response_type: 'code',
-		client_id,
-		redirect_uri: REDIRECT_URI,
-		scope: 'cards:read cards:write',
-		state: 'e2e-state',
-		code_challenge: challenge,
-		code_challenge_method: 'S256'
-	});
-	return `/oauth/authorize?${params}`;
-}
-
-/** Click a consent button and return the URL the client is redirected to. */
-async function decide(page: Page, button: RegExp): Promise<URL> {
-	await page.route('http://127.0.0.1:8765/**', (route) =>
-		route.fulfill({ contentType: 'text/plain', body: 'ok' })
-	);
-	await page.getByRole('button', { name: button }).click();
-	await page.waitForURL(/^http:\/\/127\.0\.0\.1:8765\/cb/);
-	return new URL(page.url());
-}
 
 async function approveAndExpectCode(page: Page) {
 	await expect(page).toHaveURL(/\/connect\?/);
@@ -67,7 +30,7 @@ test.describe('MCP consent page', () => {
 			TEST_USERS.regular.email,
 			TEST_USERS.regular.password
 		);
-		await page.goto(await authorizePath(request));
+		await page.goto((await authorizeRequest(request)).path);
 
 		await approveAndExpectCode(page);
 	});
@@ -77,7 +40,7 @@ test.describe('MCP consent page', () => {
 		request,
 		loginPage
 	}) => {
-		await page.goto(await authorizePath(request));
+		await page.goto((await authorizeRequest(request)).path);
 		await expect(page).toHaveURL(/\/login\?next=/);
 
 		// Not loginPage.login(): it opens /login again and drops `next`.
@@ -97,7 +60,7 @@ test.describe('MCP consent page', () => {
 			TEST_USERS.regular.email,
 			TEST_USERS.regular.password
 		);
-		await page.goto(await authorizePath(request));
+		await page.goto((await authorizeRequest(request)).path);
 		await expect(page).toHaveURL(/\/connect\?/);
 
 		const redirected = await decide(page, /^(Ablehnen|Deny|Refuser)$/);
@@ -115,7 +78,7 @@ test.describe('MCP consent page', () => {
 			TEST_USERS.regular.email,
 			TEST_USERS.regular.password
 		);
-		const path = await authorizePath(request);
+		const { path } = await authorizeRequest(request);
 		await page.goto(`${path.replace('/oauth/authorize', '/connect')}&client_id=x`);
 
 		await expect(
