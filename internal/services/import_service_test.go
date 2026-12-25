@@ -1,9 +1,11 @@
 package services
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -1664,4 +1666,54 @@ func (m *mockImportVoucherService) FindByVoucherCode(_ context.Context, _ string
 // FindByCardNumber stub for mockImportGiftCardService
 func (m *mockImportGiftCardService) FindByCardNumber(_ context.Context, _ string, _ uuid.UUID) (*models.GiftCard, error) {
 	return nil, nil
+}
+
+// Card and gift card numbers are redemption secrets; a failed row is logged
+// by its row number only.
+func TestImportService_ImportJSON_FailedRowsDoNotLogCardNumbers(t *testing.T) {
+	var logs bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	s := newImportTestSetup()
+	ctx := context.Background()
+	userID := uuid.New()
+	merchantID := uuid.New()
+
+	s.setupMerchantFound("Manor", merchantID)
+	s.cardService.On("CreateCard", ctx, mock.AnythingOfType("*models.Card")).
+		Return(errors.New("card insert failed"))
+	s.giftCardService.On("CreateGiftCard", ctx, mock.MatchedBy(func(gc *models.GiftCard) bool {
+		return gc.CardNumber == "GC-SECRET-9999"
+	})).Return(errors.New("gift card insert failed"))
+	s.giftCardService.On("CreateGiftCard", ctx, mock.MatchedBy(func(gc *models.GiftCard) bool {
+		return gc.CardNumber == "GC-SECRET-7777"
+	})).Run(func(args mock.Arguments) { args.Get(1).(*models.GiftCard).ID = uuid.New() }).Return(nil)
+	s.giftCardService.transactionErr = errors.New("transaction insert failed")
+
+	data := &ExportData{
+		Cards: []ExportCard{{CardNumber: "CARD-SECRET-4242", MerchantName: "Manor"}},
+		GiftCards: []ExportGiftCard{
+			{CardNumber: "GC-SECRET-9999", MerchantName: "Manor", InitialBalance: 100},
+			{
+				CardNumber: "GC-SECRET-7777", MerchantName: "Manor", InitialBalance: 100,
+				Transactions: []ExportGiftCardTransaction{{Amount: 80}},
+			},
+		},
+	}
+
+	_, err := s.service.ImportJSON(ctx, userID, data)
+	assert.NoError(t, err)
+
+	out := logs.String()
+	assert.Contains(t, out, "import card failed")
+	assert.Contains(t, out, "import gift card failed")
+	assert.Contains(t, out, "import gift card transactions failed")
+	assert.Contains(t, out, `"row":1`)
+	assert.Contains(t, out, `"row":2`)
+	assert.NotContains(t, out, "CARD-SECRET-4242")
+	assert.NotContains(t, out, "GC-SECRET-9999")
+	assert.NotContains(t, out, "GC-SECRET-7777")
+	assert.NotContains(t, out, "card_number")
 }
