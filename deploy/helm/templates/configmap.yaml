@@ -32,6 +32,7 @@ data:
   REMINDER_DAYS_BEFORE: {{ .Values.config.reminderDaysBefore | quote }}
   REMINDER_CHECK_TIME: {{ .Values.config.reminderCheckTime | default "08:00" | quote }}
   ENABLE_2FA: {{ .Values.config.enable2FA | quote }}
+  ENABLE_MCP: {{ .Values.config.enableMCP | quote }}
   TOTP_ISSUER: {{ .Values.config.totpIssuer | quote }}
   OTEL_ENABLED: {{ .Values.config.otelEnabled | quote }}
   {{- if .Values.config.otelEnabled }}

@@ -114,12 +114,17 @@ When OAuth is enabled, these are also required:
 | `config.timezone`             | IANA timezone for date calc.  | `UTC`                       |
 | `config.smtpHost`             | SMTP server host              | `""`                        |
 | `config.enable2FA`            | Enable 2FA/TOTP               | `false`                     |
+| `config.enableMCP`            | MCP for AI agents (see below) | `false`                     |
 | `secrets.smtp.existingSecret` | Secret with SMTP credentials  | `""`                        |
 | `externalSecrets.enabled`     | Use External Secrets Operator | `true`                      |
 | `oauth.enabled`               | Enable OAuth/OIDC             | `false`                     |
 | `ingress.enabled`             | Enable Ingress                | `false`                     |
 | `monitoring.enabled`          | Enable Prometheus metrics     | `false`                     |
 | `autoscaling.enabled`         | Enable HPA                    | `false`                     |
+
+`config.enableMCP` requires `FRONTEND_URL` (or `OAUTH_SUCCESS_URL`). The chart has no value for
+`FRONTEND_URL` and sets `OAUTH_SUCCESS_URL` from `oauth.successUrl` only with `oauth.enabled: true`, so set both
+and use the full public URL of the instance. Without OAuth the chart cannot enable MCP.
 
 ### Database Configuration
 

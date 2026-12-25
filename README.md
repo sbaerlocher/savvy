@@ -285,7 +285,8 @@ An agent can list and view your own and shared cards and, with **Read and edit**
 It cannot delete or share cards, and it never receives card numbers or notes. A card number the agent
 enters for a new card is stored but not returned.
 
-The bundled Helm chart does not set `ENABLE_MCP` yet.
+With the bundled Helm chart, set `config.enableMCP: true`. The chart can only pass the public URL together with
+OAuth, see the [chart README](deploy/helm/README.md).
 
 ### Audit Logging
 
