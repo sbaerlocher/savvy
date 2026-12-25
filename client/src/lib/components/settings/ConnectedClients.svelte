@@ -18,16 +18,23 @@
 	let loadFailed = $state(false);
 	let revokingId = $state<string | null>(null);
 
+	// Only the latest request may update the list: a response that arrives
+	// after a newer reload (e.g. after a password change) is stale.
+	let loadSeq = 0;
+
 	async function load() {
+		const seq = ++loadSeq;
 		try {
 			const response = await oauthApi.listGrants();
+			if (seq !== loadSeq) return;
 			grants = response.grants;
 			loadFailed = false;
 		} catch (error) {
+			if (seq !== loadSeq) return;
 			clientsLogger.error('Failed to load connected clients', { error });
 			loadFailed = true;
 		} finally {
-			isLoading = false;
+			if (seq === loadSeq) isLoading = false;
 		}
 	}
 
