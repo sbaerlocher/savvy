@@ -100,3 +100,20 @@ func TestConfigHandler_GetConfig_AllFeaturesDisabled(t *testing.T) {
 	assert.False(t, response.LocalLogin)
 	assert.False(t, response.Registration)
 }
+
+func TestConfigHandler_GetConfig_MCPFeature(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		handler := NewConfigHandler(&config.Config{EnableMCP: enabled})
+		c, rec := createTestContext(http.MethodGet, "/api/v1/config", "")
+
+		assert.NoError(t, handler.GetConfig(c))
+
+		var response struct {
+			Features map[string]bool `json:"features"`
+		}
+		assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
+		got, present := response.Features["mcp"]
+		assert.True(t, present)
+		assert.Equal(t, enabled, got)
+	}
+}

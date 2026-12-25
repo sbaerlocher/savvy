@@ -10,6 +10,7 @@ export interface AppConfig {
 		cards: boolean;
 		vouchers: boolean;
 		gift_cards: boolean;
+		mcp: boolean;
 	};
 	local_login_enabled: boolean;
 	registration_enabled: boolean;
@@ -21,7 +22,7 @@ export interface AppConfig {
 
 const DEFAULT_CONFIG: AppConfig = {
 	oauth: { enabled: false },
-	features: { cards: true, vouchers: true, gift_cards: true },
+	features: { cards: true, vouchers: true, gift_cards: true, mcp: false },
 	local_login_enabled: true,
 	registration_enabled: true,
 	smtp_enabled: false,

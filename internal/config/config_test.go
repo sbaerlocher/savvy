@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -494,6 +495,39 @@ func TestValidateTOTPKeyLength(t *testing.T) {
 		c.TOTPEncryptionKey = ""
 		if err := c.Validate(); err != nil {
 			t.Errorf("expected no error for empty key, got %v", err)
+		}
+	})
+}
+
+func TestEnableMCP(t *testing.T) {
+	// Empty values count as unset for every getEnv helper.
+	t.Setenv("ENABLE_MCP", "")
+	t.Setenv("OAUTH_SUCCESS_URL", "")
+	t.Setenv("FRONTEND_URL", "")
+
+	t.Run("disabled by default", func(t *testing.T) {
+		if Load().EnableMCP {
+			t.Error("EnableMCP = true, want false")
+		}
+	})
+
+	t.Run("enabled without frontend URL fails", func(t *testing.T) {
+		t.Setenv("ENABLE_MCP", "true")
+		err := Load().Validate()
+		if err == nil || !strings.Contains(err.Error(), "ENABLE_MCP") {
+			t.Errorf("Validate() = %v, want ENABLE_MCP error", err)
+		}
+	})
+
+	t.Run("enabled with frontend URL passes", func(t *testing.T) {
+		t.Setenv("ENABLE_MCP", "true")
+		t.Setenv("FRONTEND_URL", "https://savvy.example.com")
+		cfg := Load()
+		if !cfg.EnableMCP {
+			t.Error("EnableMCP = false, want true")
+		}
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("Validate() = %v, want nil", err)
 		}
 	})
 }
