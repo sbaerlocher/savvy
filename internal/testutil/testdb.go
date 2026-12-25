@@ -55,6 +55,9 @@ var allModels = []interface{}{
 	&models.EmailToken{},
 	&models.PushSubscription{},
 	&models.ExpiryReminderSent{},
+	&models.OAuthClient{},
+	&models.OAuthAuthorizationCode{},
+	&models.OAuthGrant{},
 }
 
 // initSharedDB opens ONE connection to the test database and runs migrations.
