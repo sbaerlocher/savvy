@@ -277,7 +277,8 @@ Connect an AI agent (for example Hermes, or any other MCP client) to your loyalt
 2. Point the MCP client at `<FRONTEND_URL>/mcp`. The client needs Streamable HTTP and OAuth with dynamic
    client registration and PKCE, with an `https` or loopback redirect URI.
 3. The client opens your browser. Log in to savvy, choose **Read only** («Nur lesen») or **Read and edit**
-   («Lesen und bearbeiten») and allow the access.
+   («Lesen und bearbeiten») and allow the access. **Read and edit** is offered only if the client asks for
+   write access or names no scope.
 4. To disconnect a client, open **Security** (`/security`) and use **Disconnect** under **Connected clients**.
    Changing or resetting your password disconnects all clients.
 

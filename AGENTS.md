@@ -123,7 +123,7 @@ internal/setup/                       # Server Setup (Layered Architecture)
   ├── routes.go                      # Route Registration
   └── server.go                      # Echo Configuration
 
-internal/handlers/api/                # JSON API Handlers (21 files)
+internal/handlers/api/                # JSON API Handlers (25 files)
   ├── admin.go                       # Admin Operations
   ├── auth.go                        # Authentication
   ├── batch.go                       # Batch Delete/Share/Transfer/Export
@@ -161,7 +161,7 @@ internal/mcp/                         # MCP endpoint for AI agents
   ├── server.go                      # Bearer auth, request limits
   └── tools.go                       # Card tools and output allow-list
 
-internal/services/                    # Business Logic (26 files)
+internal/services/                    # Business Logic (27 files)
   ├── card_service.go                # Card business logic
   ├── card_usecases.go               # Card use cases shared by REST and MCP
   ├── card_errors.go                 # Typed card errors
@@ -298,11 +298,11 @@ client/                               # SvelteKit Frontend
   │   ├── components/                # Reusable Components
   │   │   ├── TwoFactorSettings.svelte  # 2FA Management
   │   │   ├── ImportDialog.svelte    # Data Import Dialog
-  │   │   ├── settings/ConnectedClients.svelte # Connected MCP clients
   │   │   ├── BatchPanel.svelte      # Batch Operations Panel
   │   │   ├── MerchantFilters.svelte # Merchant overview filter panel
   │   │   ├── TypeFilterButtons.svelte # Resource type filter buttons
   │   │   ├── settings/              # Settings Sub-Components
+  │   │   │   ├── ConnectedClients.svelte    # Connected MCP clients
   │   │   │   ├── ProfileSection.svelte      # Name editing
   │   │   │   ├── SecuritySection.svelte     # Account info, export, deletion
   │   │   │   ├── NotificationsSection.svelte # Notification preferences
@@ -1568,7 +1568,8 @@ Model Context Protocol (Streamable HTTP, stateless). The design covers cards onl
 - Authorization code with PKCE `S256`; opaque tokens, stored as SHA-256 hashes
 - Scopes `cards:read` and `cards:write` (includes read); the user picks the access on the consent page
 - Lifetimes: code 10 min, access token 1 h, refresh token 30 days (sliding)
-- Refresh tokens rotate; reusing a rotated token or a redeemed code revokes the grant
+- Refresh tokens rotate; reusing the immediately previous refresh token or a redeemed code revokes the grant.
+  An older refresh token only gets `invalid_grant`
 - No consent while an admin impersonates a user
 
 **Endpoints**:
