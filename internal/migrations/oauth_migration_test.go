@@ -74,10 +74,10 @@ func TestMigrations_OAuthRowsCascadeWithUser(t *testing.T) {
 		CodeHash: "code", OAuthClientID: client.ID, UserID: user.ID,
 		RedirectURI: "https://example.org/cb", CodeChallenge: "c", Scope: "cards:read", ExpiresAt: exp,
 	}))
-	require.NoError(t, repo.CreateGrant(ctx, &models.OAuthGrant{
+	require.NoError(t, db.Create(&models.OAuthGrant{
 		OAuthClientID: client.ID, UserID: user.ID, Scope: "cards:read", AuthorizedAt: time.Now(),
 		AccessTokenHash: "access", AccessExpiresAt: exp, RefreshTokenHash: "refresh", RefreshExpiresAt: exp,
-	}))
+	}).Error)
 
 	require.NoError(t, db.Unscoped().Delete(user).Error)
 

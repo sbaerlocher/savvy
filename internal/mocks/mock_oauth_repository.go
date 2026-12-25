@@ -82,36 +82,6 @@ func (_m *MockOAuthRepository) CreateCode(ctx context.Context, code *models.OAut
 	return r0
 }
 
-// ConsumeCode provides a mock function with given fields: ctx, codeHash, now
-func (_m *MockOAuthRepository) ConsumeCode(ctx context.Context, codeHash string, now time.Time) (*models.OAuthAuthorizationCode, error) {
-	ret := _m.Called(ctx, codeHash, now)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ConsumeCode")
-	}
-
-	var r0 *models.OAuthAuthorizationCode
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, string, time.Time) (*models.OAuthAuthorizationCode, error)); ok {
-		return rf(ctx, codeHash, now)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, string, time.Time) *models.OAuthAuthorizationCode); ok {
-		r0 = rf(ctx, codeHash, now)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*models.OAuthAuthorizationCode)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, string, time.Time) error); ok {
-		r1 = rf(ctx, codeHash, now)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
 // ExchangeCodeForGrant provides a mock function with given fields: ctx, codeHash, now, build
 func (_m *MockOAuthRepository) ExchangeCodeForGrant(ctx context.Context, codeHash string, now time.Time, build func(*models.OAuthAuthorizationCode) (*models.OAuthGrant, error)) (*models.OAuthGrant, error) {
 	ret := _m.Called(ctx, codeHash, now, build)
@@ -140,24 +110,6 @@ func (_m *MockOAuthRepository) ExchangeCodeForGrant(ctx context.Context, codeHas
 	}
 
 	return r0, r1
-}
-
-// CreateGrant provides a mock function with given fields: ctx, grant
-func (_m *MockOAuthRepository) CreateGrant(ctx context.Context, grant *models.OAuthGrant) error {
-	ret := _m.Called(ctx, grant)
-
-	if len(ret) == 0 {
-		panic("no return value specified for CreateGrant")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(context.Context, *models.OAuthGrant) error); ok {
-		r0 = rf(ctx, grant)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
 }
 
 // GetGrantByAccessHash provides a mock function with given fields: ctx, hash

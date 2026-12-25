@@ -617,7 +617,7 @@ func (s *OAuthService) RevokeAllForUser(ctx context.Context, userID uuid.UUID) e
 	return nil
 }
 
-// CleanupExpired deletes expired codes and dead grants.
+// CleanupExpired deletes expired codes, dead grants and unused clients.
 func (s *OAuthService) CleanupExpired(ctx context.Context, now time.Time) (int64, error) {
 	n, err := s.repo.DeleteExpired(ctx, now)
 	if err != nil {

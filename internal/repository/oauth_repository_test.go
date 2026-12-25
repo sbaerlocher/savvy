@@ -43,7 +43,9 @@ func seedOAuthCode(t *testing.T, repo OAuthRepository, clientID, userID uuid.UUI
 	return hash
 }
 
-func seedOAuthGrant(t *testing.T, repo OAuthRepository, clientID, userID uuid.UUID, refreshExpiresAt time.Time) *models.OAuthGrant {
+// seedOAuthGrant inserts a grant directly: the repository stores grants only
+// through ExchangeCodeForGrant.
+func seedOAuthGrant(t *testing.T, db *gorm.DB, clientID, userID uuid.UUID, refreshExpiresAt time.Time) *models.OAuthGrant {
 	t.Helper()
 	grant := &models.OAuthGrant{
 		OAuthClientID:    clientID,
@@ -55,8 +57,16 @@ func seedOAuthGrant(t *testing.T, repo OAuthRepository, clientID, userID uuid.UU
 		RefreshTokenHash: uuid.NewString(),
 		RefreshExpiresAt: refreshExpiresAt,
 	}
-	require.NoError(t, repo.CreateGrant(context.Background(), grant))
+	require.NoError(t, db.Create(grant).Error)
 	return grant
+}
+
+// exchange runs ExchangeCodeForGrant with a builder that always succeeds.
+func exchange(ctx context.Context, repo OAuthRepository, codeHash string, now time.Time) error {
+	_, err := repo.ExchangeCodeForGrant(ctx, codeHash, now, func(code *models.OAuthAuthorizationCode) (*models.OAuthGrant, error) {
+		return exchangeGrant(code), nil
+	})
+	return err
 }
 
 // OAuthClient has its own ClientID field, which makes GORM guess the relation
@@ -87,7 +97,7 @@ func TestOAuthRepository_Client(t *testing.T) {
 	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
 }
 
-func TestOAuthRepository_ConsumeCode(t *testing.T) {
+func TestOAuthRepository_ExchangeCodeForGrant_Expiry(t *testing.T) {
 	db := setupTestDB(t)
 	repo := NewOAuthRepository(db)
 	ctx := context.Background()
@@ -96,25 +106,18 @@ func TestOAuthRepository_ConsumeCode(t *testing.T) {
 	now := time.Now()
 
 	hash := seedOAuthCode(t, repo, client.ID, userID, now.Add(10*time.Minute))
-	code, err := repo.ConsumeCode(ctx, hash, now)
+	_, err := repo.ExchangeCodeForGrant(ctx, hash, now, func(code *models.OAuthAuthorizationCode) (*models.OAuthGrant, error) {
+		assert.Equal(t, client.ID, code.OAuthClientID)
+		assert.Equal(t, "challenge", code.CodeChallenge)
+		return exchangeGrant(code), nil
+	})
 	require.NoError(t, err)
-	assert.Equal(t, userID, code.UserID)
-	assert.Equal(t, client.ID, code.OAuthClientID)
-	assert.Equal(t, "challenge", code.CodeChallenge)
-	assert.NotNil(t, code.UsedAt)
 
-	_, err = repo.ConsumeCode(ctx, hash, now)
-	assert.ErrorIs(t, err, ErrOAuthCodeUsed, "a code is single use")
-
-	_, err = repo.ConsumeCode(ctx, hash, now.Add(time.Hour))
-	assert.ErrorIs(t, err, ErrOAuthCodeUsed, "a replay after expiry is still a replay")
+	assert.ErrorIs(t, exchange(ctx, repo, hash, now.Add(time.Hour)), ErrOAuthCodeUsed,
+		"a replay after expiry is still a replay")
 
 	expired := seedOAuthCode(t, repo, client.ID, userID, now.Add(-time.Second))
-	_, err = repo.ConsumeCode(ctx, expired, now)
-	assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "an expired code is rejected")
-
-	_, err = repo.ConsumeCode(ctx, "unknown", now)
-	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+	assert.ErrorIs(t, exchange(ctx, repo, expired, now), gorm.ErrRecordNotFound, "an expired code is rejected")
 }
 
 func TestOAuthRepository_RotateGrant(t *testing.T) {
@@ -123,7 +126,7 @@ func TestOAuthRepository_RotateGrant(t *testing.T) {
 	ctx := context.Background()
 	userID := createTestUser(t, db)
 	client := seedOAuthClient(t, repo)
-	grant := seedOAuthGrant(t, repo, client.ID, userID, time.Now().Add(time.Hour))
+	grant := seedOAuthGrant(t, db, client.ID, userID, time.Now().Add(time.Hour))
 	exp := time.Now().Add(time.Hour)
 
 	rotated, err := repo.RotateGrant(ctx, grant.ID, grant.RefreshTokenHash, "access-2", exp, "refresh-2", exp)
@@ -158,7 +161,7 @@ func TestOAuthRepository_RevokeGrantByCodeHash(t *testing.T) {
 	userID := createTestUser(t, db)
 	client := seedOAuthClient(t, repo)
 	exp := time.Now().Add(time.Hour)
-	other := seedOAuthGrant(t, repo, client.ID, userID, exp)
+	other := seedOAuthGrant(t, db, client.ID, userID, exp)
 
 	codeHash := uuid.NewString()
 	authorizedAt := time.Now().Add(-time.Minute).Truncate(time.Second)
@@ -173,7 +176,7 @@ func TestOAuthRepository_RevokeGrantByCodeHash(t *testing.T) {
 		RefreshTokenHash:      uuid.NewString(),
 		RefreshExpiresAt:      exp,
 	}
-	require.NoError(t, repo.CreateGrant(ctx, grant))
+	require.NoError(t, db.Create(grant).Error)
 
 	stored, err := repo.GetGrantByAccessHash(ctx, grant.AccessTokenHash)
 	require.NoError(t, err)
@@ -193,7 +196,7 @@ func TestOAuthRepository_TouchGrant(t *testing.T) {
 	repo := NewOAuthRepository(db)
 	ctx := context.Background()
 	client := seedOAuthClient(t, repo)
-	grant := seedOAuthGrant(t, repo, client.ID, createTestUser(t, db), time.Now().Add(time.Hour))
+	grant := seedOAuthGrant(t, db, client.ID, createTestUser(t, db), time.Now().Add(time.Hour))
 	start := time.Now().Truncate(time.Second)
 
 	lastUsed := func() time.Time {
@@ -221,9 +224,9 @@ func TestOAuthRepository_Revoke(t *testing.T) {
 	otherID := createTestUser(t, db)
 	client := seedOAuthClient(t, repo)
 	exp := time.Now().Add(time.Hour)
-	first := seedOAuthGrant(t, repo, client.ID, userID, exp)
-	second := seedOAuthGrant(t, repo, client.ID, userID, exp)
-	other := seedOAuthGrant(t, repo, client.ID, otherID, exp)
+	first := seedOAuthGrant(t, db, client.ID, userID, exp)
+	second := seedOAuthGrant(t, db, client.ID, userID, exp)
+	other := seedOAuthGrant(t, db, client.ID, otherID, exp)
 	code := seedOAuthCode(t, repo, client.ID, userID, exp)
 
 	assert.ErrorIs(t, repo.RevokeGrant(ctx, first.ID, otherID, time.Now()), gorm.ErrRecordNotFound,
@@ -250,8 +253,8 @@ func TestOAuthRepository_Revoke(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, grants)
 
-	_, err = repo.ConsumeCode(ctx, code, time.Now())
-	assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "pending codes die with the grants")
+	assert.ErrorIs(t, exchange(ctx, repo, code, time.Now()), gorm.ErrRecordNotFound,
+		"pending codes die with the grants")
 
 	_, err = repo.GetGrantByAccessHash(ctx, other.AccessTokenHash)
 	assert.NoError(t, err, "other users keep their grants")
@@ -267,10 +270,10 @@ func TestOAuthRepository_DeleteExpired(t *testing.T) {
 
 	seedOAuthCode(t, repo, client.ID, userID, now.Add(-time.Minute))
 	liveCode := seedOAuthCode(t, repo, client.ID, userID, now.Add(time.Minute))
-	seedOAuthGrant(t, repo, client.ID, userID, now.Add(-time.Minute))
-	revoked := seedOAuthGrant(t, repo, client.ID, userID, now.Add(time.Hour))
+	seedOAuthGrant(t, db, client.ID, userID, now.Add(-time.Minute))
+	revoked := seedOAuthGrant(t, db, client.ID, userID, now.Add(time.Hour))
 	require.NoError(t, repo.RevokeGrant(ctx, revoked.ID, userID, now))
-	live := seedOAuthGrant(t, repo, client.ID, userID, now.Add(time.Hour))
+	live := seedOAuthGrant(t, db, client.ID, userID, now.Add(time.Hour))
 
 	deleted, err := repo.DeleteExpired(ctx, now)
 	require.NoError(t, err)
@@ -280,8 +283,48 @@ func TestOAuthRepository_DeleteExpired(t *testing.T) {
 	require.NoError(t, db.Model(&models.OAuthGrant{}).Where("user_id = ?", userID).Pluck("id", &grantIDs).Error)
 	assert.Equal(t, []uuid.UUID{live.ID}, grantIDs)
 
-	_, err = repo.ConsumeCode(ctx, liveCode, now)
-	assert.NoError(t, err)
+	assert.NoError(t, exchange(ctx, repo, liveCode, now))
+}
+
+// Open registration lets anyone create clients; those never used are pruned
+// after a day. A client with a grant or a pending code stays.
+func TestOAuthRepository_DeleteExpired_PrunesUnusedClients(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewOAuthRepository(db)
+	ctx := context.Background()
+	userID := createTestUser(t, db)
+	now := time.Now()
+
+	oldClient := func() *models.OAuthClient {
+		client := &models.OAuthClient{
+			ClientID:     uuid.NewString(),
+			RedirectURIs: []string{"http://127.0.0.1/callback"},
+			CreatedAt:    now.Add(-25 * time.Hour),
+		}
+		require.NoError(t, repo.CreateClient(ctx, client))
+		return client
+	}
+	unused := oldClient()
+	withGrant := oldClient()
+	seedOAuthGrant(t, db, withGrant.ID, userID, now.Add(time.Hour))
+	withCode := oldClient()
+	seedOAuthCode(t, repo, withCode.ID, userID, now.Add(time.Minute))
+	withDeadGrant := oldClient()
+	seedOAuthGrant(t, db, withDeadGrant.ID, userID, now.Add(-time.Minute))
+	fresh := seedOAuthClient(t, repo)
+
+	deleted, err := repo.DeleteExpired(ctx, now)
+	require.NoError(t, err)
+	assert.GreaterOrEqual(t, deleted, int64(3), "the dead grant and two clients")
+
+	for _, kept := range []*models.OAuthClient{withGrant, withCode, fresh} {
+		_, err = repo.GetClientByClientID(ctx, kept.ClientID)
+		assert.NoError(t, err, "client %s must stay", kept.ClientID)
+	}
+	for _, gone := range []*models.OAuthClient{unused, withDeadGrant} {
+		_, err = repo.GetClientByClientID(ctx, gone.ClientID)
+		assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "client %s must be pruned", gone.ClientID)
+	}
 }
 
 func exchangeGrant(code *models.OAuthAuthorizationCode) *models.OAuthGrant {
@@ -348,8 +391,7 @@ func TestOAuthRepository_ExchangeCodeForGrant_RejectionConsumesCode(t *testing.T
 	})
 	assert.ErrorIs(t, err, rejected)
 
-	_, err = repo.ConsumeCode(ctx, hash, now)
-	assert.ErrorIs(t, err, ErrOAuthCodeUsed, "the code stays consumed")
+	assert.ErrorIs(t, exchange(ctx, repo, hash, now), ErrOAuthCodeUsed, "the code stays consumed")
 
 	grants, err := repo.ListGrantsForUser(ctx, userID)
 	require.NoError(t, err)

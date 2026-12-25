@@ -15,6 +15,10 @@ import (
 // oauthTouchInterval throttles last_used_at writes.
 const oauthTouchInterval = 60 * time.Second
 
+// oauthUnusedClientTTL is how long a registered client may exist without a
+// grant or a pending code before DeleteExpired removes it.
+const oauthUnusedClientTTL = 24 * time.Hour
+
 // ErrOAuthCodeUsed reports a replayed authorization code. The caller must then
 // revoke what was issued from it with RevokeGrantByCodeHash (OAuth 2.1).
 var ErrOAuthCodeUsed = errors.New("oauth authorization code already used")
@@ -30,23 +34,19 @@ type OAuthRepository interface {
 	GetClientByClientID(ctx context.Context, clientID string) (*models.OAuthClient, error)
 
 	CreateCode(ctx context.Context, code *models.OAuthAuthorizationCode) error
-	// ConsumeCode marks an unused, unexpired code as used and returns it, at most
-	// once across all replicas. A code that was already used returns
-	// ErrOAuthCodeUsed, also after its expiry until DeleteExpired removes it;
-	// unknown and unused expired codes return gorm.ErrRecordNotFound.
-	ConsumeCode(ctx context.Context, codeHash string, now time.Time) (*models.OAuthAuthorizationCode, error)
-	// ExchangeCodeForGrant consumes a code like ConsumeCode and stores the grant
-	// that build returns, in one transaction. A concurrent exchange of the same
+	// ExchangeCodeForGrant marks an unused, unexpired code as used, at most once
+	// across all replicas, and stores the grant that build returns, in one
+	// transaction. A code that was already used returns ErrOAuthCodeUsed, also
+	// after its expiry until DeleteExpired removes it; unknown and unused expired
+	// codes return gorm.ErrRecordNotFound. A concurrent exchange of the same
 	// code waits for the row lock and then gets ErrOAuthCodeUsed, so the grant is
 	// committed before any replay can try to revoke it. If build returns an
 	// error, the code stays consumed, no grant is stored and that error is
-	// returned unchanged.
+	// returned unchanged. The caller sets the grant's AuthorizedAt to the code's
+	// CreatedAt and AuthorizationCodeHash to the code's hash.
 	ExchangeCodeForGrant(ctx context.Context, codeHash string, now time.Time,
 		build func(code *models.OAuthAuthorizationCode) (*models.OAuthGrant, error)) (*models.OAuthGrant, error)
 
-	// CreateGrant stores a grant. The caller sets AuthorizedAt to the code's
-	// CreatedAt and AuthorizationCodeHash to the code's hash.
-	CreateGrant(ctx context.Context, grant *models.OAuthGrant) error
 	GetGrantByAccessHash(ctx context.Context, hash string) (*models.OAuthGrant, error)
 	GetGrantByRefreshHash(ctx context.Context, hash string) (*models.OAuthGrant, error)
 	GetGrantByPreviousRefreshHash(ctx context.Context, hash string) (*models.OAuthGrant, error)
@@ -66,8 +66,9 @@ type OAuthRepository interface {
 	// RevokeAllForUser revokes all grants of the user and deletes their pending codes.
 	RevokeAllForUser(ctx context.Context, userID uuid.UUID, now time.Time) error
 
-	// DeleteExpired removes expired codes and grants that are revoked or past
-	// their refresh expiry, returning the number of rows deleted.
+	// DeleteExpired removes expired codes, grants that are revoked or past
+	// their refresh expiry, and clients older than 24 hours that have neither a
+	// grant nor a code left, returning the number of rows deleted.
 	DeleteExpired(ctx context.Context, now time.Time) (int64, error)
 }
 
@@ -98,11 +99,6 @@ func (r *oauthRepository) GetClientByClientID(ctx context.Context, clientID stri
 // CreateCode stores a new authorization code.
 func (r *oauthRepository) CreateCode(ctx context.Context, code *models.OAuthAuthorizationCode) error {
 	return r.db.WithContext(ctx).Create(code).Error
-}
-
-// ConsumeCode atomically claims a code; the database decides the winner.
-func (r *oauthRepository) ConsumeCode(ctx context.Context, codeHash string, now time.Time) (*models.OAuthAuthorizationCode, error) {
-	return consumeCode(r.db.WithContext(ctx), codeHash, now)
 }
 
 // ExchangeCodeForGrant claims the code and stores the grant in one transaction.
@@ -165,11 +161,6 @@ func codeRejection(db *gorm.DB, codeHash string) error {
 	default:
 		return gorm.ErrRecordNotFound
 	}
-}
-
-// CreateGrant stores a new grant.
-func (r *oauthRepository) CreateGrant(ctx context.Context, grant *models.OAuthGrant) error {
-	return r.db.WithContext(ctx).Create(grant).Error
 }
 
 // GetGrantByAccessHash retrieves a non-revoked grant by its access token hash.
@@ -274,7 +265,8 @@ func (r *oauthRepository) RevokeAllForUser(ctx context.Context, userID uuid.UUID
 	})
 }
 
-// DeleteExpired removes dead codes and grants.
+// DeleteExpired removes dead codes and grants, then the clients they leave
+// unused, so open registration cannot grow oauth_clients without bound.
 func (r *oauthRepository) DeleteExpired(ctx context.Context, now time.Time) (int64, error) {
 	var deleted int64
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -283,8 +275,16 @@ func (r *oauthRepository) DeleteExpired(ctx context.Context, now time.Time) (int
 			return codes.Error
 		}
 		grants := tx.Where("refresh_expires_at <= ? OR revoked_at IS NOT NULL", now).Delete(&models.OAuthGrant{})
-		deleted = codes.RowsAffected + grants.RowsAffected
-		return grants.Error
+		if grants.Error != nil {
+			return grants.Error
+		}
+		clients := tx.Where("created_at <= ?"+
+			" AND NOT EXISTS (SELECT 1 FROM oauth_grants WHERE oauth_grants.client_id = oauth_clients.id)"+
+			" AND NOT EXISTS (SELECT 1 FROM oauth_authorization_codes WHERE oauth_authorization_codes.client_id = oauth_clients.id)",
+			now.Add(-oauthUnusedClientTTL)).
+			Delete(&models.OAuthClient{})
+		deleted = codes.RowsAffected + grants.RowsAffected + clients.RowsAffected
+		return clients.Error
 	})
 	if err != nil {
 		return 0, err
