@@ -1559,17 +1559,21 @@ that production has no use for, so the route lives behind the same
 
 ### 14. MCP Endpoint & OAuth Server
 
-Off by default (`ENABLE_MCP=true`, requires `FRONTEND_URL`). AI agents work with a user's cards over the
-Model Context Protocol (Streamable HTTP, stateless). The design covers cards only.
+Off by default (`ENABLE_MCP=true`, requires `FRONTEND_URL` as an origin without path). AI agents work with a
+user's cards over the Model Context Protocol (Streamable HTTP, stateless). The design covers cards only.
 
 **OAuth 2.1 authorization server** (in savvy itself, independent of the OIDC login):
 
-- Public clients only, registered dynamically (RFC 7591); redirect URIs use `https` or loopback `http`
+- Public clients only, registered dynamically (RFC 7591); redirect URIs use `https` or loopback `http`.
+  An `http` redirect URI on `127.0.0.1` or `[::1]` matches with any port (RFC 8252 §7.3); `localhost` and all
+  other URIs match exactly
 - Authorization code with PKCE `S256`; opaque tokens, stored as SHA-256 hashes
 - Scopes `cards:read` and `cards:write` (includes read); the user picks the access on the consent page
 - Lifetimes: code 10 min, access token 1 h, refresh token 30 days (sliding)
 - Refresh tokens rotate; reusing the immediately previous refresh token or a redeemed code revokes the grant.
-  An older refresh token only gets `invalid_grant`
+  An older refresh token only gets `invalid_grant`. Two processes that share one refresh token and refresh
+  concurrently get the grant revoked, so each agent process needs its own client registration or must serialize
+  its refreshes
 - No consent while an admin impersonates a user
 
 **Endpoints**:
@@ -1598,10 +1602,12 @@ permissions, `has_notes`. Card number and notes never leave savvy via MCP, also 
 - `create_card`: 10 calls per hour and user, rejected calls included (counted in the database)
 - Request body 64 KiB, JSON-RPC batches refused
 - Global per-IP rate limit, plus the per-user limiter of the session API
-- Auth rate limit on register, authorize, token and consent decision
+- Auth rate limit on register, authorize, token and consent decision; register also 10 per hour and IP
+  (burst 3, `RATE_LIMIT_OAUTH_REGISTER_RATE`/`_BURST`)
 
 **Revocation**: password change or reset, account deletion, "Disconnect" under Connected clients on `/security`.
-An hourly job removes expired codes, dead grants and old tool calls.
+An hourly job removes expired codes, dead grants, clients without grant or code 24 hours after registration and
+old tool calls.
 
 **Files**:
 
