@@ -42,6 +42,7 @@ deployment small without forking.
 | Optional (auth) | Self-registration               | `ENABLE_REGISTRATION`     | on      |
 | Optional (auth) | Two-factor (TOTP)               | `ENABLE_2FA`              | off     |
 | Optional        | Expiry reminders                | `ENABLE_EXPIRY_REMINDERS` | on      |
+| Optional        | AI agent access (MCP)           | `ENABLE_MCP`              | off     |
 
 > Defaults reflect `internal/config/config.go`. At least one auth method
 > (`ENABLE_LOCAL_LOGIN` or OAuth) must stay enabled — the config validates this.
@@ -262,9 +263,29 @@ opt-in per instance. See [Feature Toggles in AGENTS.md](AGENTS.md) and
   - `ENABLE_REGISTRATION` - Enable/disable user self-registration
   - `ENABLE_2FA` - Enable/disable two-factor authentication
   - `ENABLE_EXPIRY_REMINDERS` - Enable/disable automatic expiry reminders
+  - `ENABLE_MCP` - Enable/disable access for AI agents over MCP
 - Runtime configuration via `/api/v1/config` endpoint
 - Client-side feature detection (SvelteKit reads config on startup)
 - Middleware-based feature enforcement
+
+### AI Agent Access (MCP)
+
+Connect an AI agent (for example Hermes, or any other MCP client) to your loyalty cards. Off by default.
+
+1. Set `ENABLE_MCP=true` and `FRONTEND_URL` to the public URL of your instance, then restart savvy.
+   If `OAUTH_SUCCESS_URL` is set, it takes precedence over `FRONTEND_URL`.
+2. Point the MCP client at `<FRONTEND_URL>/mcp`. The client needs Streamable HTTP and OAuth with dynamic
+   client registration and PKCE, with an `https` or loopback redirect URI.
+3. The client opens your browser. Log in to savvy, choose **Read only** («Nur lesen») or **Read and edit**
+   («Lesen und bearbeiten») and allow the access.
+4. To disconnect a client, open **Security** (`/security`) and use **Disconnect** under **Connected clients**.
+   Changing or resetting your password disconnects all clients.
+
+An agent can list and view your own and shared cards and, with **Read and edit**, create and change them.
+It cannot delete or share cards, and it never receives card numbers or notes. A card number the agent
+enters for a new card is stored but not returned.
+
+The bundled Helm chart does not set `ENABLE_MCP` yet.
 
 ### Audit Logging
 
@@ -429,9 +450,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed package structure and archit
 
 ## Database
 
-The application uses **PostgreSQL** with 19 tables for users, merchants, cards, vouchers,
+The application uses **PostgreSQL** with 21 tables for users, merchants, cards, vouchers,
 gift cards, sharing, favorites, notifications, audit logs, 2FA, email tokens, push subscriptions,
-expiry reminders, and server-side sessions.
+expiry reminders, server-side sessions, and AI agent access (OAuth and MCP).
 
 **For detailed database schema, ERD diagram, and table descriptions, see:**
 

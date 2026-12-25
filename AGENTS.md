@@ -123,7 +123,7 @@ internal/setup/                       # Server Setup (Layered Architecture)
   ├── routes.go                      # Route Registration
   └── server.go                      # Echo Configuration
 
-internal/handlers/api/                # JSON API Handlers (20 files)
+internal/handlers/api/                # JSON API Handlers (21 files)
   ├── admin.go                       # Admin Operations
   ├── auth.go                        # Authentication
   ├── batch.go                       # Batch Delete/Share/Transfer/Export
@@ -138,6 +138,7 @@ internal/handlers/api/                # JSON API Handlers (20 files)
   ├── mappers.go                     # Model ↔ DTO Mapping
   ├── merchants.go                   # Merchant Management
   ├── notifications.go               # Notifications API
+  ├── oauth_grants.go                # OAuth consent + connected clients API
   ├── profile.go                     # Profile Management
   ├── push.go                        # Web Push API
   ├── sessions.go                    # Session Management API
@@ -152,11 +153,19 @@ internal/handlers/shares/             # Share Handler Abstraction
 
 internal/handlers/                    # Other Handlers
   ├── health.go                      # Health Checks
-  ├── oauth.go                       # OAuth/OIDC
+  ├── oauth.go                       # OAuth/OIDC (login as client)
+  ├── oauth_server.go                # OAuth 2.1 server for MCP clients
   └── spa.go                         # SvelteKit SPA Fallback
 
-internal/services/                    # Business Logic (23 files)
+internal/mcp/                         # MCP endpoint for AI agents
+  ├── server.go                      # Bearer auth, request limits
+  └── tools.go                       # Card tools and output allow-list
+
+internal/services/                    # Business Logic (26 files)
   ├── card_service.go                # Card business logic
+  ├── card_usecases.go               # Card use cases shared by REST and MCP
+  ├── card_errors.go                 # Typed card errors
+  ├── oauth_service.go               # OAuth authorization server
   ├── voucher_service.go             # Voucher business logic
   ├── gift_card_service.go           # Gift Card business logic
   ├── favorite_service.go            # Favorites logic
@@ -185,7 +194,7 @@ internal/email/                       # Email Templates & Service
   └── templates/                     # HTML Email Templates
       └── expiry_reminder.html       # Expiry Reminder Template
 
-internal/repository/                  # Data Access (32 files, interface + impl pattern)
+internal/repository/                  # Data Access (34 files, interface + impl pattern)
   ├── base_repository.go             # Base repository helpers
   ├── pagination.go                  # Pagination utilities
   ├── card_repository.go             # Card interface
@@ -203,6 +212,8 @@ internal/repository/                  # Data Access (32 files, interface + impl 
   ├── merchant_repository.go         # Merchant interface
   ├── merchant_repository_impl.go    # Merchant queries
   ├── notification_repository.go     # Notification interface + impl
+  ├── oauth_repository.go            # OAuth clients, codes, grants
+  ├── mcp_tool_call_repository.go    # MCP tool call rate limit
   ├── session_repository.go          # Session CRUD + bulk revocation
   ├── email_token_repository.go      # Email token interface + impl
   ├── push_subscription_repository.go # Push subscription interface + impl
@@ -228,6 +239,8 @@ internal/models/                      # GORM Models (22+ files)
   ├── notification.go                # Notifications
   ├── email_token.go                 # Email Verification & Password Reset Tokens
   ├── push_subscription.go           # Web Push Subscriptions
+  ├── oauth.go                       # OAuth clients, codes, grants
+  ├── mcp_tool_call.go               # MCP tool call log
   ├── expiry_reminder.go             # Expiry Reminder Tracking
   ├── batch.go                       # Batch Operation DTOs
   ├── card.go + voucher.go + gift_card.go
@@ -265,6 +278,7 @@ client/                               # SvelteKit Frontend
   │   ├── profile/                   # Profile Settings
   │   ├── security/                  # Security (Password, 2FA, Sessions)
   │   ├── notifications/             # Notifications List & Preferences
+  │   ├── connect/                   # OAuth consent page for MCP clients
   │   ├── settings/                  # Settings Hub (redirects)
   │   ├── login/2fa/                 # 2FA Challenge Page
   │   ├── verify-email/              # Email Verification
@@ -284,6 +298,7 @@ client/                               # SvelteKit Frontend
   │   ├── components/                # Reusable Components
   │   │   ├── TwoFactorSettings.svelte  # 2FA Management
   │   │   ├── ImportDialog.svelte    # Data Import Dialog
+  │   │   ├── settings/ConnectedClients.svelte # Connected MCP clients
   │   │   ├── BatchPanel.svelte      # Batch Operations Panel
   │   │   ├── MerchantFilters.svelte # Merchant overview filter panel
   │   │   ├── TypeFilterButtons.svelte # Resource type filter buttons
@@ -316,7 +331,7 @@ client/                               # SvelteKit Frontend
 
 ### 3. Feature Toggles
 
-The system supports **7 Feature Toggles** via Environment Variables:
+The system supports **8 Feature Toggles** via Environment Variables:
 
 ```bash
 # Resource Toggles
@@ -331,6 +346,9 @@ ENABLE_2FA=false                     # Two-Factor Authentication (TOTP)
 
 # Notification Toggles
 ENABLE_EXPIRY_REMINDERS=true         # Automatic expiry reminders
+
+# Integration Toggles
+ENABLE_MCP=false                     # MCP endpoint + OAuth server for AI agents (requires FRONTEND_URL)
 ```
 
 **Implementation**:
@@ -361,7 +379,7 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
 
 ### Database Schema
 
-**19 Tables** (embedded in [internal/migrations/migrations.go](internal/migrations/migrations.go)):
+**21 Tables** (embedded in [internal/migrations/migrations.go](internal/migrations/migrations.go)):
 
 **Core Tables (initSchema):**
 
@@ -381,6 +399,10 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
 11. `push_subscriptions` - **Web Push** API subscriptions (VAPID)
 12. `expiry_reminder_sents` - Tracks sent **Expiry Reminders** (prevents duplicates)
 13. `sessions` - **Server-side Sessions** (SHA-256 hashed tokens, IP/UA tracking)
+14. `oauth_clients` - Dynamically registered **MCP clients** (public, no secret)
+15. `oauth_authorization_codes` - Single-use authorization codes (hashed, PKCE challenge)
+16. `oauth_grants` - **Agent access** per user and client (hashed access/refresh tokens)
+17. `mcp_tool_calls` - Call log behind the `create_card` rate limit
 
 **Special Features**:
 
@@ -948,6 +970,10 @@ ENABLE_GIFT_CARDS=true
 ENABLE_LOCAL_LOGIN=true
 ENABLE_REGISTRATION=true
 
+# MCP endpoint for AI agents (optional)
+ENABLE_MCP=false              # Requires FRONTEND_URL (or OAUTH_SUCCESS_URL), used as OAuth issuer
+FRONTEND_URL=https://savvy.example.com  # Public URL of savvy
+
 # Two-Factor Authentication (optional)
 ENABLE_2FA=false              # Enable TOTP-based 2FA
 TOTP_ISSUER=Savvy             # Issuer name shown in authenticator apps
@@ -1365,7 +1391,7 @@ per-channel category (`EmailRemindersEnabled` or
 2. Remove user preferences (favorites, notifications)
 3. Remove outgoing shares (OF user's resources)
 4. Delete owned resources (cards, vouchers, gift cards)
-5. Remove auth data (email tokens, push subscriptions, TOTP)
+5. Remove auth data (email tokens, push subscriptions, TOTP, OAuth grants and codes, MCP tool calls)
 6. Create audit log entry + nullify user references in audit logs
 7. Nullify transaction references
 8. Hard DELETE user record (unscoped)
@@ -1530,6 +1556,63 @@ that production has no use for, so the route lives behind the same
 - General API info: [internal/setup/routes.go](internal/setup/routes.go) (annotations on `RegisterRoutes`)
 - Annotated handlers: [internal/handlers/api/cards.go](internal/handlers/api/cards.go)
 - UI registration: [internal/setup/openapi_docs_dev.go](internal/setup/openapi_docs_dev.go) / [internal/setup/openapi_docs_prod.go](internal/setup/openapi_docs_prod.go)
+
+### 14. MCP Endpoint & OAuth Server
+
+Off by default (`ENABLE_MCP=true`, requires `FRONTEND_URL`). AI agents work with a user's cards over the
+Model Context Protocol (Streamable HTTP, stateless). The design covers cards only.
+
+**OAuth 2.1 authorization server** (in savvy itself, independent of the OIDC login):
+
+- Public clients only, registered dynamically (RFC 7591); redirect URIs use `https` or loopback `http`
+- Authorization code with PKCE `S256`; opaque tokens, stored as SHA-256 hashes
+- Scopes `cards:read` and `cards:write` (includes read); the user picks the access on the consent page
+- Lifetimes: code 10 min, access token 1 h, refresh token 30 days (sliding)
+- Refresh tokens rotate; reusing a rotated token or a redeemed code revokes the grant
+- No consent while an admin impersonates a user
+
+**Endpoints**:
+
+- `GET /.well-known/oauth-authorization-server`, `GET /.well-known/oauth-protected-resource[/mcp]`
+- `POST /oauth/register`, `GET /oauth/authorize`, `POST /oauth/token`
+- `POST|GET|DELETE /mcp` — bearer token only, no session or CSRF
+- `/connect` — SPA consent page
+- `GET /api/v1/oauth/authorize/info`, `POST /api/v1/oauth/authorize/decision`
+- `GET /api/v1/oauth/grants`, `DELETE /api/v1/oauth/grants/:id`
+
+**Tools** (none with `ENABLE_CARDS=false`):
+
+| Tool          | Scope         | Notes                                                |
+| ------------- | ------------- | ---------------------------------------------------- |
+| `list_cards`  | `cards:read`  | Own and shared cards                                 |
+| `get_card`    | `cards:read`  | One card                                             |
+| `create_card` | `cards:write` | May create the merchant                              |
+| `update_card` | `cards:write` | Merchant (existing only), program, status; no delete |
+
+Output is an allow-list (`CardOutput` in `internal/mcp/tools.go`): ID, merchant, program, status, owner name,
+permissions, `has_notes`. Card number and notes never leave savvy via MCP, also not in errors or logs.
+
+**Limits**:
+
+- `create_card`: 10 calls per hour and user, rejected calls included (counted in the database)
+- Request body 64 KiB, JSON-RPC batches refused
+- Global per-IP rate limit, plus the per-user limiter of the session API
+- Auth rate limit on register, authorize, token and consent decision
+
+**Revocation**: password change or reset, account deletion, "Disconnect" under Connected clients on `/security`.
+An hourly job removes expired codes, dead grants and old tool calls.
+
+**Files**:
+
+- MCP: [internal/mcp/server.go](internal/mcp/server.go), [internal/mcp/tools.go](internal/mcp/tools.go)
+- Service: [internal/services/oauth_service.go](internal/services/oauth_service.go)
+- Repositories: [internal/repository/oauth_repository.go](internal/repository/oauth_repository.go),
+  [internal/repository/mcp_tool_call_repository.go](internal/repository/mcp_tool_call_repository.go)
+- Handlers: [internal/handlers/oauth_server.go](internal/handlers/oauth_server.go),
+  [internal/handlers/api/oauth_grants.go](internal/handlers/api/oauth_grants.go)
+- Routes: [internal/setup/routes.go](internal/setup/routes.go)
+- Frontend: [client/src/routes/connect/+page.svelte](client/src/routes/connect/+page.svelte),
+  [client/src/lib/components/settings/ConnectedClients.svelte](client/src/lib/components/settings/ConnectedClients.svelte)
 
 ---
 
