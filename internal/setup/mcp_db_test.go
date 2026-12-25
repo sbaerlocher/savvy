@@ -193,7 +193,7 @@ func TestMCPDB_RevocationAndPasswordChangeGive401(t *testing.T) {
 	require.NoError(t, s.oauth.RevokeAllForUser(ctx, user.ID))
 	resp := postMCP(t, s.url, revoked)
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
-	assert.Equal(t, wantMCPAuthHdr, resp.Header.Get("WWW-Authenticate"))
+	assert.Equal(t, wantMCPInvalidTokenHdr, resp.Header.Get("WWW-Authenticate"))
 
 	// A grant authorized before the password change is refused even if it was not revoked.
 	stale := s.token(t, user.ID, "cards:read")
@@ -202,7 +202,7 @@ func TestMCPDB_RevocationAndPasswordChangeGive401(t *testing.T) {
 		Update("password_changed_at", time.Now().Add(time.Second)).Error)
 	resp = postMCP(t, s.url, stale)
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
-	assert.Equal(t, wantMCPAuthHdr, resp.Header.Get("WWW-Authenticate"))
+	assert.Equal(t, wantMCPInvalidTokenHdr, resp.Header.Get("WWW-Authenticate"))
 }
 
 // Review Focus 8 against the database.

@@ -33,17 +33,18 @@ import (
 )
 
 const (
-	testIssuer      = "https://savvy.test"
-	wantMCPAuthHdr  = `Bearer resource_metadata="https://savvy.test/.well-known/oauth-protected-resource/mcp"`
-	secretNumber    = "4711-0815-SECRET"
-	secretNotes     = "PIN 9876 hidden note"
-	msgDuplicate    = "Diese Karte existiert bereits. Bitte in savvy prüfen."
-	msgRateLimited  = "Zu viele neue Karten in kurzer Zeit. Bitte später erneut versuchen."
-	readToken       = "read-token"
-	writeToken      = "write-token"
-	noScopeToken    = "no-scope-token"
-	mcpTestTimeout  = 10 * time.Second
-	createCardLimit = 10
+	testIssuer             = "https://savvy.test"
+	wantMCPAuthHdr         = `Bearer resource_metadata="https://savvy.test/.well-known/oauth-protected-resource/mcp"`
+	wantMCPInvalidTokenHdr = `Bearer error="invalid_token", resource_metadata="https://savvy.test/.well-known/oauth-protected-resource/mcp"`
+	secretNumber           = "4711-0815-SECRET"
+	secretNotes            = "PIN 9876 hidden note"
+	msgDuplicate           = "Diese Karte existiert bereits. Bitte in savvy prüfen."
+	msgRateLimited         = "Zu viele neue Karten in kurzer Zeit. Bitte später erneut versuchen."
+	readToken              = "read-token"
+	writeToken             = "write-token"
+	noScopeToken           = "no-scope-token"
+	mcpTestTimeout         = 10 * time.Second
+	createCardLimit        = 10
 )
 
 // recordingTransport adds the bearer token and keeps every response (headers
@@ -268,12 +269,16 @@ func TestMCP_UnauthorizedAnnouncesResourceMetadata(t *testing.T) {
 	s.oauth.EXPECT().VerifyAccessToken(mock.Anything, "bad-token").
 		Return(nil, errors.Join(services.ErrOAuthInvalidToken, errors.New("revoked"))).Once()
 
-	for name, token := range map[string]string{"no token": "", "bad token": "bad-token"} {
+	// RFC 6750 section 3.1: only a request that carried a token gets an error code.
+	for name, tc := range map[string]struct{ token, header string }{
+		"no token":  {"", wantMCPAuthHdr},
+		"bad token": {"bad-token", wantMCPInvalidTokenHdr},
+	} {
 		t.Run(name, func(t *testing.T) {
-			resp := postMCP(t, s.url, token)
+			resp := postMCP(t, s.url, tc.token)
 
 			assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
-			assert.Equal(t, wantMCPAuthHdr, resp.Header.Get("WWW-Authenticate"))
+			assert.Equal(t, tc.header, resp.Header.Get("WWW-Authenticate"))
 		})
 	}
 }
