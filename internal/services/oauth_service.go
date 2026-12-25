@@ -337,10 +337,49 @@ func (s *OAuthService) authorizeClient(ctx context.Context, p AuthorizeParams) (
 	if p.RedirectURI == "" {
 		return nil, &AuthorizeError{Code: OAuthErrInvalidRequest, Description: "redirect_uri is required"}
 	}
-	if !slices.Contains(client.RedirectURIs, p.RedirectURI) {
+	if !redirectURIRegistered(client.RedirectURIs, p.RedirectURI) {
 		return nil, &AuthorizeError{Code: OAuthErrInvalidRequest, Description: "redirect_uri is not registered for this client"}
 	}
 	return client, nil
+}
+
+// redirectURIRegistered reports whether requested is one of the registered
+// redirect URIs. The match is exact, except that an http URI on 127.0.0.1 or
+// [::1] matches with any port (RFC 8252 §7.3): native clients bind an
+// ephemeral port per request. localhost keeps the exact match.
+func redirectURIRegistered(registered []string, requested string) bool {
+	if slices.Contains(registered, requested) {
+		return true
+	}
+	req, ok := loopbackRedirectURI(requested)
+	if !ok {
+		return false
+	}
+	for _, raw := range registered {
+		reg, ok := loopbackRedirectURI(raw)
+		if ok && reg.Hostname() == req.Hostname() && reg.EscapedPath() == req.EscapedPath() &&
+			reg.RawQuery == req.RawQuery && reg.ForceQuery == req.ForceQuery {
+			return true
+		}
+	}
+	return false
+}
+
+// loopbackRedirectURI parses raw if it is an http URI on a loopback IP literal
+// without user info or fragment.
+func loopbackRedirectURI(raw string) (*url.URL, bool) {
+	if strings.Contains(raw, "#") {
+		return nil, false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" || u.Opaque != "" || u.User != nil {
+		return nil, false
+	}
+	switch u.Hostname() {
+	case "127.0.0.1", "::1":
+		return u, true
+	}
+	return nil, false
 }
 
 func redirectableErr(code, description string) *AuthorizeError {
@@ -400,6 +439,8 @@ func (s *OAuthService) ExchangeCode(ctx context.Context, clientID, code, redirec
 	codeHash := hashToken(code)
 	var tokens *TokenResponse
 	grant, err := s.repo.ExchangeCodeForGrant(ctx, codeHash, now, func(c *models.OAuthAuthorizationCode) (*models.OAuthGrant, error) {
+		// redirect_uri must equal the one of the authorization request exactly,
+		// also on loopback where the registered list matches any port.
 		if c.OAuthClientID != client.ID || c.RedirectURI != redirectURI || !verifyPKCE(codeVerifier, c.CodeChallenge) {
 			return nil, oauthErr(OAuthErrInvalidGrant, "invalid authorization code")
 		}

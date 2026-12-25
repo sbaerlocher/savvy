@@ -205,7 +205,14 @@ func TestOAuthService_ValidateAuthorize_NotRedirectSafe(t *testing.T) {
 		"missing redirect_uri": func(p *services.AuthorizeParams) { p.RedirectURI = "" },
 		"unregistered":         func(p *services.AuthorizeParams) { p.RedirectURI = "https://evil.example/cb" },
 		"prefix match":         func(p *services.AuthorizeParams) { p.RedirectURI = testRedirectURI + "/x" },
-		"other port":           func(p *services.AuthorizeParams) { p.RedirectURI = "http://127.0.0.1:1/callback" },
+		"loopback other path":  func(p *services.AuthorizeParams) { p.RedirectURI = "http://127.0.0.1:1/other" },
+		"loopback other query": func(p *services.AuthorizeParams) { p.RedirectURI = "http://127.0.0.1:1/callback?x=1" },
+		"loopback other host":  func(p *services.AuthorizeParams) { p.RedirectURI = "http://127.0.0.2:33418/callback" },
+		"localhost for IP":     func(p *services.AuthorizeParams) { p.RedirectURI = "http://localhost:33418/callback" },
+		"loopback https":       func(p *services.AuthorizeParams) { p.RedirectURI = "https://127.0.0.1:1/callback" },
+		"loopback userinfo":    func(p *services.AuthorizeParams) { p.RedirectURI = "http://u@127.0.0.1:1/callback" },
+		"loopback fragment":    func(p *services.AuthorizeParams) { p.RedirectURI = "http://127.0.0.1:1/callback#f" },
+		"https other port":     func(p *services.AuthorizeParams) { p.RedirectURI = "https://agent.example:8443/cb" },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -217,6 +224,44 @@ func TestOAuthService_ValidateAuthorize_NotRedirectSafe(t *testing.T) {
 			_, err := f.svc.ValidateAuthorize(context.Background(), p)
 			ae := authorizeErr(t, err)
 			assert.False(t, ae.RedirectSafe, "must not redirect to an unverified redirect_uri")
+		})
+	}
+}
+
+// Native clients bind an ephemeral port per request, so an http redirect_uri
+// on a loopback IP matches with any port (RFC 8252 §7.3). localhost and every
+// other URI keep the exact match.
+func TestOAuthService_ValidateAuthorize_LoopbackAnyPort(t *testing.T) {
+	cases := map[string]struct {
+		registered, requested string
+		ok                    bool
+	}{
+		"127.0.0.1 other port":  {"http://127.0.0.1:33418/callback", "http://127.0.0.1:50123/callback", true},
+		"127.0.0.1 added port":  {"http://127.0.0.1/callback", "http://127.0.0.1:50123/callback", true},
+		"[::1] other port":      {"http://[::1]:33418/callback?a=b", "http://[::1]:50123/callback?a=b", true},
+		"[::1] for 127.0.0.1":   {"http://127.0.0.1:33418/callback", "http://[::1]:33418/callback", false},
+		"localhost other port":  {"http://localhost:33418/callback", "http://localhost:50123/callback", false},
+		"localhost exact":       {"http://localhost:33418/callback", "http://localhost:33418/callback", true},
+		"https other port":      {"https://agent.example/cb", "https://agent.example:8443/cb", false},
+		"https loopback port":   {"https://127.0.0.1:33418/callback", "https://127.0.0.1:50123/callback", false},
+		"127.0.0.1 other path":  {"http://127.0.0.1:33418/callback", "http://127.0.0.1:50123/other", false},
+		"127.0.0.1 other query": {"http://127.0.0.1:33418/callback?a=b", "http://127.0.0.1:50123/callback?a=c", false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newOAuthFixture(t)
+			f.client.RedirectURIs = []string{tc.registered}
+			f.expectClient()
+			p := validParams(f)
+			p.RedirectURI = tc.requested
+
+			req, err := f.svc.ValidateAuthorize(context.Background(), p)
+			if !tc.ok {
+				assert.False(t, authorizeErr(t, err).RedirectSafe)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.requested, req.RedirectURI, "the code is bound to the requested URI")
 		})
 	}
 }
@@ -412,12 +457,13 @@ func TestOAuthService_ExchangeCode_RejectedAfterConsuming(t *testing.T) {
 		verifier, redirect string
 		mutate             func(c *models.OAuthAuthorizationCode)
 	}{
-		"wrong verifier":             {"wrong-verifier-wrong-verifier-wrong-verifier", testRedirectURI, nil},
-		"verifier equals challenge":  {testChallenge(), testRedirectURI, nil},
-		"verifier too short":         {"short", testRedirectURI, nil},
-		"redirect differs":           {testVerifier, "https://agent.example/cb", nil},
-		"code of another client":     {testVerifier, testRedirectURI, func(c *models.OAuthAuthorizationCode) { c.OAuthClientID = otherClient }},
-		"plain challenge registered": {testVerifier, testRedirectURI, func(c *models.OAuthAuthorizationCode) { c.CodeChallenge = testVerifier }},
+		"wrong verifier":               {"wrong-verifier-wrong-verifier-wrong-verifier", testRedirectURI, nil},
+		"verifier equals challenge":    {testChallenge(), testRedirectURI, nil},
+		"verifier too short":           {"short", testRedirectURI, nil},
+		"redirect differs":             {testVerifier, "https://agent.example/cb", nil},
+		"redirect other loopback port": {testVerifier, "http://127.0.0.1:1/callback", nil},
+		"code of another client":       {testVerifier, testRedirectURI, func(c *models.OAuthAuthorizationCode) { c.OAuthClientID = otherClient }},
+		"plain challenge registered":   {testVerifier, testRedirectURI, func(c *models.OAuthAuthorizationCode) { c.CodeChallenge = testVerifier }},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
