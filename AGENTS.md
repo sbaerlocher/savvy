@@ -1522,6 +1522,7 @@ that production has no use for, so the route lives behind the same
    `X-CSRF-Token` header parameter per mutating operation.
 2. Use `EchoWrapHandlerV3`, not `EchoWrapHandler` — the latter reads swag's v1
    registry, which a v2-generated spec never populates.
+
 **Files**:
 
 - just recipe: [justfile](justfile) (`openapi`)
