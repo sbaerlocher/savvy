@@ -123,6 +123,20 @@ func TestOAuthServer_Register_Success(t *testing.T) {
 	assert.NotContains(t, body, "client_secret")
 }
 
+func TestOAuthServer_Register_WithoutClientNameOmitsIt(t *testing.T) {
+	h, svc := newOAuthServerTest(t)
+	svc.EXPECT().RegisterClient(mock.Anything, mock.Anything).Return(&models.OAuthClient{
+		ClientID: "client-123", RedirectURIs: []string{"https://client.example/cb"},
+	}, nil)
+	c, rec := newOAuthRequest(http.MethodPost, "/oauth/register", echo.MIMEApplicationJSON,
+		`{"redirect_uris":["https://client.example/cb"]}`)
+
+	require.NoError(t, h.Register(c))
+
+	assert.Equal(t, http.StatusCreated, rec.Code)
+	assert.NotContains(t, decodeJSON(t, rec), "client_name")
+}
+
 func TestOAuthServer_Register_InvalidJSON(t *testing.T) {
 	h, _ := newOAuthServerTest(t)
 	c, rec := newOAuthRequest(http.MethodPost, "/oauth/register", echo.MIMEApplicationJSON, `{"redirect_uris":`)
@@ -203,7 +217,9 @@ func TestOAuthServer_Authorize_NotRedirectSafeError(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "redirect_uri is not registered")
 }
 
-func TestOAuthServer_Authorize_RedirectSafeError(t *testing.T) {
+// A redirect-safe error (verified client and redirect_uri) still gets the
+// error page: /oauth/authorize never redirects an error.
+func TestOAuthServer_Authorize_RedirectSafeErrorIsNotRedirected(t *testing.T) {
 	h, svc := newOAuthServerTest(t)
 	svc.EXPECT().ValidateAuthorize(mock.Anything, authorizeParams).
 		Return(nil, &services.AuthorizeError{Code: services.OAuthErrInvalidRequest, Description: "code_challenge is malformed", RedirectSafe: true})
@@ -212,17 +228,38 @@ func TestOAuthServer_Authorize_RedirectSafeError(t *testing.T) {
 
 	require.NoError(t, h.Authorize(c))
 
-	assert.Equal(t, http.StatusFound, rec.Code)
-	loc, err := url.Parse(rec.Header().Get(echo.HeaderLocation))
-	require.NoError(t, err)
-	assert.Equal(t, "https", loc.Scheme)
-	assert.Equal(t, "client.example", loc.Host)
-	assert.Equal(t, "/cb", loc.Path)
-	q := loc.Query()
-	assert.Equal(t, "1", q.Get("x"), "existing query of the redirect_uri is kept")
-	assert.Equal(t, "invalid_request", q.Get("error"))
-	assert.Equal(t, "code_challenge is malformed", q.Get("error_description"))
-	assert.Equal(t, "xyz", q.Get("state"))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Empty(t, rec.Header().Get(echo.HeaderLocation))
+	assert.Contains(t, rec.Body.String(), "code_challenge is malformed")
+}
+
+// Open redirect (RFC 9700 §4.11.2): registration is open, so an attacker
+// registers https://evil.example and sends a savvy link with a broken
+// parameter. savvy must answer with its own error page instead of sending the
+// victim to evil.example without a click.
+func TestOAuthServer_Authorize_OpenRedirectViaAttackerRegisteredClient(t *testing.T) {
+	h, svc := newOAuthServerTest(t)
+	attack := services.AuthorizeParams{
+		ResponseType:        "x",
+		ClientID:            "attacker-client",
+		RedirectURI:         "https://evil.example",
+		CodeChallenge:       "abc",
+		CodeChallengeMethod: "S256",
+	}
+	svc.EXPECT().ValidateAuthorize(mock.Anything, attack).
+		Return(nil, &services.AuthorizeError{Code: services.OAuthErrUnsupportedResponseType, Description: "response_type must be code", RedirectSafe: true})
+	query := url.Values{
+		"response_type": {attack.ResponseType}, "client_id": {attack.ClientID}, "redirect_uri": {attack.RedirectURI},
+		"code_challenge": {attack.CodeChallenge}, "code_challenge_method": {attack.CodeChallengeMethod},
+	}
+	c, rec := newOAuthRequest(http.MethodGet, "/oauth/authorize?"+query.Encode(), "", "")
+	c.Set("current_user", &models.User{})
+
+	require.NoError(t, h.Authorize(c))
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Empty(t, rec.Header().Get(echo.HeaderLocation))
+	assert.NotContains(t, rec.Body.String(), "evil.example")
 }
 
 func TestOAuthServer_Authorize_ValidRedirectsToConsent(t *testing.T) {

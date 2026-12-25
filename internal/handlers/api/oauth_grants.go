@@ -85,7 +85,7 @@ type OAuthGrantResponse struct {
 // GET /api/v1/oauth/authorize/info?<authorization request parameters>
 func (h *OAuthGrantsHandler) AuthorizeInfo(c *echo.Context) error {
 	if user, ok := c.Get("current_user").(*models.User); !ok || user == nil {
-		return unauthorized(c)
+		return oauthUnauthorized(c)
 	}
 
 	query := c.Request().URL.Query()
@@ -106,7 +106,7 @@ func (h *OAuthGrantsHandler) AuthorizeInfo(c *echo.Context) error {
 		}
 		slog.ErrorContext(c.Request().Context(), "oauth authorize info failed",
 			"client_id", logsafe.String(params.ClientID), "error", logsafe.Error(err))
-		return serverError(c, "Failed to load the authorization request")
+		return oauthServerError(c, "Failed to load the authorization request")
 	}
 
 	host := ""
@@ -119,7 +119,7 @@ func (h *OAuthGrantsHandler) AuthorizeInfo(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, OAuthAuthorizeInfoResponse{
-		ClientName:      clientDisplayName(c, req.ClientName),
+		ClientName:      oauthClientDisplayName(c, req.ClientName),
 		RedirectURIHost: host,
 		Scopes:          req.Scopes,
 		Access:          access,
@@ -133,9 +133,9 @@ func (h *OAuthGrantsHandler) AuthorizeInfo(c *echo.Context) error {
 func (h *OAuthGrantsHandler) Decision(c *echo.Context) error {
 	user, ok := c.Get("current_user").(*models.User)
 	if !ok || user == nil {
-		return unauthorized(c)
+		return oauthUnauthorized(c)
 	}
-	if isImpersonating(c) {
+	if oauthIsImpersonating(c) {
 		slog.WarnContext(c.Request().Context(), "oauth consent refused during impersonation", "user_id", user.ID)
 		return c.JSON(http.StatusForbidden, ErrorResponse{
 			Error:   "forbidden",
@@ -167,7 +167,7 @@ func (h *OAuthGrantsHandler) Decision(c *echo.Context) error {
 
 	if !body.Approve {
 		slog.InfoContext(ctx, "oauth consent denied", "user_id", user.ID, "client_id", req.ClientID)
-		return redirectTo(c, req.RedirectURI, map[string]string{
+		return oauthRedirectTo(c, req.RedirectURI, map[string]string{
 			"error":             services.OAuthErrAccessDenied,
 			"error_description": "The user denied access",
 			"state":             req.State,
@@ -195,7 +195,7 @@ func (h *OAuthGrantsHandler) Decision(c *echo.Context) error {
 		return h.decisionError(c, params, err)
 	}
 	slog.InfoContext(ctx, "oauth consent granted", "user_id", user.ID, "client_id", req.ClientID, "scope", scope)
-	return redirectTo(c, req.RedirectURI, map[string]string{"code": code, "state": req.State})
+	return oauthRedirectTo(c, req.RedirectURI, map[string]string{"code": code, "state": req.State})
 }
 
 // decisionError answers a failed validation or code issue: redirect-safe
@@ -205,12 +205,12 @@ func (h *OAuthGrantsHandler) decisionError(c *echo.Context, params services.Auth
 	if !errors.As(err, &aerr) {
 		slog.ErrorContext(c.Request().Context(), "oauth consent decision failed",
 			"client_id", logsafe.String(params.ClientID), "error", logsafe.Error(err))
-		return serverError(c, "Failed to process the authorization")
+		return oauthServerError(c, "Failed to process the authorization")
 	}
 	if !aerr.RedirectSafe {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: aerr.Code, Message: aerr.Description})
 	}
-	return redirectTo(c, params.RedirectURI, map[string]string{
+	return oauthRedirectTo(c, params.RedirectURI, map[string]string{
 		"error":             aerr.Code,
 		"error_description": aerr.Description,
 		"state":             params.State,
@@ -222,13 +222,13 @@ func (h *OAuthGrantsHandler) decisionError(c *echo.Context, params services.Auth
 func (h *OAuthGrantsHandler) ListGrants(c *echo.Context) error {
 	user, ok := c.Get("current_user").(*models.User)
 	if !ok || user == nil {
-		return unauthorized(c)
+		return oauthUnauthorized(c)
 	}
 
 	grants, err := h.oauthService.ListGrants(c.Request().Context(), user.ID)
 	if err != nil {
 		slog.ErrorContext(c.Request().Context(), "failed to list oauth grants", "user_id", user.ID, "error", logsafe.Error(err))
-		return serverError(c, "Failed to load connected clients")
+		return oauthServerError(c, "Failed to load connected clients")
 	}
 
 	out := make([]OAuthGrantResponse, 0, len(grants))
@@ -239,7 +239,7 @@ func (h *OAuthGrantsHandler) ListGrants(c *echo.Context) error {
 		}
 		out = append(out, OAuthGrantResponse{
 			ID:         g.ID.String(),
-			ClientName: clientDisplayName(c, g.ClientName),
+			ClientName: oauthClientDisplayName(c, g.ClientName),
 			Access:     access,
 			CreatedAt:  g.CreatedAt,
 			LastUsedAt: g.LastUsedAt,
@@ -253,7 +253,7 @@ func (h *OAuthGrantsHandler) ListGrants(c *echo.Context) error {
 func (h *OAuthGrantsHandler) RevokeGrant(c *echo.Context) error {
 	user, ok := c.Get("current_user").(*models.User)
 	if !ok || user == nil {
-		return unauthorized(c)
+		return oauthUnauthorized(c)
 	}
 	grantID, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -267,15 +267,15 @@ func (h *OAuthGrantsHandler) RevokeGrant(c *echo.Context) error {
 	if err != nil {
 		slog.ErrorContext(c.Request().Context(), "failed to revoke oauth grant",
 			"user_id", user.ID, "grant_id", grantID, "error", logsafe.Error(err))
-		return serverError(c, "Failed to disconnect the client")
+		return oauthServerError(c, "Failed to disconnect the client")
 	}
 	slog.InfoContext(c.Request().Context(), "oauth grant revoked", "user_id", user.ID, "grant_id", grantID)
 	return c.JSON(http.StatusOK, MessageResponse{Message: "Client disconnected"})
 }
 
-// isImpersonating reports an admin impersonation, from the flag the session
+// oauthIsImpersonating reports an admin impersonation, from the flag the session
 // middleware sets or from the session itself.
-func isImpersonating(c *echo.Context) bool {
+func oauthIsImpersonating(c *echo.Context) bool {
 	if v, ok := c.Get("is_impersonating").(bool); ok && v {
 		return true
 	}
@@ -286,17 +286,17 @@ func isImpersonating(c *echo.Context) bool {
 	return middleware.GetSessionImpersonatedBy(sess) != "" || middleware.GetSessionOriginalUserID(sess) != ""
 }
 
-// clientDisplayName falls back to a localized generic name for clients
+// oauthClientDisplayName falls back to a localized generic name for clients
 // registered without client_name.
-func clientDisplayName(c *echo.Context, name string) string {
+func oauthClientDisplayName(c *echo.Context, name string) string {
 	if name != "" {
 		return name
 	}
 	return i18n.T(c.Request().Context(), unnamedClientKey)
 }
 
-// redirectTo answers with the client's redirect_uri plus the response parameters.
-func redirectTo(c *echo.Context, redirectURI string, params map[string]string) error {
+// oauthRedirectTo answers with the client's redirect_uri plus the response parameters.
+func oauthRedirectTo(c *echo.Context, redirectURI string, params map[string]string) error {
 	target, err := services.AuthorizeResponseURL(redirectURI, params)
 	if err != nil {
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_request", Message: "redirect_uri is malformed"})
@@ -304,10 +304,10 @@ func redirectTo(c *echo.Context, redirectURI string, params map[string]string) e
 	return c.JSON(http.StatusOK, OAuthRedirectResponse{RedirectTo: target})
 }
 
-func unauthorized(c *echo.Context) error {
+func oauthUnauthorized(c *echo.Context) error {
 	return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "unauthorized", Message: "Not authenticated"})
 }
 
-func serverError(c *echo.Context, message string) error {
+func oauthServerError(c *echo.Context, message string) error {
 	return c.JSON(http.StatusInternalServerError, ErrorResponse{Error: "server_error", Message: message})
 }

@@ -83,8 +83,10 @@ func oauthErr(code, description string) *OAuthError {
 
 // AuthorizeError is an error of the authorization request. RedirectSafe is
 // false when client_id or redirect_uri could not be verified: the error must
-// then be shown to the user and never sent to the redirect_uri. Otherwise it
-// goes back to the client's redirect_uri with error, error_description and state.
+// then be shown to the user and never sent to the redirect_uri. Otherwise the
+// consent decision, after the user acted, may send it to the client's
+// redirect_uri with error, error_description and state. GET /oauth/authorize
+// never redirects an error (RFC 9700 §4.11.2).
 type AuthorizeError struct {
 	Code         string
 	Description  string

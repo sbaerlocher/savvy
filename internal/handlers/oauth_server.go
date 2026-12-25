@@ -86,7 +86,7 @@ type registerRequest struct {
 type registerResponse struct {
 	ClientID                string   `json:"client_id"`
 	ClientIDIssuedAt        int64    `json:"client_id_issued_at"`
-	ClientName              string   `json:"client_name"`
+	ClientName              string   `json:"client_name,omitempty"`
 	RedirectURIs            []string `json:"redirect_uris"`
 	GrantTypes              []string `json:"grant_types"`
 	ResponseTypes           []string `json:"response_types"`
@@ -135,6 +135,12 @@ func (h *OAuthServerHandler) Register(c *echo.Context) error {
 // Authorize is the authorization endpoint. Without a session it sends the user
 // to the login page and back here afterwards. A valid request continues on the
 // SPA consent page /connect with the same query.
+//
+// An invalid request is never redirected to the client, not even with a
+// verified redirect_uri: registration is open, so anyone can register a
+// redirect_uri and turn an error redirect into an open redirect without a
+// user click (RFC 9700 §4.11.2). Only the consent decision, after the user
+// acted, sends the browser to the client.
 // GET /oauth/authorize
 func (h *OAuthServerHandler) Authorize(c *echo.Context) error {
 	if user, ok := c.Get("current_user").(*models.User); !ok || user == nil {
@@ -144,8 +150,6 @@ func (h *OAuthServerHandler) Authorize(c *echo.Context) error {
 	query := c.Request().URL.Query()
 	for _, name := range oauthAuthorizeParamNames {
 		if len(query[name]) > 1 {
-			// client_id or redirect_uri may be the repeated one, so the
-			// redirect_uri can't be trusted: never redirect.
 			return c.String(http.StatusBadRequest, "Invalid authorization request: parameter "+name+" is repeated")
 		}
 	}
@@ -166,18 +170,7 @@ func (h *OAuthServerHandler) Authorize(c *echo.Context) error {
 				"client_id", logsafe.String(params.ClientID), "error", logsafe.Error(err))
 			return c.String(http.StatusInternalServerError, "Internal server error")
 		}
-		if !aerr.RedirectSafe {
-			return c.String(http.StatusBadRequest, "Invalid authorization request: "+aerr.Description)
-		}
-		target, uerr := services.AuthorizeResponseURL(params.RedirectURI, map[string]string{
-			"error":             aerr.Code,
-			"error_description": aerr.Description,
-			"state":             params.State,
-		})
-		if uerr != nil {
-			return c.String(http.StatusBadRequest, "Invalid authorization request: redirect_uri is malformed")
-		}
-		return c.Redirect(http.StatusFound, target)
+		return c.String(http.StatusBadRequest, "Invalid authorization request: "+aerr.Description)
 	}
 
 	return c.Redirect(http.StatusFound, "/connect?"+c.Request().URL.RawQuery)
