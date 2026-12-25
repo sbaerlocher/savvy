@@ -1737,4 +1737,13 @@ func TestImportService_ImportJSON_FailedRowsDoNotLogSecrets(t *testing.T) {
 	assert.NotContains(t, out, "GC-SECRET-7777")
 	assert.NotContains(t, out, "VOUCHER-SECRET-3131")
 	assert.NotContains(t, out, "card_number")
+
+	var voucherLine string
+	for _, line := range strings.Split(out, "\n") {
+		if strings.Contains(line, "import voucher failed") {
+			voucherLine = line
+		}
+	}
+	assert.Contains(t, voucherLine, `"row":1`)
+	assert.NotContains(t, voucherLine, `"code"`)
 }
