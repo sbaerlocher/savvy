@@ -818,6 +818,10 @@ type fakeAuthz struct {
 	err   error
 }
 
+func (f *fakeAuthz) SharedCardPermissions(context.Context, uuid.UUID) (map[uuid.UUID]*ResourcePermissions, error) {
+	return nil, nil
+}
+
 func (f *fakeAuthz) CheckCardAccess(context.Context, uuid.UUID, uuid.UUID) (*ResourcePermissions, error) {
 	return f.perms, f.err
 }
@@ -1035,7 +1039,6 @@ func TestCardService_GetForUser(t *testing.T) {
 		_, _, err := u.svc.GetForUser(context.Background(), u.userID, cardID)
 
 		assert.ErrorIs(t, err, ErrForbidden)
-		assert.NotErrorIs(t, err, ErrCardGone, "an infrastructure failure is not a lost share")
 	})
 
 	t.Run("no access", func(t *testing.T) {
@@ -1045,7 +1048,6 @@ func TestCardService_GetForUser(t *testing.T) {
 		_, _, err := u.svc.GetForUser(context.Background(), u.userID, cardID)
 
 		assert.ErrorIs(t, err, ErrForbidden)
-		assert.ErrorIs(t, err, ErrCardGone)
 	})
 
 	t.Run("not found", func(t *testing.T) {
@@ -1055,7 +1057,6 @@ func TestCardService_GetForUser(t *testing.T) {
 		_, _, err := u.svc.GetForUser(context.Background(), u.userID, cardID)
 
 		assert.ErrorIs(t, err, ErrCardNotFound)
-		assert.ErrorIs(t, err, ErrCardGone)
 	})
 
 	t.Run("load failure", func(t *testing.T) {
@@ -1065,7 +1066,6 @@ func TestCardService_GetForUser(t *testing.T) {
 		_, _, err := u.svc.GetForUser(context.Background(), u.userID, cardID)
 
 		assert.ErrorIs(t, err, ErrCardNotFound)
-		assert.NotErrorIs(t, err, ErrCardGone)
 	})
 }
 

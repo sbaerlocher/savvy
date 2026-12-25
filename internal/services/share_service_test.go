@@ -199,6 +199,10 @@ func (m *mockCardShareRepo) GetByCardAndUser(ctx context.Context, cardID, userID
 	}
 	return args.Get(0).(*models.CardShare), args.Error(1)
 }
+func (m *mockCardShareRepo) GetByUser(context.Context, uuid.UUID) ([]models.CardShare, error) {
+	return nil, nil
+}
+
 func (m *mockCardShareRepo) GetByCardID(ctx context.Context, cardID uuid.UUID) ([]models.CardShare, error) {
 	args := m.Called(ctx, cardID)
 	if args.Get(0) == nil {

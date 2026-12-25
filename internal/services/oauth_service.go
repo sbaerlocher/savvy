@@ -226,8 +226,10 @@ func (s *OAuthService) RegisterClient(ctx context.Context, reg ClientRegistratio
 	if utf8.RuneCountInString(name) > oauthMaxClientName {
 		return nil, oauthErr(OAuthErrInvalidClientMetadata, "client_name is too long")
 	}
-	if strings.ContainsFunc(name, unicode.IsControl) {
-		return nil, oauthErr(OAuthErrInvalidClientMetadata, "client_name contains control characters")
+	// Not only control characters: bidi overrides and zero-width characters
+	// would let the name read as another one on the consent page.
+	if strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return nil, oauthErr(OAuthErrInvalidClientMetadata, "client_name contains non-printable characters")
 	}
 
 	if len(reg.RedirectURIs) == 0 {
@@ -239,7 +241,8 @@ func (s *OAuthService) RegisterClient(ctx context.Context, reg ClientRegistratio
 	for _, uri := range reg.RedirectURIs {
 		if !allowedRedirectURI(uri) {
 			return nil, oauthErr(OAuthErrInvalidRedirectURI,
-				"redirect_uris must use https or http on 127.0.0.1, localhost or [::1], without fragment")
+				"redirect_uris must use https or http on 127.0.0.1, localhost or [::1], without fragment; "+
+					"write international host names in punycode")
 		}
 	}
 
@@ -259,13 +262,18 @@ func (s *OAuthService) RegisterClient(ctx context.Context, reg ClientRegistratio
 }
 
 // allowedRedirectURI accepts absolute https URIs and http loopback URIs, both
-// without fragment and user info.
+// without fragment and user info. The host must be ASCII: it is the trust signal
+// on the consent page, and look-alike letters (Cyrillic U+0441 for "c") would pass
+// for another domain. url.Parse has already decoded a percent-encoded host.
 func allowedRedirectURI(raw string) bool {
 	if raw == "" || len(raw) > oauthMaxRedirectURILen || strings.Contains(raw, "#") {
 		return false
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Opaque != "" || u.User != nil || u.Host == "" {
+		return false
+	}
+	if strings.ContainsFunc(u.Host, func(r rune) bool { return r > unicode.MaxASCII }) {
 		return false
 	}
 	switch u.Scheme {
@@ -759,8 +767,24 @@ var authorizeParamNames = []string{
 // RepeatedAuthorizeParam returns the first authorization parameter that occurs
 // more than once in query (RFC 6749 §3.1), or "".
 func RepeatedAuthorizeParam(query url.Values) string {
-	for _, name := range authorizeParamNames {
-		if len(query[name]) > 1 {
+	return repeatedParam(query, authorizeParamNames)
+}
+
+// tokenParamNames are the token request parameters savvy reads. Others are
+// ignored; "resource" may legally occur more than once (RFC 8707 §2).
+var tokenParamNames = []string{
+	"grant_type", "client_id", "code", "redirect_uri", "code_verifier", "refresh_token", "scope",
+}
+
+// RepeatedTokenParam returns the first token request parameter that occurs
+// more than once in form (RFC 6749 §3.2), or "".
+func RepeatedTokenParam(form url.Values) string {
+	return repeatedParam(form, tokenParamNames)
+}
+
+func repeatedParam(values url.Values, names []string) string {
+	for _, name := range names {
+		if len(values[name]) > 1 {
 			return name
 		}
 	}

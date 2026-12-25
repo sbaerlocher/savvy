@@ -47,6 +47,13 @@ func (r *GormCardShareRepository) GetByCardID(ctx context.Context, cardID uuid.U
 	return shares, err
 }
 
+// GetByUser returns all card shares granted to the user.
+func (r *GormCardShareRepository) GetByUser(ctx context.Context, userID uuid.UUID) ([]models.CardShare, error) {
+	var shares []models.CardShare
+	err := r.db.WithContext(ctx).Where("shared_with_id = ?", userID).Find(&shares).Error
+	return shares, err
+}
+
 // Update saves changes to an existing card share.
 func (r *GormCardShareRepository) Update(ctx context.Context, share *models.CardShare) error {
 	return r.db.WithContext(ctx).Save(share).Error

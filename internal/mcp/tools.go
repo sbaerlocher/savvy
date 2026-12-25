@@ -14,7 +14,6 @@ import (
 
 	"savvy/internal/logsafe"
 	"savvy/internal/models"
-	"savvy/internal/repository"
 	"savvy/internal/services"
 	"savvy/internal/validation"
 )
@@ -121,8 +120,8 @@ type UpdateCardInput struct {
 
 type cardTools struct {
 	cards     services.CardServiceInterface
-	toolCalls repository.MCPToolCallRepository
-	now       func() time.Time
+	authz     services.AuthzServiceInterface
+	toolCalls services.MCPToolCallServiceInterface
 }
 
 func registerCardTools(server *sdk.Server, t *cardTools) {
@@ -197,20 +196,23 @@ func (t *cardTools) listCards(ctx context.Context, userID uuid.UUID, _ ListCards
 	if err != nil {
 		return CardListOutput{}, cardError(err)
 	}
+	isShared := func(card models.Card) bool { return card.UserID == nil || *card.UserID != userID }
+	var shared map[uuid.UUID]*services.ResourcePermissions
+	if slices.ContainsFunc(result.Items, isShared) {
+		if shared, err = t.authz.SharedCardPermissions(ctx, userID); err != nil {
+			slog.ErrorContext(ctx, "MCP list_cards: share lookup failed", "error", logsafe.Error(err))
+			return CardListOutput{}, err
+		}
+	}
 	out := CardListOutput{Cards: make([]CardOutput, 0, len(result.Items))}
 	for i := range result.Items {
 		card := &result.Items[i]
 		perms := ownerPermissions
-		if card.UserID == nil || *card.UserID != userID {
-			// Shared card: its permissions come from the share. A card deleted or
-			// a share revoked since the list was read drops the card; a failed
-			// lookup fails the call (a plain server error, not "not found").
-			if _, perms, err = t.cards.GetForUser(ctx, userID, card.ID); err != nil {
-				if errors.Is(err, services.ErrCardGone) {
-					continue
-				}
-				slog.ErrorContext(ctx, "MCP list_cards: shared card lookup failed", "error", logsafe.Error(err))
-				return CardListOutput{}, err
+		if isShared(*card) {
+			// A share revoked since the list was read drops the card.
+			var ok bool
+			if perms, ok = shared[card.ID]; !ok {
+				continue
 			}
 		}
 		out.Cards = append(out.Cards, toCardOutput(card, perms))
@@ -286,11 +288,11 @@ func (t *cardTools) checkCreateLimit(ctx context.Context, userID uuid.UUID) erro
 	if t.toolCalls == nil {
 		return &toolError{outcome: "error", msg: msgServerError}
 	}
-	count, err := t.toolCalls.RecordAndCount(ctx, userID, ToolCreateCard, t.now(), CreateCardWindow)
+	allowed, err := t.toolCalls.Allow(ctx, userID, ToolCreateCard, CreateCardLimit, CreateCardWindow)
 	if err != nil {
 		return &toolError{outcome: "error", msg: msgServerError}
 	}
-	if count > CreateCardLimit {
+	if !allowed {
 		return &toolError{outcome: "rate_limited", msg: msgRateLimited}
 	}
 	return nil

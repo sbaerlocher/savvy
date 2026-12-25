@@ -111,7 +111,7 @@ func mcpServerWithLimits(t *testing.T, enableCards bool, container *services.Con
 		Config:           &config.Config{Environment: "production", EnableMCP: true, EnableCards: enableCards},
 		ServiceContainer: container,
 		RateLimiters:     limits,
-		MCPToolCalls:     toolCalls,
+		MCPToolCalls:     services.NewMCPToolCallService(toolCalls),
 	})
 	srv := httptest.NewServer(e)
 	t.Cleanup(srv.Close)
@@ -185,6 +185,7 @@ type mockStack struct {
 	userID uuid.UUID
 	oauth  *mocks.MockOAuthServiceInterface
 	cards  *mocks.MockCardServiceInterface
+	authz  *mocks.MockAuthzServiceInterface
 	calls  *mocks.MockMCPToolCallRepository
 }
 
@@ -200,6 +201,7 @@ func newMockStackWithLimits(t *testing.T, enableCards bool, limits *RateLimiters
 		userID: uuid.New(),
 		oauth:  mocks.NewMockOAuthServiceInterface(t),
 		cards:  mocks.NewMockCardServiceInterface(t),
+		authz:  mocks.NewMockAuthzServiceInterface(t),
 		calls:  mocks.NewMockMCPToolCallRepository(t),
 	}
 	s.oauth.EXPECT().Issuer().Return(testIssuer).Maybe()
@@ -212,7 +214,7 @@ func newMockStackWithLimits(t *testing.T, enableCards bool, limits *RateLimiters
 		s.oauth.EXPECT().VerifyAccessToken(mock.Anything, token).
 			Return(&services.TokenInfo{UserID: s.userID, Scopes: scopes, Expiration: exp}, nil).Maybe()
 	}
-	container := &services.Container{OAuthService: s.oauth, CardService: s.cards}
+	container := &services.Container{OAuthService: s.oauth, CardService: s.cards, AuthzService: s.authz}
 	if limits == nil {
 		s.url = mcpServer(t, enableCards, container, s.calls)
 	} else {
@@ -415,7 +417,9 @@ func TestMCP_ListAndGetUseAllowList(t *testing.T) {
 	sharedPerms := &services.ResourcePermissions{CanView: true, CanDelete: true}
 	s.cards.EXPECT().ListForUser(mock.Anything, s.userID, 0, 0).
 		Return(&repository.PaginatedResult[models.Card]{Items: []models.Card{*own, *shared}}, nil).Once()
-	s.cards.EXPECT().GetForUser(mock.Anything, s.userID, shared.ID).Return(shared, sharedPerms, nil).Twice()
+	s.cards.EXPECT().GetForUser(mock.Anything, s.userID, shared.ID).Return(shared, sharedPerms, nil).Once()
+	s.authz.EXPECT().SharedCardPermissions(mock.Anything, s.userID).
+		Return(map[uuid.UUID]*services.ResourcePermissions{shared.ID: sharedPerms}, nil).Once()
 
 	session, rt := connectMCP(t, s.url, readToken)
 
@@ -656,8 +660,8 @@ func TestMCP_ListSharedCardErrors(t *testing.T) {
 		own := s.ownCard()
 		s.cards.EXPECT().ListForUser(mock.Anything, s.userID, 0, 0).
 			Return(&repository.PaginatedResult[models.Card]{Items: []models.Card{*own, shared}}, nil).Once()
-		s.cards.EXPECT().GetForUser(mock.Anything, s.userID, shared.ID).
-			Return(nil, nil, fmt.Errorf("%w: %w: %w", services.ErrForbidden, services.ErrCardGone, services.ErrForbidden)).Once()
+		s.authz.EXPECT().SharedCardPermissions(mock.Anything, s.userID).
+			Return(map[uuid.UUID]*services.ResourcePermissions{}, nil).Once()
 
 		session, _ := connectMCP(t, s.url, readToken)
 		res := callTool(t, session, "list_cards", map[string]any{})
@@ -672,8 +676,8 @@ func TestMCP_ListSharedCardErrors(t *testing.T) {
 		s := newMockStack(t, true)
 		s.cards.EXPECT().ListForUser(mock.Anything, s.userID, 0, 0).
 			Return(&repository.PaginatedResult[models.Card]{Items: []models.Card{shared}}, nil).Once()
-		s.cards.EXPECT().GetForUser(mock.Anything, s.userID, shared.ID).
-			Return(nil, nil, fmt.Errorf("%w: %w", services.ErrForbidden, errors.New("check card share access: db down"))).Once()
+		s.authz.EXPECT().SharedCardPermissions(mock.Anything, s.userID).
+			Return(nil, errors.New("load shared card permissions: db down")).Once()
 
 		session, _ := connectMCP(t, s.url, readToken)
 		res := callTool(t, session, "list_cards", map[string]any{})

@@ -424,6 +424,18 @@ func TestOAuthServer_Token_RequestErrors(t *testing.T) {
 	}
 }
 
+// RFC 8707 §2: a client may send several resource values.
+func TestOAuthServer_Token_AllowsRepeatedResource(t *testing.T) {
+	h, svc := newOAuthServerTest(t)
+	svc.EXPECT().Refresh(mock.Anything, "x", "a", "").Return(&services.TokenResponse{AccessToken: "at", TokenType: "Bearer"}, nil).Once()
+	c, rec := newOAuthRequest(http.MethodPost, "/oauth/token", echo.MIMEApplicationForm,
+		"grant_type=refresh_token&refresh_token=a&client_id=x&resource=https%3A%2F%2Fa&resource=https%3A%2F%2Fb")
+
+	require.NoError(t, h.Token(c))
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
 func TestOAuthServer_Token_IgnoresQueryParameters(t *testing.T) {
 	h, _ := newOAuthServerTest(t)
 	c, rec := newOAuthRequest(http.MethodPost, "/oauth/token?grant_type=authorization_code&code=c", echo.MIMEApplicationForm, "")

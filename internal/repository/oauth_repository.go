@@ -19,6 +19,10 @@ const oauthTouchInterval = 60 * time.Second
 // grant or a pending code before DeleteExpired removes it.
 const oauthUnusedClientTTL = 24 * time.Hour
 
+// oauthFormerClientTTL is how long a client stays registered after its last
+// grant is gone, so a disconnected agent can reconnect with its cached client_id.
+const oauthFormerClientTTL = 90 * 24 * time.Hour
+
 // ErrOAuthCodeUsed reports a replayed authorization code. The caller must then
 // revoke what was issued from it with RevokeGrantByCodeHash (OAuth 2.1).
 var ErrOAuthCodeUsed = errors.New("oauth authorization code already used")
@@ -67,8 +71,9 @@ type OAuthRepository interface {
 	RevokeAllForUser(ctx context.Context, userID uuid.UUID, now time.Time) error
 
 	// DeleteExpired removes expired codes, grants that are revoked or past
-	// their refresh expiry, and clients older than 24 hours that have neither a
-	// grant nor a code left, returning the number of rows deleted.
+	// their refresh expiry, and clients that have neither a grant nor a code
+	// left: 24 hours after registration if they never had a grant, otherwise 90
+	// days after their last grant was removed. It returns the number of rows deleted.
 	DeleteExpired(ctx context.Context, now time.Time) (int64, error)
 }
 
@@ -274,14 +279,20 @@ func (r *oauthRepository) DeleteExpired(ctx context.Context, now time.Time) (int
 		if codes.Error != nil {
 			return codes.Error
 		}
-		grants := tx.Where("refresh_expires_at <= ? OR revoked_at IS NOT NULL", now).Delete(&models.OAuthGrant{})
+		const deadGrant = "refresh_expires_at <= ? OR revoked_at IS NOT NULL"
+		if err := tx.Model(&models.OAuthClient{}).
+			Where("id IN (?)", tx.Model(&models.OAuthGrant{}).Select("client_id").Where(deadGrant, now)).
+			UpdateColumn("last_grant_removed_at", now).Error; err != nil {
+			return err
+		}
+		grants := tx.Where(deadGrant, now).Delete(&models.OAuthGrant{})
 		if grants.Error != nil {
 			return grants.Error
 		}
-		clients := tx.Where("created_at <= ?"+
+		clients := tx.Where("created_at <= ? AND (last_grant_removed_at IS NULL OR last_grant_removed_at <= ?)"+
 			" AND NOT EXISTS (SELECT 1 FROM oauth_grants WHERE oauth_grants.client_id = oauth_clients.id)"+
 			" AND NOT EXISTS (SELECT 1 FROM oauth_authorization_codes WHERE oauth_authorization_codes.client_id = oauth_clients.id)",
-			now.Add(-oauthUnusedClientTTL)).
+			now.Add(-oauthUnusedClientTTL), now.Add(-oauthFormerClientTTL)).
 			Delete(&models.OAuthClient{})
 		deleted = codes.RowsAffected + grants.RowsAffected + clients.RowsAffected
 		return clients.Error

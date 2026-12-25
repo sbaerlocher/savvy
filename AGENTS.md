@@ -1564,7 +1564,8 @@ user's cards over the Model Context Protocol (Streamable HTTP, stateless). The d
 
 **OAuth 2.1 authorization server** (in savvy itself, independent of the OIDC login):
 
-- Public clients only, registered dynamically (RFC 7591); redirect URIs use `https` or loopback `http`.
+- Public clients only, registered dynamically (RFC 7591); redirect URIs use `https` or loopback `http`,
+  with an ASCII host (punycode for international names), since the consent page shows the host.
   An `http` redirect URI on `127.0.0.1` or `[::1]` matches with any port (RFC 8252 §7.3); `localhost` and all
   other URIs match exactly
 - Authorization code with PKCE `S256`; opaque tokens, stored as SHA-256 hashes
@@ -1606,8 +1607,9 @@ permissions, `has_notes`. Card number and notes never leave savvy via MCP, also 
   (burst 3, `RATE_LIMIT_OAUTH_REGISTER_RATE`/`_BURST`)
 
 **Revocation**: password change or reset, account deletion, "Disconnect" under Connected clients on `/security`.
-An hourly job removes expired codes, dead grants, clients without grant or code 24 hours after registration and
-old tool calls.
+An hourly job removes expired codes, dead grants and old tool calls. It also removes clients without grant or code:
+24 hours after registration if they never had a grant, 90 days after their last grant is gone otherwise, so a
+disconnected agent can reconnect with its `client_id`.
 
 **Files**:
 

@@ -183,10 +183,8 @@ func (h *OAuthServerHandler) Token(c *echo.Context) error {
 	}
 	// PostForm holds only the body: RFC 6749 §3.2 keeps credentials out of the URL.
 	form := r.PostForm
-	for _, values := range form {
-		if len(values) > 1 {
-			return tokenError(c, &services.OAuthError{Code: services.OAuthErrInvalidRequest, Description: "request parameters must not be repeated"})
-		}
+	if name := services.RepeatedTokenParam(form); name != "" {
+		return tokenError(c, &services.OAuthError{Code: services.OAuthErrInvalidRequest, Description: "parameter " + name + " is repeated"})
 	}
 
 	ctx := r.Context()

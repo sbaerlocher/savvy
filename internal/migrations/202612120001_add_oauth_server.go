@@ -15,21 +15,22 @@ func addOAuthServer() *gormigrate.Migration {
 		ID: "202612120001_add_oauth_server",
 		Migrate: func(tx *gorm.DB) error {
 			type OAuthClient struct {
-				ID           uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
-				ClientID     string    `gorm:"type:text;not null;uniqueIndex:idx_oauth_clients_client_id"`
-				ClientName   string    `gorm:"type:text;not null;default:''"`
-				RedirectURIs string    `gorm:"column:redirect_uris;type:jsonb;not null"`
-				CreatedAt    time.Time `gorm:"type:timestamp with time zone;default:CURRENT_TIMESTAMP"`
-				UpdatedAt    time.Time `gorm:"type:timestamp with time zone;default:CURRENT_TIMESTAMP"`
+				ID                 uuid.UUID  `gorm:"type:uuid;primaryKey;default:gen_random_uuid()"`
+				ClientID           string     `gorm:"type:text;not null;uniqueIndex:idx_oauth_clients_client_id"`
+				ClientName         string     `gorm:"type:text;not null;default:''"`
+				RedirectURIs       string     `gorm:"column:redirect_uris;type:jsonb;not null"`
+				LastGrantRemovedAt *time.Time `gorm:"type:timestamp with time zone"`
+				CreatedAt          time.Time  `gorm:"type:timestamp with time zone;default:CURRENT_TIMESTAMP"`
+				UpdatedAt          time.Time  `gorm:"type:timestamp with time zone;default:CURRENT_TIMESTAMP"`
 			}
 			type OAuthAuthorizationCode struct {
 				CodeHash      string     `gorm:"type:text;primaryKey"`
-				ClientID      uuid.UUID  `gorm:"type:uuid;not null"`
-				UserID        uuid.UUID  `gorm:"type:uuid;not null"`
+				ClientID      uuid.UUID  `gorm:"type:uuid;not null;index:idx_oauth_authorization_codes_client_id"`
+				UserID        uuid.UUID  `gorm:"type:uuid;not null;index:idx_oauth_authorization_codes_user_id"`
 				RedirectURI   string     `gorm:"type:text;not null"`
 				CodeChallenge string     `gorm:"type:text;not null"`
 				Scope         string     `gorm:"type:text;not null"`
-				ExpiresAt     time.Time  `gorm:"type:timestamp with time zone;not null"`
+				ExpiresAt     time.Time  `gorm:"type:timestamp with time zone;not null;index:idx_oauth_authorization_codes_expires_at"`
 				UsedAt        *time.Time `gorm:"type:timestamp with time zone"`
 				CreatedAt     time.Time  `gorm:"type:timestamp with time zone;default:CURRENT_TIMESTAMP"`
 			}

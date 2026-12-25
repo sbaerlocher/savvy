@@ -110,9 +110,9 @@ func run() int {
 	serviceContainer := services.NewContainer(database.DB, emailService)
 
 	// OAuth authorization server for MCP clients; off unless ENABLE_MCP is set
-	var mcpToolCalls repository.MCPToolCallRepository
+	var mcpToolCalls services.MCPToolCallServiceInterface
 	if cfg.EnableMCP {
-		mcpToolCalls = repository.NewMCPToolCallRepository(database.DB)
+		mcpToolCalls = services.NewMCPToolCallService(repository.NewMCPToolCallRepository(database.DB))
 		serviceContainer.OAuthService = services.NewOAuthService(
 			repository.NewOAuthRepository(database.DB),
 			repository.NewUserRepository(database.DB),
@@ -373,11 +373,11 @@ func nextScheduledTime(checkTime string, loc *time.Location) time.Time {
 
 // cleanupMCPToolCalls removes tool call records that no longer count for the
 // create_card limit. toolCalls is nil unless ENABLE_MCP is set.
-func cleanupMCPToolCalls(ctx context.Context, toolCalls repository.MCPToolCallRepository) {
+func cleanupMCPToolCalls(ctx context.Context, toolCalls services.MCPToolCallServiceInterface) {
 	if toolCalls == nil {
 		return
 	}
-	count, err := toolCalls.DeleteOlderThan(ctx, time.Now().Add(-mcp.CreateCardWindow))
+	count, err := toolCalls.CleanupOlderThan(ctx, time.Now().Add(-mcp.CreateCardWindow))
 	if err != nil {
 		slog.Warn("MCP tool call cleanup failed", "error", err)
 	} else if count > 0 {

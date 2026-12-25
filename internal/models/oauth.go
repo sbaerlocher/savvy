@@ -10,11 +10,13 @@ import (
 type OAuthClient struct {
 	ID uuid.UUID `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`
 	// ClientID is the public, random identifier sent in OAuth requests.
-	ClientID     string    `gorm:"type:text;not null;uniqueIndex:idx_oauth_clients_client_id" json:"client_id"`
-	ClientName   string    `gorm:"type:text;not null;default:''" json:"client_name"`
-	RedirectURIs []string  `gorm:"column:redirect_uris;type:jsonb;not null;serializer:json" json:"redirect_uris"`
-	CreatedAt    time.Time `gorm:"type:timestamp with time zone" json:"created_at"`
-	UpdatedAt    time.Time `gorm:"type:timestamp with time zone" json:"updated_at"`
+	ClientID     string   `gorm:"type:text;not null;uniqueIndex:idx_oauth_clients_client_id" json:"client_id"`
+	ClientName   string   `gorm:"type:text;not null;default:''" json:"client_name"`
+	RedirectURIs []string `gorm:"column:redirect_uris;type:jsonb;not null;serializer:json" json:"redirect_uris"`
+	// LastGrantRemovedAt is when the cleanup last deleted a grant of this client; nil if it never did.
+	LastGrantRemovedAt *time.Time `gorm:"type:timestamp with time zone" json:"-"`
+	CreatedAt          time.Time  `gorm:"type:timestamp with time zone" json:"created_at"`
+	UpdatedAt          time.Time  `gorm:"type:timestamp with time zone" json:"updated_at"`
 }
 
 // TableName overrides GORM's default ("o_auth_clients").
@@ -24,12 +26,12 @@ func (OAuthClient) TableName() string { return "oauth_clients" }
 type OAuthAuthorizationCode struct {
 	CodeHash string `gorm:"type:text;primaryKey" json:"-"`
 	// OAuthClientID references OAuthClient.ID, not the public OAuthClient.ClientID.
-	OAuthClientID uuid.UUID  `gorm:"column:client_id;type:uuid;not null" json:"-"`
-	UserID        uuid.UUID  `gorm:"type:uuid;not null" json:"user_id"`
+	OAuthClientID uuid.UUID  `gorm:"column:client_id;type:uuid;not null;index:idx_oauth_authorization_codes_client_id" json:"-"`
+	UserID        uuid.UUID  `gorm:"type:uuid;not null;index:idx_oauth_authorization_codes_user_id" json:"user_id"`
 	RedirectURI   string     `gorm:"type:text;not null" json:"redirect_uri"`
 	CodeChallenge string     `gorm:"type:text;not null" json:"-"`
 	Scope         string     `gorm:"type:text;not null" json:"scope"`
-	ExpiresAt     time.Time  `gorm:"type:timestamp with time zone;not null" json:"expires_at"`
+	ExpiresAt     time.Time  `gorm:"type:timestamp with time zone;not null;index:idx_oauth_authorization_codes_expires_at" json:"expires_at"`
 	UsedAt        *time.Time `gorm:"type:timestamp with time zone" json:"used_at"`
 	CreatedAt     time.Time  `gorm:"type:timestamp with time zone" json:"created_at"`
 }

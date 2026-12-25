@@ -287,7 +287,8 @@ func TestOAuthRepository_DeleteExpired(t *testing.T) {
 }
 
 // Open registration lets anyone create clients; those never used are pruned
-// after a day. A client with a grant or a pending code stays.
+// after a day. A client with a grant or a pending code stays, and one whose last
+// grant is gone stays for a grace period, so its agent can reconnect.
 func TestOAuthRepository_DeleteExpired_PrunesUnusedClients(t *testing.T) {
 	db := setupTestDB(t)
 	repo := NewOAuthRepository(db)
@@ -315,16 +316,24 @@ func TestOAuthRepository_DeleteExpired_PrunesUnusedClients(t *testing.T) {
 
 	deleted, err := repo.DeleteExpired(ctx, now)
 	require.NoError(t, err)
-	assert.GreaterOrEqual(t, deleted, int64(3), "the dead grant and two clients")
+	assert.GreaterOrEqual(t, deleted, int64(2), "the dead grant and the unused client")
 
-	for _, kept := range []*models.OAuthClient{withGrant, withCode, fresh} {
+	for _, kept := range []*models.OAuthClient{withGrant, withCode, withDeadGrant, fresh} {
 		_, err = repo.GetClientByClientID(ctx, kept.ClientID)
 		assert.NoError(t, err, "client %s must stay", kept.ClientID)
 	}
-	for _, gone := range []*models.OAuthClient{unused, withDeadGrant} {
-		_, err = repo.GetClientByClientID(ctx, gone.ClientID)
-		assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "client %s must be pruned", gone.ClientID)
-	}
+	_, err = repo.GetClientByClientID(ctx, unused.ClientID)
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "a client never used must be pruned")
+
+	_, err = repo.DeleteExpired(ctx, now.Add(89*24*time.Hour))
+	require.NoError(t, err)
+	_, err = repo.GetClientByClientID(ctx, withDeadGrant.ClientID)
+	assert.NoError(t, err, "the grace period runs from the removal of the last grant")
+
+	_, err = repo.DeleteExpired(ctx, now.Add(91*24*time.Hour))
+	require.NoError(t, err)
+	_, err = repo.GetClientByClientID(ctx, withDeadGrant.ClientID)
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound, "pruned after the grace period")
 }
 
 func exchangeGrant(code *models.OAuthAuthorizationCode) *models.OAuthGrant {

@@ -10,7 +10,6 @@ import (
 	"savvy/internal/mcp"
 	"savvy/internal/middleware"
 	"savvy/internal/oauth"
-	"savvy/internal/repository"
 	"savvy/internal/services"
 
 	"github.com/labstack/echo/v5"
@@ -26,7 +25,7 @@ type RouteConfig struct {
 	EmailService     email.ServiceInterface
 	HealthService    services.HealthCheckServiceInterface
 	// MCPToolCalls backs the create_card rate limit of /mcp (ENABLE_MCP only).
-	MCPToolCalls repository.MCPToolCallRepository
+	MCPToolCalls services.MCPToolCallServiceInterface
 }
 
 // RegisterRoutes registers all application routes.
@@ -594,13 +593,14 @@ func registerOAuthServerRoutes(e *echo.Echo, cfg *config.Config, oauthService se
 // Stateless Streamable HTTP uses POST; GET and DELETE are answered by the SDK.
 // Limits: the global per-IP limiter before the bearer check, the per-user
 // limiter (keyed on the token's user) after it.
-func registerMCPRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *services.Container, toolCalls repository.MCPToolCallRepository, rateLimiters *RateLimiters) {
+func registerMCPRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *services.Container, toolCalls services.MCPToolCallServiceInterface, rateLimiters *RateLimiters) {
 	if !mcpEnabled(cfg, serviceContainer.OAuthService) {
 		return
 	}
 	opts := mcp.Options{
 		OAuthService: serviceContainer.OAuthService,
 		CardService:  serviceContainer.CardService,
+		AuthzService: serviceContainer.AuthzService,
 		ToolCalls:    toolCalls,
 		EnableCards:  cfg.EnableCards,
 		Version:      cfg.ServiceVersion,

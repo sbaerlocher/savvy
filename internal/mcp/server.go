@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -17,7 +16,6 @@ import (
 
 	"savvy/internal/logsafe"
 	"savvy/internal/middleware"
-	"savvy/internal/repository"
 	"savvy/internal/services"
 )
 
@@ -29,8 +27,9 @@ const ResourceMetadataPath = "/.well-known/oauth-protected-resource/mcp"
 type Options struct {
 	OAuthService services.OAuthServiceInterface
 	CardService  services.CardServiceInterface
+	AuthzService services.AuthzServiceInterface
 	// ToolCalls backs the create_card rate limit. Without it create_card fails.
-	ToolCalls repository.MCPToolCallRepository
+	ToolCalls services.MCPToolCallServiceInterface
 	// UserLimiter limits requests per token user (same budget as the user's
 	// session API traffic). Nil disables the per-user limit.
 	UserLimiter *middleware.UserRateLimiter
@@ -116,7 +115,7 @@ func newServer(opts Options) *sdk.Server {
 		&sdk.ServerOptions{Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{}}})
 	server.AddReceivingMiddleware(neutralArgumentErrors)
 	if opts.EnableCards {
-		registerCardTools(server, &cardTools{cards: opts.CardService, toolCalls: opts.ToolCalls, now: time.Now})
+		registerCardTools(server, &cardTools{cards: opts.CardService, authz: opts.AuthzService, toolCalls: opts.ToolCalls})
 	}
 	return server
 }

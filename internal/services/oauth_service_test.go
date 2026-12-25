@@ -150,6 +150,8 @@ func TestOAuthService_RegisterClient_RejectsBadRedirects(t *testing.T) {
 		"relative":                {"/callback"},
 		"userinfo":                {"https://user@agent.example/cb"},
 		"no host":                 {"https:///cb"},
+		"cyrillic look-alike":     {"https://\u0441laude.ai/cb"},
+		"encoded look-alike":      {"https://%D1%81laude.ai/cb"},
 		"empty entry":             {""},
 		"one bad among good":      {"https://agent.example/cb", "http://agent.example/cb"},
 	}
@@ -170,6 +172,8 @@ func TestOAuthService_RegisterClient_RejectsBadMetadata(t *testing.T) {
 		"client_secret_post":     {RedirectURIs: good, TokenEndpointAuthMethod: "client_secret_post"},
 		"name too long":          {RedirectURIs: good, ClientName: strings.Repeat("x", 101)},
 		"name control character": {RedirectURIs: good, ClientName: "evil\nname"},
+		"name bidi override":     {RedirectURIs: good, ClientName: "Hermes\u202eai.edualc"},
+		"name zero-width space":  {RedirectURIs: good, ClientName: "Cla\u200bude"},
 		"client credentials":     {RedirectURIs: good, GrantTypes: []string{"client_credentials"}},
 		"implicit response type": {RedirectURIs: good, ResponseTypes: []string{"token"}},
 	}
