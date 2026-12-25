@@ -3,11 +3,14 @@ package services
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
 	"savvy/internal/models"
 	"savvy/internal/repository"
@@ -116,7 +119,7 @@ var _ repository.CardRepository = (*MockCardRepository)(nil)
 
 func TestCardService_CreateCard_Success(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -136,7 +139,7 @@ func TestCardService_CreateCard_Success(t *testing.T) {
 
 func TestCardService_CreateCard_ValidationError_MissingMerchant(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -154,7 +157,7 @@ func TestCardService_CreateCard_ValidationError_MissingMerchant(t *testing.T) {
 
 func TestCardService_CreateCard_ValidationError_MissingCardNumber(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -172,7 +175,7 @@ func TestCardService_CreateCard_ValidationError_MissingCardNumber(t *testing.T) 
 
 func TestCardService_GetCard_Success(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	cardID := uuid.New()
@@ -194,7 +197,7 @@ func TestCardService_GetCard_Success(t *testing.T) {
 
 func TestCardService_GetCard_NotFound(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	cardID := uuid.New()
@@ -210,7 +213,7 @@ func TestCardService_GetCard_NotFound(t *testing.T) {
 
 func TestCardService_GetUserCards_Success(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -235,7 +238,7 @@ func TestCardService_GetUserCards_Success(t *testing.T) {
 
 func TestCardService_UpdateCard_Success(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	cardID := uuid.New()
@@ -256,7 +259,7 @@ func TestCardService_UpdateCard_Success(t *testing.T) {
 
 func TestCardService_DeleteCard_Success(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	cardID := uuid.New()
@@ -270,7 +273,7 @@ func TestCardService_DeleteCard_Success(t *testing.T) {
 
 func TestCardService_CountUserCards_Success(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -286,7 +289,7 @@ func TestCardService_CountUserCards_Success(t *testing.T) {
 
 func TestCardService_CanUserAccessCard_Owner(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	cardID := uuid.New()
@@ -310,7 +313,7 @@ func TestCardService_CanUserAccessCard_Owner(t *testing.T) {
 
 func TestCardService_CanUserAccessCard_NotFound(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	cardID := uuid.New()
@@ -327,7 +330,7 @@ func TestCardService_CanUserAccessCard_NotFound(t *testing.T) {
 
 func TestCardService_CanUserAccessCard_NotOwner(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	cardID := uuid.New()
@@ -356,7 +359,7 @@ func TestCardService_CanUserAccessCard_NotOwner(t *testing.T) {
 
 func TestCardService_GetUserCards_OwnedError(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -373,7 +376,7 @@ func TestCardService_GetUserCards_OwnedError(t *testing.T) {
 
 func TestCardService_GetUserCards_SharedError(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -394,7 +397,7 @@ func TestCardService_GetUserCards_SharedError(t *testing.T) {
 
 func TestCardService_UpdateCard_ValidationMissingMerchant(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	merchantID := uuid.New()
@@ -414,7 +417,7 @@ func TestCardService_UpdateCard_ValidationMissingMerchant(t *testing.T) {
 
 func TestCardService_UpdateCard_ValidationMissingCardNumber(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	card := &models.Card{
@@ -436,7 +439,7 @@ func TestCardService_UpdateCard_ValidationMissingCardNumber(t *testing.T) {
 
 func TestCardService_CheckDuplicate_DuplicateFound(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -459,7 +462,7 @@ func TestCardService_CheckDuplicate_DuplicateFound(t *testing.T) {
 
 func TestCardService_CheckSharedDuplicate_Found(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -484,7 +487,7 @@ func TestCardService_CheckSharedDuplicate_Found(t *testing.T) {
 
 func TestCardService_CheckSharedDuplicate_NotFound(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -500,7 +503,7 @@ func TestCardService_CheckSharedDuplicate_NotFound(t *testing.T) {
 
 func TestCardService_CheckDuplicate_NoDuplicate(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -516,7 +519,7 @@ func TestCardService_CheckDuplicate_NoDuplicate(t *testing.T) {
 
 func TestCardService_CheckDuplicate_ExcludeSameCard(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -540,7 +543,7 @@ func TestCardService_CheckDuplicate_ExcludeSameCard(t *testing.T) {
 
 func TestCardService_CheckDuplicate_ExcludeDifferentCard(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -566,7 +569,7 @@ func TestCardService_CheckDuplicate_ExcludeDifferentCard(t *testing.T) {
 
 func TestCardService_CheckDuplicate_RepositoryError(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -588,7 +591,7 @@ func TestCardService_CheckDuplicate_RepositoryError(t *testing.T) {
 
 func TestCardService_GetUserCardsPaginated_Success(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -620,7 +623,7 @@ func TestCardService_GetUserCardsPaginated_Success(t *testing.T) {
 
 func TestCardService_GetUserCardsPaginated_EmptyResult(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -646,7 +649,7 @@ func TestCardService_GetUserCardsPaginated_EmptyResult(t *testing.T) {
 
 func TestCardService_GetUserCardsPaginated_RepositoryError(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -669,7 +672,7 @@ func TestCardService_GetUserCardsPaginated_RepositoryError(t *testing.T) {
 
 func TestCardService_RestoreCard_Success(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	cardID := uuid.New()
@@ -698,7 +701,7 @@ func TestCardService_RestoreCard_Success(t *testing.T) {
 // (nil, nil) — a 404 — rather than leaking the foreign card.
 func TestCardService_RestoreCard_ForeignCardNotLeaked(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	cardID := uuid.New()
@@ -724,7 +727,7 @@ func TestCardService_RestoreCard_ForeignCardNotLeaked(t *testing.T) {
 
 func TestCardService_RestoreCard_NoDeletedTwin(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	cardID := uuid.New()
@@ -743,7 +746,7 @@ func TestCardService_RestoreCard_NoDeletedTwin(t *testing.T) {
 
 func TestCardService_FindDeletedDuplicate_Found(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -766,7 +769,7 @@ func TestCardService_FindDeletedDuplicate_Found(t *testing.T) {
 
 func TestCardService_FindDeletedDuplicate_NotFound(t *testing.T) {
 	mockRepo := new(MockCardRepository)
-	service := NewCardService(mockRepo)
+	service := NewCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -778,4 +781,431 @@ func TestCardService_FindDeletedDuplicate_NotFound(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Nil(t, result)
 	mockRepo.AssertExpectations(t)
+}
+
+// ============================================================================
+// USE CASES: ListForUser / GetForUser / CreateForUser / UpdateForUser
+// ============================================================================
+
+// fakeMerchants and fakeAuthz only implement what CardService calls; any other
+// call panics on the nil embedded interface.
+type fakeMerchants struct {
+	MerchantServiceInterface
+	mock.Mock
+}
+
+func (m *fakeMerchants) GetMerchantByID(ctx context.Context, id uuid.UUID) (*models.Merchant, error) {
+	args := m.Called(ctx, id)
+	merchant, _ := args.Get(0).(*models.Merchant)
+	return merchant, args.Error(1)
+}
+
+func (m *fakeMerchants) GetOrCreateByName(ctx context.Context, name string) (*models.Merchant, error) {
+	args := m.Called(ctx, name)
+	merchant, _ := args.Get(0).(*models.Merchant)
+	return merchant, args.Error(1)
+}
+
+type fakeAuthz struct {
+	AuthzServiceInterface
+	perms *ResourcePermissions
+	err   error
+}
+
+func (f *fakeAuthz) CheckCardAccess(context.Context, uuid.UUID, uuid.UUID) (*ResourcePermissions, error) {
+	return f.perms, f.err
+}
+
+type cardUseCase struct {
+	repo      *MockCardRepository
+	merchants *fakeMerchants
+	authz     *fakeAuthz
+	svc       CardServiceInterface
+	userID    uuid.UUID
+}
+
+func newCardUseCase(t *testing.T) *cardUseCase {
+	t.Helper()
+	u := &cardUseCase{
+		repo:      new(MockCardRepository),
+		merchants: new(fakeMerchants),
+		authz:     &fakeAuthz{perms: &ResourcePermissions{CanView: true, CanEdit: true, IsOwner: true}},
+		userID:    uuid.New(),
+	}
+	u.svc = NewCardService(u.repo, u.merchants, u.authz)
+	t.Cleanup(func() {
+		u.repo.AssertExpectations(t)
+		u.merchants.AssertExpectations(t)
+	})
+	return u
+}
+
+func (u *cardUseCase) noDuplicates(number string) {
+	u.repo.On("FindByCardNumber", mock.Anything, number, u.userID).Return(nil, nil)
+	u.repo.On("FindDeletedByCardNumber", mock.Anything, number, u.userID).Return(nil, nil)
+}
+
+func ptr(s string) *string { return &s }
+
+func TestCardService_CreateForUser_Validation(t *testing.T) {
+	long := strings.Repeat("x", 6000)
+	valid := func() CardCreateInput {
+		return CardCreateInput{CardNumber: "123", NewMerchantName: ptr("Shop")}
+	}
+	tests := []struct {
+		name          string
+		mutate        func(*CardCreateInput)
+		code, message string
+	}{
+		{"blank number", func(in *CardCreateInput) { in.CardNumber = "  " }, "missing_fields", "Card number is required"},
+		{"number too long", func(in *CardCreateInput) { in.CardNumber = long }, "field_too_long", "card_number exceeds maximum length of 500 characters"},
+		{"notes too long", func(in *CardCreateInput) { in.Notes = &long }, "field_too_long", "notes exceeds maximum length of 5000 characters"},
+		{"program too long", func(in *CardCreateInput) { in.Program = &long }, "field_too_long", "program exceeds maximum length of 255 characters"},
+		{"name too long", func(in *CardCreateInput) { in.NewMerchantName = &long }, "field_too_long", "name exceeds maximum length of 255 characters"},
+		{"no merchant", func(in *CardCreateInput) { in.NewMerchantName = ptr(" ") }, "missing_merchant", "Merchant is required: select an existing merchant or enter a new merchant name"},
+		{"barcode type", func(in *CardCreateInput) { in.BarcodeType = ptr("") }, "invalid_barcode_type", `Invalid barcode_type value: ""`},
+		{"status", func(in *CardCreateInput) { in.Status = ptr("nope") }, "invalid_status", `Invalid status value: "nope"`},
+		{"merchant id", func(in *CardCreateInput) { in.MerchantID = ptr("abc") }, "invalid_merchant_id", "Invalid merchant ID"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			u := newCardUseCase(t) // no expectations: any lookup would panic
+			in := valid()
+			tt.mutate(&in)
+
+			result, err := u.svc.CreateForUser(context.Background(), u.userID, in)
+
+			var verr *ValidationError
+			require.ErrorAs(t, err, &verr)
+			assert.Equal(t, tt.code, verr.Code)
+			assert.Equal(t, tt.message, verr.Message)
+			assert.Nil(t, result)
+		})
+	}
+}
+
+func TestCardService_CreateForUser_UnknownMerchant(t *testing.T) {
+	u := newCardUseCase(t)
+	id := uuid.New()
+	u.merchants.On("GetMerchantByID", mock.Anything, id).Return(nil, gorm.ErrRecordNotFound)
+
+	_, err := u.svc.CreateForUser(context.Background(), u.userID,
+		CardCreateInput{CardNumber: "123", MerchantID: ptr(id.String())})
+
+	require.ErrorIs(t, err, ErrMerchantNotFound)
+	var verr *ValidationError
+	require.ErrorAs(t, err, &verr)
+	assert.Equal(t, "invalid_merchant", verr.Code)
+	assert.Equal(t, "Merchant not found", verr.Message)
+}
+
+func TestCardService_CreateForUser_DuplicateCreatesNoMerchant(t *testing.T) {
+	twin := &models.Card{ID: uuid.New(), MerchantName: "Old", CardNumber: "123"}
+	for _, deleted := range []bool{false, true} {
+		t.Run(fmt.Sprintf("deleted=%v", deleted), func(t *testing.T) {
+			u := newCardUseCase(t) // GetOrCreateByName is not expected
+			if deleted {
+				u.repo.On("FindByCardNumber", mock.Anything, "123", u.userID).Return(nil, nil)
+				u.repo.On("FindDeletedByCardNumber", mock.Anything, "123", u.userID).Return(twin, nil)
+			} else {
+				u.repo.On("FindByCardNumber", mock.Anything, "123", u.userID).Return(twin, nil)
+			}
+
+			_, err := u.svc.CreateForUser(context.Background(), u.userID,
+				CardCreateInput{CardNumber: "123", NewMerchantName: ptr("Shop")})
+
+			var dup *DuplicateCardError
+			require.ErrorAs(t, err, &dup)
+			message := "A card with this number already exists"
+			if deleted {
+				message = "A soft-deleted card with this number exists and can be restored"
+			}
+			assert.Equal(t, &DuplicateCardError{
+				Deleted: deleted, ExistingID: twin.ID, MerchantName: "Old", CardNumber: "123", Message: message,
+			}, dup)
+		})
+	}
+}
+
+func TestCardService_CreateForUser_Success_LookupErrorsIgnored(t *testing.T) {
+	u := newCardUseCase(t)
+	merchant := &models.Merchant{ID: uuid.New(), Name: "Shop"}
+	shared := &models.Card{ID: uuid.New(), CardNumber: "123"}
+	reloaded := &models.Card{ID: uuid.New()}
+	u.repo.On("FindByCardNumber", mock.Anything, "123", u.userID).Return(nil, errors.New("boom"))
+	u.repo.On("FindDeletedByCardNumber", mock.Anything, "123", u.userID).Return(nil, errors.New("boom"))
+	u.merchants.On("GetOrCreateByName", mock.Anything, "Shop").Return(merchant, nil)
+	u.repo.On("FindSharedByCardNumber", mock.Anything, "123", &merchant.ID, u.userID).Return(shared, nil)
+	u.repo.On("Create", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
+		return *c.UserID == u.userID && *c.MerchantID == merchant.ID && c.MerchantName == "Shop" &&
+			c.BarcodeType == "CODE128" && c.Status == "active" && c.CardNumber == "123"
+	})).Return(nil)
+	u.repo.On("GetByID", mock.Anything, mock.Anything, []string{"Merchant", "User"}).Return(reloaded, nil)
+
+	result, err := u.svc.CreateForUser(context.Background(), u.userID,
+		CardCreateInput{CardNumber: "123", NewMerchantName: ptr("Shop")})
+
+	require.NoError(t, err)
+	assert.Same(t, reloaded, result.Card)
+	assert.Same(t, shared, result.SharedDuplicate)
+}
+
+func TestCardService_CreateForUser_RaceDuplicate(t *testing.T) {
+	u := newCardUseCase(t)
+	merchant := &models.Merchant{ID: uuid.New(), Name: "Shop"}
+	twin := &models.Card{ID: uuid.New(), MerchantName: "Shop", CardNumber: "123"}
+	u.repo.On("FindByCardNumber", mock.Anything, "123", u.userID).Return(nil, nil).Once()
+	u.repo.On("FindByCardNumber", mock.Anything, "123", u.userID).Return(twin, nil).Once()
+	u.repo.On("FindDeletedByCardNumber", mock.Anything, "123", u.userID).Return(nil, nil)
+	u.merchants.On("GetMerchantByID", mock.Anything, merchant.ID).Return(merchant, nil)
+	u.repo.On("FindSharedByCardNumber", mock.Anything, "123", &merchant.ID, u.userID).Return(nil, nil)
+	u.repo.On("Create", mock.Anything, mock.Anything).Return(errors.New("duplicate key value"))
+
+	_, err := u.svc.CreateForUser(context.Background(), u.userID,
+		CardCreateInput{CardNumber: "123", MerchantID: ptr(merchant.ID.String())})
+
+	var dup *DuplicateCardError
+	require.ErrorAs(t, err, &dup)
+	assert.False(t, dup.Deleted)
+	assert.Equal(t, twin.ID, dup.ExistingID)
+}
+
+func TestCardService_CreateForUser_ServerErrors(t *testing.T) {
+	merchant := &models.Merchant{ID: uuid.New(), Name: "Shop"}
+	in := CardCreateInput{CardNumber: "123", NewMerchantName: ptr("Shop")}
+	tests := []struct {
+		name                            string
+		merchantErr, insertErr, readErr error
+		message                         string
+	}{
+		{"merchant", errors.New("boom"), nil, nil, "Failed to create merchant"},
+		{"insert", nil, errors.New("boom"), nil, "Failed to create card"},
+		{"race without twin", nil, errors.New("duplicate key"), nil, "Failed to create card"},
+		{"reload", nil, nil, errors.New("boom"), "Card created but failed to reload"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			u := newCardUseCase(t)
+			u.noDuplicates("123")
+			u.merchants.On("GetOrCreateByName", mock.Anything, "Shop").Return(merchant, tt.merchantErr)
+			if tt.merchantErr == nil {
+				u.repo.On("FindSharedByCardNumber", mock.Anything, "123", &merchant.ID, u.userID).Return(nil, nil)
+				u.repo.On("Create", mock.Anything, mock.Anything).Return(tt.insertErr)
+			}
+			if tt.readErr != nil {
+				u.repo.On("GetByID", mock.Anything, mock.Anything, mock.Anything).Return(nil, tt.readErr)
+			}
+
+			result, err := u.svc.CreateForUser(context.Background(), u.userID, in)
+
+			var serr *ServerError
+			require.ErrorAs(t, err, &serr)
+			assert.Equal(t, tt.message, serr.Message)
+			// A card that was inserted is still returned, so sharing can proceed.
+			assert.Equal(t, tt.readErr != nil, result != nil)
+		})
+	}
+}
+
+func TestCardService_GetForUser(t *testing.T) {
+	cardID := uuid.New()
+
+	t.Run("success", func(t *testing.T) {
+		u := newCardUseCase(t)
+		card := &models.Card{ID: cardID}
+		u.repo.On("GetByID", mock.Anything, cardID, []string{"Merchant", "User"}).Return(card, nil)
+
+		got, perms, err := u.svc.GetForUser(context.Background(), u.userID, cardID)
+
+		require.NoError(t, err)
+		assert.Same(t, card, got)
+		assert.Same(t, u.authz.perms, perms)
+	})
+
+	t.Run("forbidden", func(t *testing.T) {
+		u := newCardUseCase(t)
+		u.authz.err = errors.New("db down")
+
+		_, _, err := u.svc.GetForUser(context.Background(), u.userID, cardID)
+
+		assert.ErrorIs(t, err, ErrForbidden)
+	})
+
+	t.Run("not found", func(t *testing.T) {
+		u := newCardUseCase(t)
+		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(nil, gorm.ErrRecordNotFound)
+
+		_, _, err := u.svc.GetForUser(context.Background(), u.userID, cardID)
+
+		assert.ErrorIs(t, err, ErrCardNotFound)
+	})
+}
+
+func TestCardService_UpdateForUser_Errors(t *testing.T) {
+	cardID := uuid.New()
+	long := strings.Repeat("x", 6000)
+
+	t.Run("no edit permission", func(t *testing.T) {
+		u := newCardUseCase(t)
+		u.authz.perms = &ResourcePermissions{CanView: true}
+
+		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{})
+
+		assert.ErrorIs(t, err, ErrForbidden)
+	})
+
+	t.Run("authz error", func(t *testing.T) {
+		u := newCardUseCase(t)
+		u.authz.perms, u.authz.err = nil, ErrForbidden
+
+		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{})
+
+		assert.ErrorIs(t, err, ErrForbidden)
+	})
+
+	t.Run("length checked before load", func(t *testing.T) {
+		u := newCardUseCase(t)
+
+		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{Notes: &long})
+
+		var verr *ValidationError
+		require.ErrorAs(t, err, &verr)
+		assert.Equal(t, "field_too_long", verr.Code)
+	})
+
+	t.Run("not found", func(t *testing.T) {
+		u := newCardUseCase(t)
+		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(nil, gorm.ErrRecordNotFound)
+
+		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{})
+
+		assert.ErrorIs(t, err, ErrCardNotFound)
+	})
+
+	for _, tt := range []struct {
+		name, code, message string
+		in                  CardUpdateInput
+	}{
+		{"merchant id", "invalid_merchant_id", "Invalid merchant ID format", CardUpdateInput{MerchantID: ptr("abc")}},
+		{"barcode type", "invalid_barcode_type", `Invalid barcode_type value: "X"`, CardUpdateInput{BarcodeType: ptr("X")}},
+		{"status", "invalid_status", `Invalid status value: "X"`, CardUpdateInput{Status: ptr("X")}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			u := newCardUseCase(t) // Update is not expected
+			u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID}, nil)
+
+			_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, tt.in)
+
+			var verr *ValidationError
+			require.ErrorAs(t, err, &verr)
+			assert.Equal(t, tt.code, verr.Code)
+			assert.Equal(t, tt.message, verr.Message)
+		})
+	}
+}
+
+func TestCardService_UpdateForUser_MerchantChange(t *testing.T) {
+	cardID := uuid.New()
+	newMerchant := &models.Merchant{ID: uuid.New(), Name: "New"}
+
+	for _, remove := range []bool{false, true} {
+		t.Run(fmt.Sprintf("remove=%v", remove), func(t *testing.T) {
+			u := newCardUseCase(t)
+			oldID := uuid.New()
+			card := &models.Card{
+				ID: cardID, CardNumber: "123", Program: "keep", MerchantID: &oldID, MerchantName: "Old",
+				Merchant: &models.Merchant{ID: oldID},
+			}
+			in := CardUpdateInput{MerchantID: ptr("")}
+			if !remove {
+				in.MerchantID = ptr(newMerchant.ID.String())
+				u.merchants.On("GetMerchantByID", mock.Anything, newMerchant.ID).Return(newMerchant, nil)
+			}
+			u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(card, nil)
+			u.repo.On("Update", mock.Anything, mock.MatchedBy(func(c *models.Card) bool {
+				if c.Merchant != nil || c.Program != "keep" || c.CardNumber != "123" {
+					return false
+				}
+				if remove {
+					return c.MerchantID == nil && c.MerchantName == ""
+				}
+				return *c.MerchantID == newMerchant.ID && c.MerchantName == "New"
+			})).Return(nil)
+
+			result, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, in)
+
+			require.NoError(t, err)
+			assert.Same(t, u.authz.perms, result.Permissions)
+			assert.Nil(t, result.Duplicate)
+		})
+	}
+}
+
+func TestCardService_UpdateForUser_DuplicateIsAdvisory(t *testing.T) {
+	u := newCardUseCase(t)
+	cardID := uuid.New()
+	twin := &models.Card{ID: uuid.New(), CardNumber: "999"}
+	u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID, CardNumber: "123"}, nil)
+	u.repo.On("FindByCardNumber", mock.Anything, "999", u.userID).Return(twin, nil)
+	u.repo.On("Update", mock.Anything, mock.Anything).Return(nil)
+
+	result, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{CardNumber: ptr("999")})
+
+	require.NoError(t, err)
+	assert.Same(t, twin, result.Duplicate)
+	assert.Equal(t, "999", result.Card.CardNumber)
+}
+
+func TestCardService_UpdateForUser_ServerErrors(t *testing.T) {
+	cardID := uuid.New()
+
+	t.Run("update", func(t *testing.T) {
+		u := newCardUseCase(t)
+		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID, CardNumber: "1"}, nil)
+		u.repo.On("Update", mock.Anything, mock.Anything).Return(errors.New("boom"))
+
+		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{})
+
+		var serr *ServerError
+		require.ErrorAs(t, err, &serr)
+		assert.Equal(t, "Failed to update card", serr.Message)
+	})
+
+	t.Run("reload", func(t *testing.T) {
+		u := newCardUseCase(t)
+		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(&models.Card{ID: cardID, CardNumber: "1"}, nil).Once()
+		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(nil, errors.New("boom")).Once()
+		u.repo.On("Update", mock.Anything, mock.Anything).Return(nil)
+
+		_, err := u.svc.UpdateForUser(context.Background(), u.userID, cardID, CardUpdateInput{})
+
+		var serr *ServerError
+		require.ErrorAs(t, err, &serr)
+		assert.Equal(t, "Card updated but failed to reload", serr.Message)
+	})
+}
+
+func TestCardService_ListForUser(t *testing.T) {
+	t.Run("all", func(t *testing.T) {
+		u := newCardUseCase(t)
+		u.repo.On("GetByUserID", mock.Anything, u.userID).Return([]models.Card{{}}, nil)
+		u.repo.On("GetSharedWithUser", mock.Anything, u.userID).Return([]models.Card{{}}, nil)
+
+		result, err := u.svc.ListForUser(context.Background(), u.userID, 0, 0)
+
+		require.NoError(t, err)
+		assert.Len(t, result.Items, 2)
+		assert.Equal(t, int64(2), result.Total)
+	})
+
+	t.Run("paginated", func(t *testing.T) {
+		u := newCardUseCase(t)
+		page := &repository.PaginatedResult[models.Card]{Total: 7}
+		u.repo.On("GetAllForUserPaginated", mock.Anything, u.userID, repository.PaginationParams{Page: 2, PerPage: 5}).Return(page, nil)
+
+		result, err := u.svc.ListForUser(context.Background(), u.userID, 2, 5)
+
+		require.NoError(t, err)
+		assert.Same(t, page, result)
+	})
 }

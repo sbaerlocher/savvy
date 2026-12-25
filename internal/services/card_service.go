@@ -28,16 +28,24 @@ type CardServiceInterface interface {
 	CheckSharedDuplicate(ctx context.Context, cardNumber string, merchantID *uuid.UUID, userID uuid.UUID) (*models.Card, error)
 	FindDeletedDuplicate(ctx context.Context, cardNumber string, userID uuid.UUID) (*models.Card, error)
 	RestoreCard(ctx context.Context, id uuid.UUID, userID uuid.UUID) (*models.Card, error)
+
+	// Use cases shared by the REST API and MCP; see card_usecases.go.
+	ListForUser(ctx context.Context, userID uuid.UUID, page, perPage int) (*repository.PaginatedResult[models.Card], error)
+	GetForUser(ctx context.Context, userID, cardID uuid.UUID) (*models.Card, *ResourcePermissions, error)
+	CreateForUser(ctx context.Context, userID uuid.UUID, in CardCreateInput) (*CardCreateResult, error)
+	UpdateForUser(ctx context.Context, userID, cardID uuid.UUID, in CardUpdateInput) (*CardUpdateResult, error)
 }
 
 // CardService implements CardServiceInterface.
 type CardService struct {
-	repo repository.CardRepository
+	repo      repository.CardRepository
+	merchants MerchantServiceInterface
+	authz     AuthzServiceInterface
 }
 
 // NewCardService creates a new card service.
-func NewCardService(repo repository.CardRepository) CardServiceInterface {
-	return &CardService{repo: repo}
+func NewCardService(repo repository.CardRepository, merchants MerchantServiceInterface, authz AuthzServiceInterface) CardServiceInterface {
+	return &CardService{repo: repo, merchants: merchants, authz: authz}
 }
 
 // CreateCard creates a new card.

@@ -71,6 +71,22 @@ func (m *mockImportCardService) RestoreCard(_ context.Context, _ uuid.UUID, _ uu
 	return nil, nil
 }
 
+func (m *mockImportCardService) ListForUser(_ context.Context, _ uuid.UUID, _, _ int) (*repository.PaginatedResult[models.Card], error) {
+	return nil, nil
+}
+
+func (m *mockImportCardService) GetForUser(_ context.Context, _, _ uuid.UUID) (*models.Card, *ResourcePermissions, error) {
+	return nil, nil, nil
+}
+
+func (m *mockImportCardService) CreateForUser(_ context.Context, _ uuid.UUID, _ CardCreateInput) (*CardCreateResult, error) {
+	return nil, nil
+}
+
+func (m *mockImportCardService) UpdateForUser(_ context.Context, _, _ uuid.UUID, _ CardUpdateInput) (*CardUpdateResult, error) {
+	return nil, nil
+}
+
 var _ CardServiceInterface = (*mockImportCardService)(nil)
 
 // mockImportVoucherService implements VoucherServiceInterface for import tests.
