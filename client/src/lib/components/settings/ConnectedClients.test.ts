@@ -51,6 +51,28 @@ describe('ConnectedClients', () => {
 		expect(listGrants).toHaveBeenCalledTimes(2);
 	});
 
+	it('ignores a stale response that arrives after the reload', async () => {
+		let resolveFirst!: (value: { grants: (typeof GRANT)[] }) => void;
+		listGrants.mockReturnValueOnce(
+			new Promise((resolve) => (resolveFirst = resolve))
+		);
+		render(ConnectedClients);
+
+		listGrants.mockResolvedValue({ grants: [] });
+		revoked.store.update((n) => n + 1);
+		expect(
+			await screen.findByText(`${window.location.origin}/mcp`, {
+				exact: false
+			})
+		).toBeTruthy();
+
+		resolveFirst({ grants: [GRANT] });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(screen.queryByText('Hermes')).toBeNull();
+		expect(listGrants).toHaveBeenCalledTimes(2);
+	});
+
 	it('shows name, access, connection date and never used', async () => {
 		render(ConnectedClients);
 
