@@ -71,14 +71,22 @@ func (s *CardService) ListForUser(ctx context.Context, userID uuid.UUID, page, p
 }
 
 // GetForUser returns a card the user may view, with the user's permissions.
-// Errors: ErrForbidden, ErrCardNotFound.
+// Errors: ErrForbidden, ErrCardNotFound. Either also wraps ErrCardGone when
+// the card does not exist or is not shared with the user, but not when a
+// lookup failed.
 func (s *CardService) GetForUser(ctx context.Context, userID, cardID uuid.UUID) (*models.Card, *ResourcePermissions, error) {
 	perms, err := s.authz.CheckCardAccess(ctx, userID, cardID)
 	if err != nil {
+		if errors.Is(err, ErrForbidden) { // authz's verdict, not a failed query
+			err = fmt.Errorf("%w: %w", ErrCardGone, err)
+		}
 		return nil, nil, fmt.Errorf("%w: %w", ErrForbidden, err)
 	}
 	card, err := s.GetCard(ctx, cardID)
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			err = fmt.Errorf("%w: %w", ErrCardGone, err)
+		}
 		return nil, nil, fmt.Errorf("%w: %w", ErrCardNotFound, err)
 	}
 	return card, perms, nil

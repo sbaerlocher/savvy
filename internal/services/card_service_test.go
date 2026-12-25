@@ -1028,13 +1028,24 @@ func TestCardService_GetForUser(t *testing.T) {
 		assert.Same(t, u.authz.perms, perms)
 	})
 
-	t.Run("forbidden", func(t *testing.T) {
+	t.Run("authz failure", func(t *testing.T) {
 		u := newCardUseCase(t)
 		u.authz.err = errors.New("db down")
 
 		_, _, err := u.svc.GetForUser(context.Background(), u.userID, cardID)
 
 		assert.ErrorIs(t, err, ErrForbidden)
+		assert.NotErrorIs(t, err, ErrCardGone, "an infrastructure failure is not a lost share")
+	})
+
+	t.Run("no access", func(t *testing.T) {
+		u := newCardUseCase(t)
+		u.authz.perms, u.authz.err = nil, ErrForbidden
+
+		_, _, err := u.svc.GetForUser(context.Background(), u.userID, cardID)
+
+		assert.ErrorIs(t, err, ErrForbidden)
+		assert.ErrorIs(t, err, ErrCardGone)
 	})
 
 	t.Run("not found", func(t *testing.T) {
@@ -1044,6 +1055,17 @@ func TestCardService_GetForUser(t *testing.T) {
 		_, _, err := u.svc.GetForUser(context.Background(), u.userID, cardID)
 
 		assert.ErrorIs(t, err, ErrCardNotFound)
+		assert.ErrorIs(t, err, ErrCardGone)
+	})
+
+	t.Run("load failure", func(t *testing.T) {
+		u := newCardUseCase(t)
+		u.repo.On("GetByID", mock.Anything, cardID, mock.Anything).Return(nil, errors.New("db down"))
+
+		_, _, err := u.svc.GetForUser(context.Background(), u.userID, cardID)
+
+		assert.ErrorIs(t, err, ErrCardNotFound)
+		assert.NotErrorIs(t, err, ErrCardGone)
 	})
 }
 

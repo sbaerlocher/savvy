@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"savvy/internal/logsafe"
 	"savvy/internal/models"
 	"savvy/internal/repository"
 	"savvy/internal/services"
@@ -201,13 +202,15 @@ func (t *cardTools) listCards(ctx context.Context, userID uuid.UUID, _ ListCards
 		card := &result.Items[i]
 		perms := ownerPermissions
 		if card.UserID == nil || *card.UserID != userID {
-			// Shared card: its permissions come from the share. A share revoked
-			// since the list was read drops the card; any other failure fails the call.
+			// Shared card: its permissions come from the share. A card deleted or
+			// a share revoked since the list was read drops the card; a failed
+			// lookup fails the call (a plain server error, not "not found").
 			if _, perms, err = t.cards.GetForUser(ctx, userID, card.ID); err != nil {
-				if errors.Is(err, services.ErrForbidden) || errors.Is(err, services.ErrCardNotFound) {
+				if errors.Is(err, services.ErrCardGone) {
 					continue
 				}
-				return CardListOutput{}, cardError(err)
+				slog.ErrorContext(ctx, "MCP list_cards: shared card lookup failed", "error", logsafe.Error(err))
+				return CardListOutput{}, err
 			}
 		}
 		out.Cards = append(out.Cards, toCardOutput(card, perms))

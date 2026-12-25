@@ -239,7 +239,13 @@ type mcpReply struct {
 
 func postMCP(t *testing.T, url, token string) mcpReply {
 	t.Helper()
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	return postMCPBody(t, url, token, `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+}
+
+// postMCPBody posts a raw body without MCP-Protocol-Version, so the SDK
+// assumes 2025-03-26, the last version that allowed JSON-RPC batches.
+func postMCPBody(t *testing.T, url, token, body string) mcpReply {
+	t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, url+"/mcp", strings.NewReader(body))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
@@ -651,7 +657,7 @@ func TestMCP_ListSharedCardErrors(t *testing.T) {
 		s.cards.EXPECT().ListForUser(mock.Anything, s.userID, 0, 0).
 			Return(&repository.PaginatedResult[models.Card]{Items: []models.Card{*own, shared}}, nil).Once()
 		s.cards.EXPECT().GetForUser(mock.Anything, s.userID, shared.ID).
-			Return(nil, nil, fmt.Errorf("%w: %w", services.ErrForbidden, services.ErrForbidden)).Once()
+			Return(nil, nil, fmt.Errorf("%w: %w: %w", services.ErrForbidden, services.ErrCardGone, services.ErrForbidden)).Once()
 
 		session, _ := connectMCP(t, s.url, readToken)
 		res := callTool(t, session, "list_cards", map[string]any{})
@@ -662,12 +668,12 @@ func TestMCP_ListSharedCardErrors(t *testing.T) {
 		assert.Equal(t, own.ID.String(), cards[0].(map[string]any)["id"])
 	})
 
-	t.Run("other error: call fails", func(t *testing.T) {
+	t.Run("failed permission check: call fails", func(t *testing.T) {
 		s := newMockStack(t, true)
 		s.cards.EXPECT().ListForUser(mock.Anything, s.userID, 0, 0).
 			Return(&repository.PaginatedResult[models.Card]{Items: []models.Card{shared}}, nil).Once()
 		s.cards.EXPECT().GetForUser(mock.Anything, s.userID, shared.ID).
-			Return(nil, nil, errors.New("db down")).Once()
+			Return(nil, nil, fmt.Errorf("%w: %w", services.ErrForbidden, errors.New("check card share access: db down"))).Once()
 
 		session, _ := connectMCP(t, s.url, readToken)
 		res := callTool(t, session, "list_cards", map[string]any{})
@@ -700,4 +706,32 @@ func TestMCP_IPRateLimit(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, postMCP(t, s.url, "").StatusCode)
 	assert.Equal(t, http.StatusUnauthorized, postMCP(t, s.url, "").StatusCode)
 	assert.Equal(t, http.StatusTooManyRequests, postMCP(t, s.url, "").StatusCode)
+}
+
+// A JSON-RPC batch would run its calls concurrently on one rate-limit token.
+func TestMCP_BatchRejected(t *testing.T) {
+	s := newMockStack(t, true)
+	s.cards.EXPECT().ListForUser(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(&repository.PaginatedResult[models.Card]{}, nil).Maybe()
+	call := `{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"list_cards","arguments":{}}}`
+
+	batch := postMCPBody(t, s.url, readToken, " \n["+fmt.Sprintf(call, 1)+","+fmt.Sprintf(call, 2)+"]")
+	assert.Equal(t, http.StatusBadRequest, batch.StatusCode)
+	assert.Equal(t, "Bad Request\n", batch.Body)
+	s.cards.AssertNotCalled(t, "ListForUser", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+
+	single := postMCPBody(t, s.url, readToken, fmt.Sprintf(call, 3))
+	assert.Equal(t, http.StatusOK, single.StatusCode)
+	assert.Contains(t, single.Body, `"cards":[]`)
+	s.cards.AssertNumberOfCalls(t, "ListForUser", 1)
+}
+
+func TestMCP_BodyLimit(t *testing.T) {
+	s := newMockStack(t, true)
+	pad := strings.Repeat("x", 64<<10)
+
+	reply := postMCPBody(t, s.url, readToken, `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"pad":"`+pad+`"}}}`)
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, reply.StatusCode)
+	assert.Equal(t, "Request Entity Too Large\n", reply.Body)
 }

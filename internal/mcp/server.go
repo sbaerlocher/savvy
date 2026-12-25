@@ -3,8 +3,10 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -50,9 +52,40 @@ func NewHandler(opts Options) http.Handler {
 	if opts.UserLimiter != nil {
 		handler = limitPerUser(opts.UserLimiter, handler)
 	}
-	return auth.RequireBearerToken(tokenVerifier(opts.OAuthService), &auth.RequireBearerTokenOptions{
+	return rejectBatches(auth.RequireBearerToken(tokenVerifier(opts.OAuthService), &auth.RequireBearerTokenOptions{
 		ResourceMetadataURL: opts.OAuthService.Issuer() + ResourceMetadataPath,
-	})(handler)
+	})(handler))
+}
+
+// MaxBodyBytes caps a POST to /mcp; one tool call needs a few hundred bytes.
+const MaxBodyBytes = 64 << 10
+
+// rejectBatches refuses JSON-RPC batches and oversized bodies. The SDK still
+// accepts batches from protocol versions before 2025-06-18 (also when the
+// MCP-Protocol-Version header is missing) and runs their calls concurrently,
+// so one request would spend one rate-limit token on any number of calls.
+func rejectBatches(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			next.ServeHTTP(w, r)
+			return
+		}
+		body, err := io.ReadAll(io.LimitReader(r.Body, MaxBodyBytes+1))
+		if err != nil {
+			http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+			return
+		}
+		if len(body) > MaxBodyBytes {
+			http.Error(w, http.StatusText(http.StatusRequestEntityTooLarge), http.StatusRequestEntityTooLarge)
+			return
+		}
+		if trimmed := bytes.TrimLeft(body, " \t\r\n"); len(trimmed) > 0 && trimmed[0] == '[' {
+			http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		next.ServeHTTP(w, r)
+	})
 }
 
 // limitPerUser rate-limits by the token's user. It runs after the bearer

@@ -10,6 +10,9 @@ import (
 var (
 	// ErrCardNotFound is returned when the card cannot be loaded.
 	ErrCardNotFound = errors.New("card not found")
+	// ErrCardGone is wrapped by GetForUser when the card does not exist or is
+	// not (or no longer) shared with the user, as opposed to a failed lookup.
+	ErrCardGone = errors.New("card deleted or not shared")
 	// ErrMerchantNotFound is wrapped by a ValidationError for an unknown merchant ID.
 	ErrMerchantNotFound = errors.New("merchant not found")
 	// ErrInvalidMerchantID is wrapped by a ValidationError for a malformed merchant ID.
