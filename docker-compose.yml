@@ -135,6 +135,7 @@ services:
             ENABLE_GIFT_CARDS: 'true'
             ENABLE_LOCAL_LOGIN: 'true'
             ENABLE_REGISTRATION: 'true'
+            ENABLE_MCP: 'true'
             RATE_LIMIT_GLOBAL_RATE: '10000'
             RATE_LIMIT_GLOBAL_BURST: '1000'
             RATE_LIMIT_AUTH_RATE: '1000'

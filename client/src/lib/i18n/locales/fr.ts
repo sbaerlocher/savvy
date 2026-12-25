@@ -891,6 +891,28 @@ export const fr: TranslationKeys = {
 			backToLogin: 'Retour à la connexion'
 		}
 	},
+	connect: {
+		title: 'Connecter une application',
+		request: '{client} souhaite accéder à tes cartes de fidélité.',
+		redirect: 'Après ta décision, tu seras redirigé vers {host}.',
+		access: 'Accès',
+		read: {
+			label: 'Lecture seule',
+			description:
+				'Consulter tes cartes de fidélité et celles partagées avec toi, sans les numéros ni les notes.'
+		},
+		write: {
+			label: 'Lecture et modification',
+			description: 'Créer et modifier aussi des cartes de fidélité.'
+		},
+		approve: 'Autoriser',
+		deny: 'Refuser',
+		invalid:
+			'Cette demande de connexion est invalide ou n’a pas pu être chargée. Relance la connexion dans l’application.',
+		failed: 'Ta décision n’a pas pu être enregistrée. Réessaie.',
+		impersonating:
+			'Tu ne peux pas connecter d’application lorsque tu agis en tant qu’un autre utilisateur.'
+	},
 	unsubscribe: {
 		title: 'Se désabonner des notifications par e-mail',
 		processing: 'Traitement en cours...',

@@ -573,7 +573,7 @@ func (h *OAuthHandler) saveUserSession(c *echo.Context, user *models.User) error
 // frontendURL prefixes a path with the configured frontend URL, if any.
 func (h *OAuthHandler) frontendURL(path string) string {
 	if h.cfg != nil && h.cfg.FrontendURL != "" {
-		return h.cfg.FrontendURL + path
+		return strings.TrimSuffix(h.cfg.FrontendURL, "/") + path
 	}
 	return path
 }

@@ -70,12 +70,15 @@ func fakeOAuthProvider(t *testing.T) *oauth.Provider {
 func TestOAuthLoginCallback_ReturnsToSafeNext(t *testing.T) {
 	const authorize = "/oauth/authorize?response_type=code&client_id=abc&state=x%20y"
 
-	for name, tc := range map[string]struct{ next, want string }{
-		"safe path":         {authorize, "https://savvy.example.com" + authorize},
-		"none":              {"", "https://savvy.example.com/"},
-		"protocol relative": {"//evil.com", "https://savvy.example.com/"},
-		"backslash":         {`/\evil.com`, "https://savvy.example.com/"},
-		"absolute":          {"https://evil.com", "https://savvy.example.com/"},
+	const base = "https://savvy.example.com"
+
+	for name, tc := range map[string]struct{ frontendURL, next, want string }{
+		"safe path":         {base, authorize, base + authorize},
+		"trailing slash":    {base + "/", authorize, base + authorize},
+		"none":              {base, "", base + "/"},
+		"protocol relative": {base, "//evil.com", base + "/"},
+		"backslash":         {base, `/\evil.com`, base + "/"},
+		"absolute":          {base, "https://evil.com", base + "/"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			useCookieSessionStore(t)
@@ -84,7 +87,7 @@ func TestOAuthLoginCallback_ReturnsToSafeNext(t *testing.T) {
 				ID: uuid.New(), Email: "user@example.com", Role: roleUser, AuthProvider: "oauth",
 				OAuthSubject: strPtr(testSubject), OAuthIssuer: strPtr(testIssuer),
 			}, nil)
-			h := NewOAuthHandler(userService, fakeOAuthProvider(t), &config.Config{FrontendURL: "https://savvy.example.com"})
+			h := NewOAuthHandler(userService, fakeOAuthProvider(t), &config.Config{FrontendURL: tc.frontendURL})
 
 			e := echo.New()
 			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet,

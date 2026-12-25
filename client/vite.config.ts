@@ -59,6 +59,14 @@ export default defineConfig({
 				target: 'http://api:8080', // Authorization server
 				changeOrigin: true
 			},
+			'/mcp': {
+				target: 'http://api:8080', // MCP endpoint
+				changeOrigin: true
+			},
+			'/.well-known': {
+				target: 'http://api:8080', // OAuth discovery metadata
+				changeOrigin: true
+			},
 			'/health': {
 				target: 'http://api:8080', // Health check
 				changeOrigin: true

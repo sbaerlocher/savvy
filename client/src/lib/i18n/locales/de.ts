@@ -889,6 +889,29 @@ export const de: TranslationKeys = {
 			backToLogin: 'Zurück zur Anmeldung'
 		}
 	},
+	connect: {
+		title: 'Anwendung verbinden',
+		request: '{client} möchte auf deine Kundenkarten zugreifen.',
+		redirect: 'Nach deiner Entscheidung wirst du zu {host} weitergeleitet.',
+		access: 'Zugriff',
+		read: {
+			label: 'Nur lesen',
+			description:
+				'Eigene und geteilte Kundenkarten ansehen, ohne Kartennummern und Notizen.'
+		},
+		write: {
+			label: 'Lesen und bearbeiten',
+			description: 'Zusätzlich Kundenkarten erstellen und ändern.'
+		},
+		approve: 'Zulassen',
+		deny: 'Ablehnen',
+		invalid:
+			'Diese Verbindungsanfrage ist ungültig oder konnte nicht geladen werden. Starte die Verbindung in der Anwendung erneut.',
+		failed:
+			'Die Entscheidung konnte nicht gespeichert werden. Versuche es erneut.',
+		impersonating:
+			'Während du als anderer Benutzer angemeldet bist, kannst du keine Anwendungen verbinden.'
+	},
 	unsubscribe: {
 		title: 'E-Mail-Benachrichtigungen abbestellen',
 		processing: 'Wird verarbeitet...',

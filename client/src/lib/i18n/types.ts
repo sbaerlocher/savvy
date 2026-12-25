@@ -822,6 +822,19 @@ export type TranslationKeys = {
 			backToLogin: string;
 		};
 	};
+	connect: {
+		title: string;
+		request: string;
+		redirect: string;
+		access: string;
+		read: { label: string; description: string };
+		write: { label: string; description: string };
+		approve: string;
+		deny: string;
+		invalid: string;
+		failed: string;
+		impersonating: string;
+	};
 	unsubscribe: {
 		title: string;
 		processing: string;

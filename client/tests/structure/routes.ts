@@ -95,6 +95,15 @@ export const STATIC_ROUTES: RouteSpec[] = [
 		kind: 'shell',
 		auth: true
 	},
+	{
+		path: '/connect',
+		id: 'connect',
+		kind: 'shell',
+		auth: true,
+		width: 'narrow',
+		noScreenshot:
+			'needs a registered MCP client and a fresh authorization request; without them it only shows the error state'
+	},
 	{ path: '/cards/new', id: 'cards-new', kind: 'shell', auth: true },
 	{ path: '/vouchers/new', id: 'vouchers-new', kind: 'shell', auth: true },
 	{ path: '/gift-cards/new', id: 'gift-cards-new', kind: 'shell', auth: true },
