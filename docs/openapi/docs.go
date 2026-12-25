@@ -88,7 +88,8 @@ const docTemplate = `{
                         "$ref": "#/components/schemas/api.UserDTO"
                     },
                     "permissions": {
-                        "$ref": "#/components/schemas/api.PermissionDTO"
+                        "$ref": "#/components/schemas/api.PermissionDTO",
+                        "description": "Included in detail views"
                     },
                     "program": {
                         "type": "string"
@@ -111,7 +112,8 @@ const docTemplate = `{
                         "$ref": "#/components/schemas/api.CardDTO"
                     },
                     "duplicate_warning": {
-                        "$ref": "#/components/schemas/api.DuplicateWarning"
+                        "$ref": "#/components/schemas/api.DuplicateWarning",
+                        "description": "Duplicate detection"
                     },
                     "permissions": {
                         "$ref": "#/components/schemas/api.PermissionDTO"
@@ -180,7 +182,6 @@ const docTemplate = `{
                 "type": "object"
             },
             "api.DuplicateWarning": {
-                "description": "Duplicate detection",
                 "properties": {
                     "deleted": {
                         "description": "true = existing_id refers to a soft-deleted resource that can be restored",
@@ -204,7 +205,8 @@ const docTemplate = `{
                         "type": "string"
                     },
                     "shared_by": {
-                        "$ref": "#/components/schemas/api.UserDTO"
+                        "$ref": "#/components/schemas/api.UserDTO",
+                        "description": "owner who shared the duplicate (only set when IsShared)"
                     }
                 },
                 "type": "object"
@@ -280,7 +282,6 @@ const docTemplate = `{
                 "type": "object"
             },
             "api.PermissionDTO": {
-                "description": "Included in detail views",
                 "properties": {
                     "can_delete": {
                         "type": "boolean"
@@ -406,7 +407,6 @@ const docTemplate = `{
                 "type": "object"
             },
             "api.UserDTO": {
-                "description": "owner who shared the duplicate (only set when IsShared)",
                 "properties": {
                     "email": {
                         "type": "string"

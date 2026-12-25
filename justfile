@@ -120,7 +120,6 @@ openapi:
         --propertyStrategy snakecase \
         --quiet
     @mv docs/openapi/swagger.yaml docs/openapi/openapi.yaml
-    @go run ./cmd/openapi-fix
     @echo "✓ Spec written to docs/openapi/openapi.yaml"
 
 # Remove build artifacts
