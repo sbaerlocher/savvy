@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"savvy/internal/database"
@@ -94,6 +95,9 @@ func (s *CardService) CreateForUser(ctx context.Context, userID uuid.UUID, in Ca
 	if in.MerchantID != nil && *in.MerchantID != "" {
 		merchant, err := s.existingMerchant(ctx, *in.MerchantID, "Invalid merchant ID")
 		if err != nil {
+			if errors.Is(err, ErrInvalidMerchantID) {
+				slog.WarnContext(ctx, "failed to parse merchant ID", "merchant_id", logsafe.String(*in.MerchantID))
+			}
 			return nil, err
 		}
 		merchantID, merchantName = &merchant.ID, merchant.Name

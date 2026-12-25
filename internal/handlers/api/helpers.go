@@ -520,7 +520,6 @@ func validateMerchantPresence(c *echo.Context, merchantID, newMerchantName *stri
 
 // Package-level aliases for the shared validation maps (for convenience within handlers).
 var (
-	validCardStatuses    = validation.ValidCardStatuses
 	validBarcodeTypes    = validation.ValidBarcodeTypes
 	validVoucherTypes    = validation.ValidVoucherTypes
 	validUsageLimitTypes = validation.ValidUsageLimitTypes
