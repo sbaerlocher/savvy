@@ -108,6 +108,16 @@ func run() int {
 	// Initialize service container
 	serviceContainer := services.NewContainer(database.DB, emailService)
 
+	// OAuth authorization server for MCP clients; off unless ENABLE_MCP is set
+	if cfg.EnableMCP {
+		serviceContainer.OAuthService = services.NewOAuthService(
+			repository.NewOAuthRepository(database.DB),
+			repository.NewUserRepository(database.DB),
+			cfg.FrontendURL,
+		)
+		slog.Info("MCP OAuth server enabled", "issuer", serviceContainer.OAuthService.Issuer())
+	}
+
 	// Initialize health check service and handler
 	healthService := services.NewHealthCheckService(database.DB, emailService, cfg)
 	healthHandler := handlers.NewHealthHandler(healthService)

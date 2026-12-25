@@ -35,6 +35,14 @@ type OAuthRepository interface {
 	// ErrOAuthCodeUsed, also after its expiry until DeleteExpired removes it;
 	// unknown and unused expired codes return gorm.ErrRecordNotFound.
 	ConsumeCode(ctx context.Context, codeHash string, now time.Time) (*models.OAuthAuthorizationCode, error)
+	// ExchangeCodeForGrant consumes a code like ConsumeCode and stores the grant
+	// that build returns, in one transaction. A concurrent exchange of the same
+	// code waits for the row lock and then gets ErrOAuthCodeUsed, so the grant is
+	// committed before any replay can try to revoke it. If build returns an
+	// error, the code stays consumed, no grant is stored and that error is
+	// returned unchanged.
+	ExchangeCodeForGrant(ctx context.Context, codeHash string, now time.Time,
+		build func(code *models.OAuthAuthorizationCode) (*models.OAuthGrant, error)) (*models.OAuthGrant, error)
 
 	// CreateGrant stores a grant. The caller sets AuthorizedAt to the code's
 	// CreatedAt and AuthorizationCodeHash to the code's hash.
@@ -94,8 +102,41 @@ func (r *oauthRepository) CreateCode(ctx context.Context, code *models.OAuthAuth
 
 // ConsumeCode atomically claims a code; the database decides the winner.
 func (r *oauthRepository) ConsumeCode(ctx context.Context, codeHash string, now time.Time) (*models.OAuthAuthorizationCode, error) {
+	return consumeCode(r.db.WithContext(ctx), codeHash, now)
+}
+
+// ExchangeCodeForGrant claims the code and stores the grant in one transaction.
+func (r *oauthRepository) ExchangeCodeForGrant(ctx context.Context, codeHash string, now time.Time,
+	build func(code *models.OAuthAuthorizationCode) (*models.OAuthGrant, error),
+) (*models.OAuthGrant, error) {
+	var grant *models.OAuthGrant
+	var buildErr error
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		code, err := consumeCode(tx, codeHash, now)
+		if err != nil {
+			return err
+		}
+		grant, buildErr = build(code)
+		if buildErr != nil {
+			// Commit the consumption: a rejected exchange burns the code.
+			return nil
+		}
+		return tx.Create(grant).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	if buildErr != nil {
+		return nil, buildErr
+	}
+	return grant, nil
+}
+
+// consumeCode marks the code used with a conditional UPDATE ... RETURNING. In a
+// transaction the row lock is held until commit.
+func consumeCode(db *gorm.DB, codeHash string, now time.Time) (*models.OAuthAuthorizationCode, error) {
 	var code models.OAuthAuthorizationCode
-	res := r.db.WithContext(ctx).
+	res := db.
 		Model(&code).
 		Clauses(clause.Returning{}).
 		Where("code_hash = ? AND used_at IS NULL AND expires_at > ?", codeHash, now).
@@ -104,15 +145,15 @@ func (r *oauthRepository) ConsumeCode(ctx context.Context, codeHash string, now 
 		return nil, res.Error
 	}
 	if res.RowsAffected == 0 {
-		return nil, r.codeRejection(ctx, codeHash)
+		return nil, codeRejection(db, codeHash)
 	}
 	return &code, nil
 }
 
 // codeRejection tells a replayed code apart from an unknown or expired one.
-func (r *oauthRepository) codeRejection(ctx context.Context, codeHash string) error {
+func codeRejection(db *gorm.DB, codeHash string) error {
 	var used int64
-	err := r.db.WithContext(ctx).
+	err := db.
 		Model(&models.OAuthAuthorizationCode{}).
 		Where("code_hash = ? AND used_at IS NOT NULL", codeHash).
 		Count(&used).Error

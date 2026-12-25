@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"gorm.io/gorm/schema"
 
 	"savvy/internal/models"
+	"savvy/internal/testutil"
 )
 
 func seedOAuthClient(t *testing.T, repo OAuthRepository) *models.OAuthClient {
@@ -280,4 +282,117 @@ func TestOAuthRepository_DeleteExpired(t *testing.T) {
 
 	_, err = repo.ConsumeCode(ctx, liveCode, now)
 	assert.NoError(t, err)
+}
+
+func exchangeGrant(code *models.OAuthAuthorizationCode) *models.OAuthGrant {
+	hash := code.CodeHash
+	return &models.OAuthGrant{
+		OAuthClientID:         code.OAuthClientID,
+		UserID:                code.UserID,
+		Scope:                 code.Scope,
+		AuthorizedAt:          code.CreatedAt,
+		AuthorizationCodeHash: &hash,
+		AccessTokenHash:       uuid.NewString(),
+		AccessExpiresAt:       time.Now().Add(time.Hour),
+		RefreshTokenHash:      uuid.NewString(),
+		RefreshExpiresAt:      time.Now().Add(24 * time.Hour),
+	}
+}
+
+func TestOAuthRepository_ExchangeCodeForGrant(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewOAuthRepository(db)
+	ctx := context.Background()
+	userID := createTestUser(t, db)
+	client := seedOAuthClient(t, repo)
+	now := time.Now()
+
+	hash := seedOAuthCode(t, repo, client.ID, userID, now.Add(10*time.Minute))
+	grant, err := repo.ExchangeCodeForGrant(ctx, hash, now, func(code *models.OAuthAuthorizationCode) (*models.OAuthGrant, error) {
+		assert.Equal(t, userID, code.UserID)
+		assert.NotNil(t, code.UsedAt)
+		return exchangeGrant(code), nil
+	})
+	require.NoError(t, err)
+	stored, err := repo.GetGrantByAccessHash(ctx, grant.AccessTokenHash)
+	require.NoError(t, err)
+	assert.Equal(t, hash, *stored.AuthorizationCodeHash)
+
+	called := false
+	_, err = repo.ExchangeCodeForGrant(ctx, hash, now, func(code *models.OAuthAuthorizationCode) (*models.OAuthGrant, error) {
+		called = true
+		return exchangeGrant(code), nil
+	})
+	assert.ErrorIs(t, err, ErrOAuthCodeUsed, "a code is single use")
+	assert.False(t, called, "a replay never reaches the builder")
+
+	_, err = repo.ExchangeCodeForGrant(ctx, "unknown", now, func(code *models.OAuthAuthorizationCode) (*models.OAuthGrant, error) {
+		return exchangeGrant(code), nil
+	})
+	assert.ErrorIs(t, err, gorm.ErrRecordNotFound)
+}
+
+// A rejected exchange (PKCE, client or redirect mismatch) still burns the code.
+func TestOAuthRepository_ExchangeCodeForGrant_RejectionConsumesCode(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewOAuthRepository(db)
+	ctx := context.Background()
+	userID := createTestUser(t, db)
+	client := seedOAuthClient(t, repo)
+	now := time.Now()
+
+	hash := seedOAuthCode(t, repo, client.ID, userID, now.Add(10*time.Minute))
+	rejected := errors.New("pkce mismatch")
+	_, err := repo.ExchangeCodeForGrant(ctx, hash, now, func(*models.OAuthAuthorizationCode) (*models.OAuthGrant, error) {
+		return nil, rejected
+	})
+	assert.ErrorIs(t, err, rejected)
+
+	_, err = repo.ConsumeCode(ctx, hash, now)
+	assert.ErrorIs(t, err, ErrOAuthCodeUsed, "the code stays consumed")
+
+	grants, err := repo.ListGrantsForUser(ctx, userID)
+	require.NoError(t, err)
+	assert.Empty(t, grants)
+}
+
+// Concurrent exchanges of one code: exactly one grant, every other caller sees
+// the replay after the winner committed, so revoking by code hash finds the grant.
+func TestOAuthRepository_ExchangeCodeForGrant_Concurrent(t *testing.T) {
+	db := testutil.NewTestDBDirect(t)
+	repo := NewOAuthRepository(db)
+	ctx := context.Background()
+	userID := createTestUser(t, db)
+	client := seedOAuthClient(t, repo)
+	now := time.Now()
+	hash := seedOAuthCode(t, repo, client.ID, userID, now.Add(10*time.Minute))
+
+	const workers = 5
+	var wg sync.WaitGroup
+	errs := make([]error, workers)
+	for i := range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = repo.ExchangeCodeForGrant(ctx, hash, now, func(code *models.OAuthAuthorizationCode) (*models.OAuthGrant, error) {
+				return exchangeGrant(code), nil
+			})
+		}()
+	}
+	wg.Wait()
+
+	succeeded := 0
+	for _, err := range errs {
+		if err == nil {
+			succeeded++
+			continue
+		}
+		assert.ErrorIs(t, err, ErrOAuthCodeUsed)
+	}
+	assert.Equal(t, 1, succeeded)
+
+	require.NoError(t, repo.RevokeGrantByCodeHash(ctx, hash, now))
+	grants, err := repo.ListGrantsForUser(ctx, userID)
+	require.NoError(t, err)
+	assert.Empty(t, grants, "the replay revokes the winner's grant")
 }

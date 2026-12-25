@@ -30,6 +30,8 @@ type Container struct {
 	ReminderService     ReminderServiceInterface
 	TOTPService         TOTPServiceInterface
 	SessionService      SessionServiceInterface
+	// OAuthService is nil unless ENABLE_MCP is set; cmd/server wires it.
+	OAuthService OAuthServiceInterface
 }
 
 // NewContainer creates a new service container with all services initialized.

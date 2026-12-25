@@ -1,0 +1,709 @@
+// Package services contains business logic.
+package services
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"savvy/internal/models"
+	"savvy/internal/repository"
+)
+
+// Lifetimes of the OAuth artifacts.
+const (
+	OAuthCodeTTL    = 10 * time.Minute
+	OAuthAccessTTL  = time.Hour
+	OAuthRefreshTTL = 30 * 24 * time.Hour
+)
+
+// Scopes. cards:write includes cards:read.
+const (
+	ScopeCardsRead  = "cards:read"
+	ScopeCardsWrite = "cards:write"
+	// ScopeOfflineAccess is accepted and changes nothing: a refresh token is always issued.
+	ScopeOfflineAccess = "offline_access"
+)
+
+// OAuth error codes (RFC 6749 §4.1.2.1 and §5.2, RFC 7591 §3.2.2).
+const (
+	OAuthErrInvalidRequest          = "invalid_request"
+	OAuthErrInvalidClient           = "invalid_client"
+	OAuthErrInvalidGrant            = "invalid_grant"
+	OAuthErrUnauthorizedClient      = "unauthorized_client"
+	OAuthErrUnsupportedGrantType    = "unsupported_grant_type"
+	OAuthErrUnsupportedResponseType = "unsupported_response_type"
+	OAuthErrInvalidScope            = "invalid_scope"
+	OAuthErrAccessDenied            = "access_denied"
+	OAuthErrInvalidClientMetadata   = "invalid_client_metadata"
+	OAuthErrInvalidRedirectURI      = "invalid_redirect_uri"
+)
+
+const (
+	oauthTokenBytes        = 32
+	oauthMaxClientName     = 100
+	oauthMaxRedirectURIs   = 10
+	oauthMaxRedirectURILen = 2000
+	oauthTokenType         = "Bearer"
+)
+
+// ErrOAuthInvalidToken means the access token is unknown, revoked, expired or no
+// longer valid for its user. The resource server answers 401.
+var ErrOAuthInvalidToken = errors.New("invalid access token")
+
+// ErrOAuthGrantNotFound means the user has no active grant with that ID.
+var ErrOAuthGrantNotFound = errors.New("oauth grant not found")
+
+// OAuthError is an error the token and registration endpoints return to the
+// client as {"error": Code, "error_description": Description}.
+type OAuthError struct {
+	Code        string
+	Description string
+}
+
+func (e *OAuthError) Error() string { return e.Code + ": " + e.Description }
+
+func oauthErr(code, description string) *OAuthError {
+	return &OAuthError{Code: code, Description: description}
+}
+
+// AuthorizeError is an error of the authorization request. RedirectSafe is
+// false when client_id or redirect_uri could not be verified: the error must
+// then be shown to the user and never sent to the redirect_uri. Otherwise it
+// goes back to the client's redirect_uri with error, error_description and state.
+type AuthorizeError struct {
+	Code         string
+	Description  string
+	RedirectSafe bool
+}
+
+func (e *AuthorizeError) Error() string { return e.Code + ": " + e.Description }
+
+// ClientRegistration is the subset of RFC 7591 client metadata savvy accepts.
+type ClientRegistration struct {
+	RedirectURIs            []string
+	ClientName              string
+	TokenEndpointAuthMethod string
+	GrantTypes              []string
+	ResponseTypes           []string
+}
+
+// AuthorizeParams are the query parameters of GET /oauth/authorize.
+type AuthorizeParams struct {
+	ResponseType        string
+	ClientID            string
+	RedirectURI         string
+	Scope               string
+	State               string
+	CodeChallenge       string
+	CodeChallengeMethod string
+}
+
+// AuthorizeRequest is a validated authorization request for the consent page.
+type AuthorizeRequest struct {
+	ClientID    string
+	ClientName  string
+	RedirectURI string
+	State       string
+	// Scope is the canonical scope the client asked for, the most the user can
+	// grant: "cards:read" or "cards:read cards:write".
+	Scope string
+	// Scopes is Scope split into its parts.
+	Scopes []string
+}
+
+// TokenResponse is the body of a successful token response (RFC 6749 §5.1).
+type TokenResponse struct {
+	AccessToken  string
+	RefreshToken string
+	TokenType    string
+	ExpiresIn    int
+	Scope        string
+}
+
+// TokenInfo describes a verified access token.
+type TokenInfo struct {
+	UserID     uuid.UUID
+	GrantID    uuid.UUID
+	Scopes     []string
+	Expiration time.Time
+}
+
+// GrantInfo is a connected client as shown to its user.
+type GrantInfo struct {
+	ID         uuid.UUID
+	ClientName string
+	Scope      string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+}
+
+// OAuthServiceInterface is savvy's OAuth 2.1 authorization server for MCP clients:
+// public clients only, authorization code with PKCE S256, opaque tokens stored as
+// hex(sha256).
+type OAuthServiceInterface interface {
+	// Issuer is the authorization server's issuer URL, without trailing slash.
+	Issuer() string
+	// RegisterClient registers a public client (RFC 7591). Errors are *OAuthError.
+	RegisterClient(ctx context.Context, reg ClientRegistration) (*models.OAuthClient, error)
+	// ValidateAuthorize checks an authorization request. Errors are *AuthorizeError.
+	ValidateAuthorize(ctx context.Context, params AuthorizeParams) (*AuthorizeRequest, error)
+	// IssueCode validates params again and issues a code for the user's consent.
+	// grantedScope may not exceed the requested scope. Errors are *AuthorizeError.
+	IssueCode(ctx context.Context, userID uuid.UUID, params AuthorizeParams, grantedScope string) (string, error)
+	// ExchangeCode redeems a code (grant_type=authorization_code). Errors are
+	// *OAuthError, other errors are internal.
+	ExchangeCode(ctx context.Context, clientID, code, redirectURI, codeVerifier string) (*TokenResponse, error)
+	// Refresh rotates the token pair (grant_type=refresh_token). scope may narrow
+	// or repeat the grant's scope but never widen it. Errors are *OAuthError,
+	// other errors are internal.
+	Refresh(ctx context.Context, clientID, refreshToken, scope string) (*TokenResponse, error)
+	// VerifyAccessToken returns ErrOAuthInvalidToken (wrapped) for every token
+	// that must be answered with 401; other errors are internal.
+	VerifyAccessToken(ctx context.Context, token string) (*TokenInfo, error)
+	ListGrants(ctx context.Context, userID uuid.UUID) ([]GrantInfo, error)
+	// RevokeGrant returns ErrOAuthGrantNotFound if the user has no such active grant.
+	RevokeGrant(ctx context.Context, userID, grantID uuid.UUID) error
+	RevokeAllForUser(ctx context.Context, userID uuid.UUID) error
+	CleanupExpired(ctx context.Context, now time.Time) (int64, error)
+}
+
+// OAuthService implements OAuthServiceInterface.
+type OAuthService struct {
+	repo     repository.OAuthRepository
+	userRepo repository.UserRepository
+	issuer   string
+	now      func() time.Time
+}
+
+// NewOAuthService creates the OAuth service. issuer is savvy's public URL
+// (FrontendURL); a trailing slash is removed.
+func NewOAuthService(repo repository.OAuthRepository, userRepo repository.UserRepository, issuer string) OAuthServiceInterface {
+	return &OAuthService{
+		repo:     repo,
+		userRepo: userRepo,
+		issuer:   strings.TrimRight(issuer, "/"),
+		now:      time.Now,
+	}
+}
+
+// Issuer returns the issuer URL.
+func (s *OAuthService) Issuer() string { return s.issuer }
+
+// RegisterClient validates the metadata and stores a new public client.
+func (s *OAuthService) RegisterClient(ctx context.Context, reg ClientRegistration) (*models.OAuthClient, error) {
+	if m := reg.TokenEndpointAuthMethod; m != "" && m != "none" {
+		return nil, oauthErr(OAuthErrInvalidClientMetadata, "only public clients are supported (token_endpoint_auth_method none)")
+	}
+	for _, gt := range reg.GrantTypes {
+		if gt != "authorization_code" && gt != "refresh_token" {
+			return nil, oauthErr(OAuthErrInvalidClientMetadata, "unsupported grant_type")
+		}
+	}
+	for _, rt := range reg.ResponseTypes {
+		if rt != "code" {
+			return nil, oauthErr(OAuthErrInvalidClientMetadata, "unsupported response_type")
+		}
+	}
+
+	name := strings.TrimSpace(reg.ClientName)
+	if utf8.RuneCountInString(name) > oauthMaxClientName {
+		return nil, oauthErr(OAuthErrInvalidClientMetadata, "client_name is too long")
+	}
+	if strings.ContainsFunc(name, unicode.IsControl) {
+		return nil, oauthErr(OAuthErrInvalidClientMetadata, "client_name contains control characters")
+	}
+
+	if len(reg.RedirectURIs) == 0 {
+		return nil, oauthErr(OAuthErrInvalidRedirectURI, "redirect_uris is required")
+	}
+	if len(reg.RedirectURIs) > oauthMaxRedirectURIs {
+		return nil, oauthErr(OAuthErrInvalidRedirectURI, "too many redirect_uris")
+	}
+	for _, uri := range reg.RedirectURIs {
+		if !allowedRedirectURI(uri) {
+			return nil, oauthErr(OAuthErrInvalidRedirectURI,
+				"redirect_uris must use https or http on 127.0.0.1, localhost or [::1], without fragment")
+		}
+	}
+
+	clientID, err := newOAuthToken()
+	if err != nil {
+		return nil, err
+	}
+	client := &models.OAuthClient{
+		ClientID:     clientID,
+		ClientName:   name,
+		RedirectURIs: slices.Clone(reg.RedirectURIs),
+	}
+	if err := s.repo.CreateClient(ctx, client); err != nil {
+		return nil, fmt.Errorf("create oauth client: %w", err)
+	}
+	return client, nil
+}
+
+// allowedRedirectURI accepts absolute https URIs and http loopback URIs, both
+// without fragment and user info.
+func allowedRedirectURI(raw string) bool {
+	if raw == "" || len(raw) > oauthMaxRedirectURILen || strings.Contains(raw, "#") {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Opaque != "" || u.User != nil || u.Host == "" {
+		return false
+	}
+	switch u.Scheme {
+	case "https":
+		return u.Hostname() != ""
+	case "http":
+		switch u.Hostname() {
+		case "127.0.0.1", "localhost", "::1":
+			return true
+		}
+	}
+	return false
+}
+
+// ValidateAuthorize checks client, redirect_uri, response_type, PKCE and scope.
+func (s *OAuthService) ValidateAuthorize(ctx context.Context, p AuthorizeParams) (*AuthorizeRequest, error) {
+	_, req, err := s.validateAuthorize(ctx, p)
+	return req, err
+}
+
+func (s *OAuthService) validateAuthorize(ctx context.Context, p AuthorizeParams) (*models.OAuthClient, *AuthorizeRequest, error) {
+	client, err := s.authorizeClient(ctx, p)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if p.ResponseType != "code" {
+		return nil, nil, redirectableErr(OAuthErrUnsupportedResponseType, "response_type must be code")
+	}
+	if p.CodeChallenge == "" {
+		return nil, nil, redirectableErr(OAuthErrInvalidRequest, "code_challenge is required")
+	}
+	if p.CodeChallengeMethod != "S256" {
+		return nil, nil, redirectableErr(OAuthErrInvalidRequest, "code_challenge_method must be S256")
+	}
+	if !validS256Challenge(p.CodeChallenge) {
+		return nil, nil, redirectableErr(OAuthErrInvalidRequest, "code_challenge is malformed")
+	}
+
+	read, write := parseScopes(p.Scope)
+	if !read && !write {
+		// No known scope requested: offer both.
+		write = true
+	}
+	scope := canonicalScope(write)
+	return client, &AuthorizeRequest{
+		ClientID:    client.ClientID,
+		ClientName:  client.ClientName,
+		RedirectURI: p.RedirectURI,
+		State:       p.State,
+		Scope:       scope,
+		Scopes:      strings.Fields(scope),
+	}, nil
+}
+
+// authorizeClient resolves the client and verifies the redirect_uri. Its errors
+// are never redirect-safe.
+func (s *OAuthService) authorizeClient(ctx context.Context, p AuthorizeParams) (*models.OAuthClient, error) {
+	if p.ClientID == "" {
+		return nil, &AuthorizeError{Code: OAuthErrInvalidRequest, Description: "client_id is required"}
+	}
+	client, err := s.repo.GetClientByClientID(ctx, p.ClientID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, &AuthorizeError{Code: OAuthErrInvalidClient, Description: "unknown client_id"}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get oauth client: %w", err)
+	}
+	if p.RedirectURI == "" {
+		return nil, &AuthorizeError{Code: OAuthErrInvalidRequest, Description: "redirect_uri is required"}
+	}
+	if !slices.Contains(client.RedirectURIs, p.RedirectURI) {
+		return nil, &AuthorizeError{Code: OAuthErrInvalidRequest, Description: "redirect_uri is not registered for this client"}
+	}
+	return client, nil
+}
+
+func redirectableErr(code, description string) *AuthorizeError {
+	return &AuthorizeError{Code: code, Description: description, RedirectSafe: true}
+}
+
+// IssueCode stores a single-use code bound to client, redirect_uri, PKCE
+// challenge and the granted scope, and returns it in plain text.
+func (s *OAuthService) IssueCode(ctx context.Context, userID uuid.UUID, p AuthorizeParams, grantedScope string) (string, error) {
+	client, req, err := s.validateAuthorize(ctx, p)
+	if err != nil {
+		return "", err
+	}
+
+	read, write := parseScopes(grantedScope)
+	if !read && !write {
+		return "", redirectableErr(OAuthErrInvalidScope, "no scope granted")
+	}
+	if write && !slices.Contains(req.Scopes, ScopeCardsWrite) {
+		return "", redirectableErr(OAuthErrInvalidScope, "granted scope exceeds the requested scope")
+	}
+
+	code, err := newOAuthToken()
+	if err != nil {
+		return "", err
+	}
+	now := s.now()
+	err = s.repo.CreateCode(ctx, &models.OAuthAuthorizationCode{
+		CodeHash:      hashToken(code),
+		OAuthClientID: client.ID,
+		UserID:        userID,
+		RedirectURI:   req.RedirectURI,
+		CodeChallenge: p.CodeChallenge,
+		Scope:         canonicalScope(write),
+		ExpiresAt:     now.Add(OAuthCodeTTL),
+		CreatedAt:     now,
+	})
+	if err != nil {
+		return "", fmt.Errorf("create oauth code: %w", err)
+	}
+	return code, nil
+}
+
+// ExchangeCode redeems an authorization code for a token pair. Consuming the
+// code and creating the grant happen in one transaction, so a concurrent
+// replay finds the grant and revokes it.
+func (s *OAuthService) ExchangeCode(ctx context.Context, clientID, code, redirectURI, codeVerifier string) (*TokenResponse, error) {
+	if clientID == "" || code == "" || redirectURI == "" || codeVerifier == "" {
+		return nil, oauthErr(OAuthErrInvalidRequest, "client_id, code, redirect_uri and code_verifier are required")
+	}
+	client, err := s.tokenClient(ctx, clientID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := s.now()
+	codeHash := hashToken(code)
+	var tokens *TokenResponse
+	grant, err := s.repo.ExchangeCodeForGrant(ctx, codeHash, now, func(c *models.OAuthAuthorizationCode) (*models.OAuthGrant, error) {
+		if c.OAuthClientID != client.ID || c.RedirectURI != redirectURI || !verifyPKCE(codeVerifier, c.CodeChallenge) {
+			return nil, oauthErr(OAuthErrInvalidGrant, "invalid authorization code")
+		}
+		var grant *models.OAuthGrant
+		var buildErr error
+		grant, tokens, buildErr = newGrantTokens(now, c.Scope)
+		if buildErr != nil {
+			return nil, buildErr
+		}
+		grant.OAuthClientID = client.ID
+		grant.UserID = c.UserID
+		grant.AuthorizedAt = c.CreatedAt
+		grant.AuthorizationCodeHash = &c.CodeHash
+		return grant, nil
+	})
+
+	var oe *OAuthError
+	switch {
+	case err == nil:
+		slog.InfoContext(ctx, "OAuth grant issued", "grant_id", grant.ID, "client_id", client.ClientID, "user_id", grant.UserID)
+		return tokens, nil
+	case errors.As(err, &oe):
+		return nil, err
+	case errors.Is(err, repository.ErrOAuthCodeUsed), errors.Is(err, gorm.ErrRecordNotFound):
+		// OAuth 2.1 §4.1.3: a replayed code revokes what was issued from it. An
+		// unknown code may be a replay after cleanup, so it is revoked too.
+		if revokeErr := s.repo.RevokeGrantByCodeHash(ctx, codeHash, now); revokeErr != nil {
+			return nil, fmt.Errorf("revoke grant of replayed code: %w", revokeErr)
+		}
+		if errors.Is(err, repository.ErrOAuthCodeUsed) {
+			slog.WarnContext(ctx, "OAuth authorization code replayed, grant revoked", "client_id", client.ClientID)
+		}
+		return nil, oauthErr(OAuthErrInvalidGrant, "invalid authorization code")
+	default:
+		return nil, fmt.Errorf("exchange oauth code: %w", err)
+	}
+}
+
+// Refresh rotates the grant's token pair and slides the refresh expiry.
+func (s *OAuthService) Refresh(ctx context.Context, clientID, refreshToken, scope string) (*TokenResponse, error) {
+	if clientID == "" || refreshToken == "" {
+		return nil, oauthErr(OAuthErrInvalidRequest, "client_id and refresh_token are required")
+	}
+	client, err := s.tokenClient(ctx, clientID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := s.now()
+	refreshHash := hashToken(refreshToken)
+	grant, err := s.repo.GetGrantByRefreshHash(ctx, refreshHash)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, s.refreshNotFound(ctx, refreshHash, now)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get oauth grant: %w", err)
+	}
+
+	if grant.OAuthClientID != client.ID || !now.Before(grant.RefreshExpiresAt) {
+		return nil, oauthErr(OAuthErrInvalidGrant, "invalid refresh token")
+	}
+	if _, write := parseScopes(scope); write && !slices.Contains(strings.Fields(grant.Scope), ScopeCardsWrite) {
+		return nil, oauthErr(OAuthErrInvalidScope, "requested scope exceeds the granted scope")
+	}
+	valid, err := s.userStillAuthorized(ctx, grant)
+	if err != nil {
+		return nil, err
+	}
+	if !valid {
+		return nil, oauthErr(OAuthErrInvalidGrant, "invalid refresh token")
+	}
+
+	// A narrower scope is not stored: the grant keeps its scope and the response
+	// states it (RFC 6749 §3.3, §5.1).
+	next, tokens, err := newGrantTokens(now, grant.Scope)
+	if err != nil {
+		return nil, err
+	}
+	rotated, err := s.repo.RotateGrant(ctx, grant.ID, refreshHash,
+		next.AccessTokenHash, next.AccessExpiresAt, next.RefreshTokenHash, next.RefreshExpiresAt)
+	if err != nil {
+		return nil, fmt.Errorf("rotate oauth grant: %w", err)
+	}
+	if !rotated {
+		// Someone else rotated this refresh token first: treat it as reuse.
+		return nil, s.revokeReusedGrant(ctx, grant, now)
+	}
+	return tokens, nil
+}
+
+// refreshNotFound handles an unknown refresh token: if it is an already rotated
+// one, the whole grant is revoked (OAuth 2.1 §4.3.1).
+func (s *OAuthService) refreshNotFound(ctx context.Context, refreshHash string, now time.Time) error {
+	grant, err := s.repo.GetGrantByPreviousRefreshHash(ctx, refreshHash)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return oauthErr(OAuthErrInvalidGrant, "invalid refresh token")
+	}
+	if err != nil {
+		return fmt.Errorf("get oauth grant by previous refresh token: %w", err)
+	}
+	return s.revokeReusedGrant(ctx, grant, now)
+}
+
+func (s *OAuthService) revokeReusedGrant(ctx context.Context, grant *models.OAuthGrant, now time.Time) error {
+	err := s.repo.RevokeGrant(ctx, grant.ID, grant.UserID, now)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return fmt.Errorf("revoke reused oauth grant: %w", err)
+	}
+	slog.WarnContext(ctx, "OAuth refresh token reused, grant revoked", "grant_id", grant.ID, "user_id", grant.UserID)
+	return oauthErr(OAuthErrInvalidGrant, "invalid refresh token")
+}
+
+// tokenClient resolves the client at the token endpoint.
+func (s *OAuthService) tokenClient(ctx context.Context, clientID string) (*models.OAuthClient, error) {
+	client, err := s.repo.GetClientByClientID(ctx, clientID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, oauthErr(OAuthErrInvalidClient, "unknown client_id")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get oauth client: %w", err)
+	}
+	return client, nil
+}
+
+// userStillAuthorized reports whether the grant's user exists and has not
+// changed the password since authorizing the client.
+func (s *OAuthService) userStillAuthorized(ctx context.Context, grant *models.OAuthGrant) (bool, error) {
+	user, err := s.userRepo.GetByID(ctx, grant.UserID)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("get user: %w", err)
+	}
+	if user.PasswordChangedAt != nil && user.PasswordChangedAt.After(grant.AuthorizedAt) {
+		return false, nil
+	}
+	return true, nil
+}
+
+// VerifyAccessToken resolves a bearer token to its user and scopes.
+func (s *OAuthService) VerifyAccessToken(ctx context.Context, token string) (*TokenInfo, error) {
+	if token == "" {
+		return nil, ErrOAuthInvalidToken
+	}
+	grant, err := s.repo.GetGrantByAccessHash(ctx, hashToken(token))
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrOAuthInvalidToken
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get oauth grant: %w", err)
+	}
+
+	now := s.now()
+	if !now.Before(grant.AccessExpiresAt) {
+		return nil, fmt.Errorf("%w: expired", ErrOAuthInvalidToken)
+	}
+	valid, err := s.userStillAuthorized(ctx, grant)
+	if err != nil {
+		return nil, err
+	}
+	if !valid {
+		return nil, fmt.Errorf("%w: authorization no longer valid", ErrOAuthInvalidToken)
+	}
+
+	if err := s.repo.TouchGrant(ctx, grant.ID, now); err != nil {
+		slog.WarnContext(ctx, "Failed to record OAuth grant use", "grant_id", grant.ID, "error", err)
+	}
+	return &TokenInfo{
+		UserID:     grant.UserID,
+		GrantID:    grant.ID,
+		Scopes:     strings.Fields(grant.Scope),
+		Expiration: grant.AccessExpiresAt,
+	}, nil
+}
+
+// ListGrants returns the user's live grants, newest first.
+func (s *OAuthService) ListGrants(ctx context.Context, userID uuid.UUID) ([]GrantInfo, error) {
+	grants, err := s.repo.ListGrantsForUser(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list oauth grants: %w", err)
+	}
+	now := s.now()
+	infos := make([]GrantInfo, 0, len(grants))
+	for _, g := range grants {
+		if !now.Before(g.RefreshExpiresAt) {
+			continue
+		}
+		info := GrantInfo{ID: g.ID, Scope: g.Scope, CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt}
+		if g.Client != nil {
+			info.ClientName = g.Client.ClientName
+		}
+		infos = append(infos, info)
+	}
+	return infos, nil
+}
+
+// RevokeGrant revokes one of the user's grants.
+func (s *OAuthService) RevokeGrant(ctx context.Context, userID, grantID uuid.UUID) error {
+	err := s.repo.RevokeGrant(ctx, grantID, userID, s.now())
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrOAuthGrantNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("revoke oauth grant: %w", err)
+	}
+	return nil
+}
+
+// RevokeAllForUser revokes all grants and pending codes of the user.
+func (s *OAuthService) RevokeAllForUser(ctx context.Context, userID uuid.UUID) error {
+	if err := s.repo.RevokeAllForUser(ctx, userID, s.now()); err != nil {
+		return fmt.Errorf("revoke all oauth grants: %w", err)
+	}
+	return nil
+}
+
+// CleanupExpired deletes expired codes and dead grants.
+func (s *OAuthService) CleanupExpired(ctx context.Context, now time.Time) (int64, error) {
+	n, err := s.repo.DeleteExpired(ctx, now)
+	if err != nil {
+		return 0, fmt.Errorf("cleanup oauth: %w", err)
+	}
+	return n, nil
+}
+
+// newGrantTokens creates a fresh token pair for scope. The returned grant holds
+// only the hashes and expiries; the response holds the plain tokens.
+func newGrantTokens(now time.Time, scope string) (*models.OAuthGrant, *TokenResponse, error) {
+	access, err := newOAuthToken()
+	if err != nil {
+		return nil, nil, err
+	}
+	refresh, err := newOAuthToken()
+	if err != nil {
+		return nil, nil, err
+	}
+	grant := &models.OAuthGrant{
+		Scope:            scope,
+		AccessTokenHash:  hashToken(access),
+		AccessExpiresAt:  now.Add(OAuthAccessTTL),
+		RefreshTokenHash: hashToken(refresh),
+		RefreshExpiresAt: now.Add(OAuthRefreshTTL),
+	}
+	return grant, &TokenResponse{
+		AccessToken:  access,
+		RefreshToken: refresh,
+		TokenType:    oauthTokenType,
+		ExpiresIn:    int(OAuthAccessTTL / time.Second),
+		Scope:        scope,
+	}, nil
+}
+
+// newOAuthToken returns 32 random bytes, base64url without padding.
+func newOAuthToken() (string, error) {
+	b := make([]byte, oauthTokenBytes)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("generate oauth token: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// parseScopes reads the known scopes from a space-separated list; unknown ones
+// and offline_access are ignored. write implies read.
+func parseScopes(raw string) (read, write bool) {
+	for _, s := range strings.Fields(raw) {
+		switch s {
+		case ScopeCardsRead:
+			read = true
+		case ScopeCardsWrite:
+			read, write = true, true
+		}
+	}
+	return read, write
+}
+
+// canonicalScope is the stored and returned scope string.
+func canonicalScope(write bool) string {
+	if write {
+		return ScopeCardsRead + " " + ScopeCardsWrite
+	}
+	return ScopeCardsRead
+}
+
+// validS256Challenge checks that the challenge is a base64url SHA-256 digest.
+func validS256Challenge(challenge string) bool {
+	b, err := base64.RawURLEncoding.DecodeString(challenge)
+	return err == nil && len(b) == sha256.Size
+}
+
+// verifyPKCE checks an RFC 7636 code_verifier against an S256 challenge.
+func verifyPKCE(verifier, challenge string) bool {
+	if len(verifier) < 43 || len(verifier) > 128 {
+		return false
+	}
+	for _, r := range verifier {
+		if !isPKCEUnreserved(r) {
+			return false
+		}
+	}
+	sum := sha256.Sum256([]byte(verifier))
+	computed := base64.RawURLEncoding.EncodeToString(sum[:])
+	return subtle.ConstantTimeCompare([]byte(computed), []byte(challenge)) == 1
+}
+
+func isPKCEUnreserved(r rune) bool {
+	return (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') ||
+		r == '-' || r == '.' || r == '_' || r == '~'
+}
