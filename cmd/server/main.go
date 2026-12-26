@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"savvy/internal/database"
 	"savvy/internal/handlers"
 	"savvy/internal/mcp"
+	"savvy/internal/oauth"
 	"savvy/internal/repository"
 	"savvy/internal/services"
 	"savvy/internal/setup"
@@ -110,15 +112,10 @@ func run() int {
 	serviceContainer := services.NewContainer(database.DB, emailService)
 
 	// OAuth authorization server for MCP clients; off unless ENABLE_MCP is set
-	var mcpToolCalls services.MCPToolCallServiceInterface
-	if cfg.EnableMCP {
-		mcpToolCalls = services.NewMCPToolCallService(repository.NewMCPToolCallRepository(database.DB))
-		serviceContainer.OAuthService = services.NewOAuthService(
-			repository.NewOAuthRepository(database.DB),
-			repository.NewUserRepository(database.DB),
-			cfg.FrontendURL,
-		)
-		slog.Info("MCP OAuth server enabled", "issuer", serviceContainer.OAuthService.Issuer())
+	mcpToolCalls, err := setupMCP(cfg, serviceContainer, oauthProvider)
+	if err != nil {
+		slog.Error("Failed to set up MCP", "error", err)
+		return 1
 	}
 
 	// Initialize health check service and handler
@@ -383,6 +380,34 @@ func cleanupMCPToolCalls(ctx context.Context, toolCalls services.MCPToolCallServ
 	} else if count > 0 {
 		slog.Info("Old MCP tool calls cleaned up", "count", count)
 	}
+}
+
+// setupMCP wires the OAuth authorization server for MCP clients into the
+// container and returns the tool call limiter; both stay nil unless ENABLE_MCP
+// is set. With an OIDC provider, refreshes of a bound user ask the provider
+// whether the user is still active.
+func setupMCP(cfg *config.Config, container *services.Container, oauthProvider *oauth.Provider) (services.MCPToolCallServiceInterface, error) {
+	if !cfg.EnableMCP {
+		return nil, nil
+	}
+	var oauthOpts []services.OAuthOption
+	if oauthProvider != nil {
+		upstream, err := services.NewUpstreamCheck(repository.NewOAuthUpstreamRepository(database.DB), oauthProvider, cfg.SessionSecret)
+		if err != nil {
+			return nil, fmt.Errorf("oidc upstream check: %w", err)
+		}
+		container.OAuthUpstream = upstream
+		oauthOpts = append(oauthOpts, services.WithUpstreamCheck(upstream))
+	}
+	container.OAuthService = services.NewOAuthService(
+		repository.NewOAuthRepository(database.DB),
+		repository.NewUserRepository(database.DB),
+		cfg.FrontendURL,
+		oauthOpts...,
+	)
+	slog.Info("MCP OAuth server enabled", "issuer", container.OAuthService.Issuer(),
+		"oidc_upstream_check", container.OAuthUpstream != nil)
+	return services.NewMCPToolCallService(repository.NewMCPToolCallRepository(database.DB)), nil
 }
 
 // cleanupOAuth removes expired OAuth codes and grants. oauthService is nil

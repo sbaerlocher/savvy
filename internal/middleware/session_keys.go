@@ -7,6 +7,8 @@ import (
 
 	"github.com/gorilla/sessions"
 	"github.com/labstack/echo/v5"
+
+	"savvy/internal/models"
 )
 
 // Session key constants for user-facing session values.
@@ -83,6 +85,35 @@ const legacySessionCreatedAtLimit = int64(1e12)
 // users.password_changed_at.
 func StampSessionCreatedAt(session *sessions.Session, t time.Time) {
 	session.Values[SessionKeySessionCreatedAt] = t.UnixNano()
+}
+
+// FreshOAuthLogin reports whether the session was created by an OAuth login
+// at most maxAge before now.
+func FreshOAuthLogin(session *sessions.Session, now time.Time, maxAge time.Duration) bool {
+	if oauthLogin, _ := session.Values[SessionKeyOAuthLogin].(bool); !oauthLogin {
+		return false
+	}
+	created, ok := SessionCreatedTime(session)
+	return ok && now.Sub(created) <= maxAge
+}
+
+// ConsentNeedsOAuthLogin reports whether user must sign in through the OIDC
+// provider again before granting an MCP client access: an account bound to
+// the provider consents only within maxAge of an OAuth login, so a still valid
+// savvy session cannot renew the access of a user the provider has disabled.
+// During impersonation it is false; the consent decision is refused there anyway.
+func ConsentNeedsOAuthLogin(c *echo.Context, user *models.User, now time.Time, maxAge time.Duration) bool {
+	if user.OAuthSubject == nil {
+		return false
+	}
+	session, err := GetSession(c)
+	if err != nil || session == nil {
+		return true
+	}
+	if GetSessionOriginalUserID(session) != "" || GetSessionImpersonatedBy(session) != "" {
+		return false
+	}
+	return !FreshOAuthLogin(session, now, maxAge)
 }
 
 // SessionCreatedTime returns the session creation time, or false if not set.

@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Upgrading from 1.11.x
+
+- **Grant savvy `offline_access` at the OIDC provider before upgrading** when
+  `ENABLE_MCP` is on. savvy now keeps the provider's refresh token from the
+  login; without it, every agent of an OAuth user loses access at its next token
+  refresh. In Authentik, bind the `offline_access` scope mapping to savvy's
+  provider.
+- **Connect AI agents of OAuth users again** once after the upgrade. Their
+  existing grants have no stored provider token and are revoked at the next
+  refresh, which takes at most an hour.
+- **Rotating `SESSION_SECRET` now also disconnects agents** of OAuth users: the
+  stored provider tokens are encrypted with a key derived from it.
+- One new migration adds two columns to `users`.
+
+### Fixed
+
+- **Agents keep access after the user is disabled at the OIDC provider** - savvy
+  checked the provider only at login, and an agent's refresh token renewed itself
+  for 30 days on every refresh. A token refresh now asks the provider, at most
+  once a day, whether the user is still active, and revokes all of the user's
+  agent grants when it is not. If the provider cannot be reached, the refresh
+  goes on. Connecting a new agent needs an OAuth login of at most 10 minutes
+  ago, so a browser session that is still valid cannot reconnect a disabled
+  user.
+
 ## [1.11.0] - 2026-12-26
 
 ### Upgrading from 1.10.x

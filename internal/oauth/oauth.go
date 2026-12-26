@@ -3,6 +3,7 @@ package oauth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"savvy/internal/config"
 
@@ -36,7 +37,9 @@ func NewProvider(cfg *config.Config) (*Provider, error) {
 		ClientSecret: cfg.OAuthClientSecret,
 		RedirectURL:  cfg.OAuthRedirectURL,
 		Endpoint:     provider.Endpoint(),
-		Scopes:       []string{oidc.ScopeOpenID, "profile", "email", "groups"},
+		// offline_access asks for a refresh token, with which the MCP token
+		// endpoint checks later that the user is still active (RefreshUpstream).
+		Scopes: []string{oidc.ScopeOpenID, "profile", "email", "groups", oidc.ScopeOfflineAccess},
 	}
 
 	// Create ID token verifier
@@ -48,6 +51,29 @@ func NewProvider(cfg *config.Config) (*Provider, error) {
 		Config:   oauth2Config,
 		Verifier: verifier,
 	}, nil
+}
+
+// ErrUpstreamInvalidGrant means the provider rejected the refresh token: the
+// user is disabled or deleted, or the token was revoked or already rotated.
+var ErrUpstreamInvalidGrant = errors.New("upstream refresh token rejected")
+
+// RefreshUpstream redeems refreshToken at the provider and returns the refresh
+// token to keep: the rotated one, or refreshToken if the provider did not
+// rotate. A rejection by the provider is ErrUpstreamInvalidGrant; any other
+// error (network, 5xx, misconfiguration) says nothing about the user.
+func (p *Provider) RefreshUpstream(ctx context.Context, refreshToken string) (string, error) {
+	tok, err := p.Config.TokenSource(ctx, &oauth2.Token{RefreshToken: refreshToken}).Token()
+	if err != nil {
+		var rerr *oauth2.RetrieveError
+		if errors.As(err, &rerr) && rerr.ErrorCode == "invalid_grant" {
+			return "", ErrUpstreamInvalidGrant
+		}
+		return "", fmt.Errorf("refresh upstream token: %w", err)
+	}
+	if tok.RefreshToken == "" {
+		return refreshToken, nil
+	}
+	return tok.RefreshToken, nil
 }
 
 // UserInfo represents user information from OIDC

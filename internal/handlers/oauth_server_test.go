@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"savvy/internal/middleware"
 	"savvy/internal/mocks"
 	"savvy/internal/models"
 	"savvy/internal/services"
@@ -444,4 +445,78 @@ func TestOAuthServer_Token_IgnoresQueryParameters(t *testing.T) {
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 	assert.Equal(t, "invalid_request", decodeJSON(t, rec)["error"])
+}
+
+// ==================== Fresh OAuth login for consent ====================
+
+// withSessionValues attaches a session cookie with values to the request of c.
+func withSessionValues(t *testing.T, c *echo.Context, values map[any]any) {
+	t.Helper()
+	sess, err := middleware.Store.New(c.Request(), "session")
+	require.NoError(t, err)
+	for k, v := range values {
+		sess.Values[k] = v
+	}
+	rec := httptest.NewRecorder()
+	require.NoError(t, sess.Save(c.Request(), rec))
+	for _, cookie := range rec.Result().Cookies() {
+		c.Request().AddCookie(cookie)
+	}
+}
+
+func boundUser() *models.User {
+	subject := testSubject
+	return &models.User{OAuthSubject: &subject}
+}
+
+func TestOAuthServer_Authorize_StaleLoginOfBoundUserRedirectsToOAuthLogin(t *testing.T) {
+	useCookieSessionStore(t)
+	h, svc := newOAuthServerTest(t)
+	h.RequireFreshOAuthLogin()
+	svc.EXPECT().ValidateAuthorize(mock.Anything, authorizeParams).Return(&services.AuthorizeRequest{ClientID: "client-123"}, nil)
+	c, rec := newOAuthRequest(http.MethodGet, "/oauth/authorize?"+authorizeQuery, "", "")
+	c.Set("current_user", boundUser())
+	withSessionValues(t, c, map[any]any{
+		middleware.SessionKeyOAuthLogin:       true,
+		middleware.SessionKeySessionCreatedAt: time.Now().Add(-services.OAuthConsentMaxLoginAge - time.Minute).UnixNano(),
+	})
+
+	require.NoError(t, h.Authorize(c))
+
+	assert.Equal(t, http.StatusFound, rec.Code)
+	loc, err := url.Parse(rec.Header().Get(echo.HeaderLocation))
+	require.NoError(t, err)
+	assert.Equal(t, "/auth/oauth/login", loc.Path)
+	assert.Equal(t, "/oauth/authorize?"+authorizeQuery, loc.Query().Get("next"))
+}
+
+func TestOAuthServer_Authorize_FreshLoginContinuesToConsent(t *testing.T) {
+	useCookieSessionStore(t)
+	h, svc := newOAuthServerTest(t)
+	h.RequireFreshOAuthLogin()
+	svc.EXPECT().ValidateAuthorize(mock.Anything, authorizeParams).Return(&services.AuthorizeRequest{ClientID: "client-123"}, nil)
+	c, rec := newOAuthRequest(http.MethodGet, "/oauth/authorize?"+authorizeQuery, "", "")
+	c.Set("current_user", boundUser())
+	withSessionValues(t, c, map[any]any{
+		middleware.SessionKeyOAuthLogin:       true,
+		middleware.SessionKeySessionCreatedAt: time.Now().Add(-time.Minute).UnixNano(),
+	})
+
+	require.NoError(t, h.Authorize(c))
+
+	assert.Equal(t, http.StatusFound, rec.Code)
+	assert.Equal(t, "/connect?"+authorizeQuery, rec.Header().Get(echo.HeaderLocation))
+}
+
+func TestOAuthServer_Authorize_LocalAccountNeedsNoOAuthLogin(t *testing.T) {
+	useCookieSessionStore(t)
+	h, svc := newOAuthServerTest(t)
+	h.RequireFreshOAuthLogin()
+	svc.EXPECT().ValidateAuthorize(mock.Anything, authorizeParams).Return(&services.AuthorizeRequest{ClientID: "client-123"}, nil)
+	c, rec := newOAuthRequest(http.MethodGet, "/oauth/authorize?"+authorizeQuery, "", "")
+	c.Set("current_user", &models.User{})
+
+	require.NoError(t, h.Authorize(c))
+
+	assert.Equal(t, "/connect?"+authorizeQuery, rec.Header().Get(echo.HeaderLocation))
 }

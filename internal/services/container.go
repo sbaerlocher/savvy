@@ -32,6 +32,9 @@ type Container struct {
 	SessionService      SessionServiceInterface
 	// OAuthService is nil unless ENABLE_MCP is set; cmd/server wires it.
 	OAuthService OAuthServiceInterface
+	// OAuthUpstream is nil unless ENABLE_MCP is set and an OIDC provider is
+	// configured; cmd/server wires it.
+	OAuthUpstream *UpstreamCheck
 }
 
 // NewContainer creates a new service container with all services initialized.
