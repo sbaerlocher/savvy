@@ -10,10 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Upgrading from 1.11.x
 
 - **Grant savvy `offline_access` at the OIDC provider before upgrading** when
-  `ENABLE_MCP` is on. savvy now keeps the provider's refresh token from the
-  login; without it, every agent of an OAuth user loses access at its next token
-  refresh. In Authentik, bind the `offline_access` scope mapping to savvy's
-  provider.
+  `ENABLE_MCP` is on. savvy then requests the scope at login and keeps the
+  provider's refresh token; without it, every agent of an OAuth user loses
+  access at its next token refresh. In Authentik, bind the `offline_access`
+  scope mapping to savvy's provider.
 - **Connect AI agents of OAuth users again** once after the upgrade. Their
   existing grants have no stored provider token and are revoked at the next
   refresh, which takes at most an hour.

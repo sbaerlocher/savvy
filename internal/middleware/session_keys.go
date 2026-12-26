@@ -103,7 +103,7 @@ func FreshOAuthLogin(session *sessions.Session, now time.Time, maxAge time.Durat
 // savvy session cannot renew the access of a user the provider has disabled.
 // During impersonation it is false; the consent decision is refused there anyway.
 func ConsentNeedsOAuthLogin(c *echo.Context, user *models.User, now time.Time, maxAge time.Duration) bool {
-	if user.OAuthSubject == nil {
+	if !user.ManagedByProvider() {
 		return false
 	}
 	session, err := GetSession(c)

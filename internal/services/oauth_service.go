@@ -633,7 +633,7 @@ func (s *OAuthService) tokenClient(ctx context.Context, clientID string) (*model
 // user is still active. A rejected user loses all grants, not only this one:
 // savvy checks the provider only at login otherwise.
 func (s *OAuthService) checkUpstream(ctx context.Context, user *models.User) error {
-	if s.upstream == nil || user.OAuthSubject == nil {
+	if s.upstream == nil || !user.ManagedByProvider() {
 		return nil
 	}
 	active, err := s.upstream.Verify(ctx, user.ID)
@@ -643,7 +643,8 @@ func (s *OAuthService) checkUpstream(ctx context.Context, user *models.User) err
 	if active {
 		return nil
 	}
-	if err := s.RevokeAllForUser(ctx, user.ID); err != nil {
+	// The provider has said no; a client that hangs up must not stop the revocation.
+	if err := s.RevokeAllForUser(context.WithoutCancel(ctx), user.ID); err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "oauth grants revoked, user rejected by oidc provider", "user_id", user.ID)

@@ -30,6 +30,10 @@ type OAuthUpstreamRepository interface {
 	// meaning NULL, for both). It reports false when another request changed
 	// it first, so only one replica asks the provider at a time.
 	ClaimCheck(ctx context.Context, userID uuid.UUID, expected, next *time.Time) (bool, error)
+	// ReplaceClaimedToken stores refreshTokenEnc if oauth_checked_at still
+	// holds claimedAt. It reports false when a login stored a newer token
+	// meanwhile, which then stays.
+	ReplaceClaimedToken(ctx context.Context, userID uuid.UUID, claimedAt time.Time, refreshTokenEnc []byte) (bool, error)
 }
 
 type oauthUpstreamRepository struct {
@@ -70,6 +74,16 @@ func (r *oauthUpstreamRepository) ClaimCheck(ctx context.Context, userID uuid.UU
 		next, userID, expected)
 	if result.Error != nil {
 		return false, fmt.Errorf("claim oauth upstream check: %w", result.Error)
+	}
+	return result.RowsAffected == 1, nil
+}
+
+func (r *oauthUpstreamRepository) ReplaceClaimedToken(ctx context.Context, userID uuid.UUID, claimedAt time.Time, refreshTokenEnc []byte) (bool, error) {
+	result := r.db.WithContext(ctx).Exec(
+		`UPDATE users SET oauth_refresh_token_enc = ? WHERE id = ? AND oauth_checked_at = ?`,
+		refreshTokenEnc, userID, claimedAt)
+	if result.Error != nil {
+		return false, fmt.Errorf("replace oauth upstream token: %w", result.Error)
 	}
 	return result.RowsAffected == 1, nil
 }

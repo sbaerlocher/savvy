@@ -300,6 +300,8 @@ func TestConsentNeedsOAuthLogin(t *testing.T) {
 		"accounts without provider binding consent as before")
 	assert.False(t, ConsentNeedsOAuthLogin(ctxWith(oauthLoginSession(now)), bound, now, time.Minute))
 	assert.True(t, ConsentNeedsOAuthLogin(ctxWith(oauthLoginSession(now.Add(-time.Hour))), bound, now, time.Minute))
+	assert.True(t, ConsentNeedsOAuthLogin(ctxWith(sessions.NewSession(nil, "s")), &models.User{AuthProvider: "oauth"}, now, time.Minute),
+		"an OAuth account without subject binds at the OAuth login")
 
 	impersonating := sessions.NewSession(nil, "s")
 	impersonating.Values[SessionKeyOriginalUserID] = "admin"

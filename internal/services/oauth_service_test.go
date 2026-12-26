@@ -922,6 +922,21 @@ func TestOAuthService_Refresh_LocalUserSkipsUpstream(t *testing.T) {
 	assert.Empty(t, v.calls, "an account without provider binding is not checked")
 }
 
+func TestOAuthService_Refresh_UnboundOAuthUserIsChecked(t *testing.T) {
+	v := &fakeUpstreamVerifier{active: false}
+	f := newUpstreamOAuthFixture(t, v)
+	f.expectClient()
+	g := f.grant("cards:read")
+	f.repo.On("GetGrantByRefreshHash", mock.Anything, sha256Hex("old-refresh")).Return(g, nil).Once()
+	f.users.On("GetByID", mock.Anything, g.UserID).Return(&models.User{ID: g.UserID, AuthProvider: "oauth"}, nil).Once()
+	f.repo.On("RevokeAllForUser", mock.Anything, g.UserID, f.now).Return(nil).Once()
+
+	_, err := f.svc.Refresh(context.Background(), f.client.ClientID, "old-refresh", "")
+
+	assert.Equal(t, services.OAuthErrInvalidGrant, oauthCode(t, err))
+	assert.Equal(t, []uuid.UUID{g.UserID}, v.calls, "an OAuth account without subject is checked too")
+}
+
 func TestOAuthService_Refresh_WithoutUpstreamCheckOAuthUserRotates(t *testing.T) {
 	f := newOAuthFixture(t)
 	f.expectClient()

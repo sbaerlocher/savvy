@@ -238,7 +238,11 @@ func (h *OAuthHandler) exchangeCodeForToken(c *echo.Context, code string) (*oaut
 
 	slog.Info("OAuth claims received", "email", maskEmail(userInfo.Email), "groups_count", len(userInfo.Groups))
 
-	return &userInfo, oauth2Token.RefreshToken, nil
+	refreshToken := oauth.OfflineRefreshToken(oauth2Token)
+	if refreshToken == "" && oauth2Token.RefreshToken != "" {
+		slog.Warn("OIDC provider did not grant offline_access; its refresh token is not kept")
+	}
+	return &userInfo, refreshToken, nil
 }
 
 // maskEmail masks an email address for logging (e.g., "te***@example.com")

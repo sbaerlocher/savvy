@@ -287,8 +287,8 @@ gift cards. Off by default.
 
 With OAuth login, savvy keeps the identity provider's refresh token and asks the provider once a day whether
 the user is still active. Disabling or deleting a user there disconnects their clients within about 25 hours.
-Without `offline_access` the provider issues no refresh token, and the clients of OAuth users are disconnected
-at their first token refresh.
+Without `offline_access` savvy keeps no provider token, and the clients of OAuth users are disconnected at
+their first token refresh.
 
 An agent can list and view your own and shared cards, vouchers and gift cards and, with **Read and edit**,
 create and change them and add balance to a gift card. It cannot delete or share anything, and it never

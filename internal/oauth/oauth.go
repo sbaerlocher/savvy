@@ -6,6 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"savvy/internal/config"
+	"slices"
+	"strings"
+	"sync"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
@@ -19,16 +22,25 @@ type Provider struct {
 
 // NewProvider creates a new OAuth provider instance
 func NewProvider(cfg *config.Config) (*Provider, error) {
+	return newProvider(context.Background(), cfg)
+}
+
+func newProvider(ctx context.Context, cfg *config.Config) (*Provider, error) {
 	if !cfg.IsOAuthEnabled() {
 		return nil, fmt.Errorf("OAuth is not configured")
 	}
-
-	ctx := context.Background()
 
 	// Initialize OIDC provider
 	provider, err := oidc.NewProvider(ctx, cfg.OAuthIssuer)
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize OIDC provider: %w", err)
+	}
+
+	scopes := []string{oidc.ScopeOpenID, "profile", "email", "groups"}
+	if cfg.EnableMCP {
+		// offline_access asks for a refresh token, with which the MCP token
+		// endpoint checks later that the user is still active (RefreshUpstream).
+		scopes = append(scopes, oidc.ScopeOfflineAccess)
 	}
 
 	// Configure OAuth2
@@ -37,9 +49,7 @@ func NewProvider(cfg *config.Config) (*Provider, error) {
 		ClientSecret: cfg.OAuthClientSecret,
 		RedirectURL:  cfg.OAuthRedirectURL,
 		Endpoint:     provider.Endpoint(),
-		// offline_access asks for a refresh token, with which the MCP token
-		// endpoint checks later that the user is still active (RefreshUpstream).
-		Scopes: []string{oidc.ScopeOpenID, "profile", "email", "groups", oidc.ScopeOfflineAccess},
+		Scopes:       scopes,
 	}
 
 	// Create ID token verifier
@@ -74,6 +84,50 @@ func (p *Provider) RefreshUpstream(ctx context.Context, refreshToken string) (st
 		return refreshToken, nil
 	}
 	return tok.RefreshToken, nil
+}
+
+// OfflineRefreshToken returns the refresh token of a login token response, or
+// "" when the provider did not grant offline_access: such a token ends with
+// the provider's SSO session and would get an active user's agents revoked.
+// A response without scope granted the requested scopes (RFC 6749 §5.1).
+func OfflineRefreshToken(tok *oauth2.Token) string {
+	if scope, _ := tok.Extra("scope").(string); scope != "" && !slices.Contains(strings.Fields(scope), oidc.ScopeOfflineAccess) {
+		return ""
+	}
+	return tok.RefreshToken
+}
+
+// LazyRefresher redeems refresh tokens at the provider and discovers the
+// provider on first use when it was unreachable at startup, so the user check
+// starts working once the provider is back instead of after a restart.
+type LazyRefresher struct {
+	cfg *config.Config
+	mu  sync.Mutex
+	p   *Provider
+}
+
+// NewLazyRefresher returns a refresher that uses p, or discovers the provider
+// from cfg when p is nil.
+func NewLazyRefresher(cfg *config.Config, p *Provider) *LazyRefresher {
+	return &LazyRefresher{cfg: cfg, p: p}
+}
+
+// RefreshUpstream works like Provider.RefreshUpstream; while the provider
+// cannot be discovered it returns an error that says nothing about the user.
+func (l *LazyRefresher) RefreshUpstream(ctx context.Context, refreshToken string) (string, error) {
+	l.mu.Lock()
+	if l.p == nil {
+		// ponytail: discovery runs under the lock, bounded by the caller's timeout; refreshes are rare.
+		p, err := newProvider(ctx, l.cfg)
+		if err != nil {
+			l.mu.Unlock()
+			return "", fmt.Errorf("discover oidc provider: %w", err)
+		}
+		l.p = p
+	}
+	p := l.p
+	l.mu.Unlock()
+	return p.RefreshUpstream(ctx, refreshToken)
 }
 
 // UserInfo represents user information from OIDC

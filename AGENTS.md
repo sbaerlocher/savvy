@@ -1587,23 +1587,27 @@ user's cards, vouchers and gift cards over the Model Context Protocol (Streamabl
   concurrently get the grant revoked, so each agent process needs its own client registration or must serialize
   its refreshes
 - No consent while an admin impersonates a user
-- An account bound to the OIDC provider consents only within 10 min of an OAuth login
-  (`OAuthConsentMaxLoginAge`): `/oauth/authorize` redirects to `/auth/oauth/login?next=…`, the info and decision
-  APIs answer `401 login_required`, and the consent page restarts at `/oauth/authorize`. Local accounts consent as
-  before
+- An account managed by the OIDC provider (`oauth_subject` set, or `auth_provider` `oauth`) consents only within
+  10 min of an OAuth login (`OAuthConsentMaxLoginAge`): `/oauth/authorize` redirects to `/auth/oauth/login?next=…`,
+  the info and decision APIs answer `401 login_required`, and the consent page restarts at `/oauth/authorize`. Local
+  accounts consent as before
 - The consent decision is bound to the account the consent page showed; after a login switch in another tab
   the page asks again (`409 account_changed`)
 
-**Provider check** (with an OIDC provider configured): savvy asks the provider whether a bound user
-(`oauth_subject` set) is still active, so disabling the user there ends the access of their agents.
+**Provider check** (with an OIDC provider configured): savvy asks the provider whether a user it manages
+(`oauth_subject` set, or `auth_provider` `oauth`) is still active, so disabling the user there ends the access of
+their agents.
 
-- The login requests `offline_access` and stores the provider's refresh token in `users.oauth_refresh_token_enc`,
-  AES-256-GCM with a key derived from `SESSION_SECRET` by HKDF-SHA256; the login also sets `users.oauth_checked_at`
+- With `ENABLE_MCP` the login requests `offline_access` and stores the provider's refresh token in
+  `users.oauth_refresh_token_enc`, AES-256-GCM with a key derived from `SESSION_SECRET` by HKDF-SHA256; the login
+  also sets `users.oauth_checked_at`. A token response whose `scope` lacks `offline_access` stores no token
+- A provider that is unreachable at startup is discovered at the first check instead (`oauth.LazyRefresher`)
 - A refresh at `/oauth/token` redeems that token at the provider when the last confirmation is older than
   24 h (`OAuthUpstreamCheckInterval`), 5 s timeout. A conditional UPDATE on `oauth_checked_at` lets only one
-  request ask; the rotated token is stored
+  request ask; the rotated token is stored unless a login stored a newer one meanwhile
 - `invalid_grant` from the provider, or no usable token (never stored, or sealed with another `SESSION_SECRET`):
-  all grants of the user are revoked and the refresh gets `invalid_grant`. Browser sessions stay
+  all grants of the user are revoked, a rejected token is dropped, and the refresh gets `invalid_grant`. Browser
+  sessions stay
 - Fails open: on a network error, a 5xx or any other provider answer the refresh goes on, and the next refresh asks
   again
 - A disabled user's agents lose access at most about 25 h after the change (24 h check interval plus 1 h access
