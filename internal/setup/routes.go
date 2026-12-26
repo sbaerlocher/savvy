@@ -603,6 +603,8 @@ func registerMCPRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *servi
 		VoucherService:  serviceContainer.VoucherService,
 		GiftCardService: serviceContainer.GiftCardService,
 		AuthzService:    serviceContainer.AuthzService,
+		ShareService:    serviceContainer.ShareService,
+		UserService:     serviceContainer.UserService,
 		ToolCalls:       toolCalls,
 		EnableCards:     cfg.EnableCards,
 		EnableVouchers:  cfg.EnableVouchers,

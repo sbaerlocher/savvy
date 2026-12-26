@@ -76,16 +76,23 @@ type CreateGiftCardInput struct {
 	InitialBalance float64 `json:"initial_balance" jsonschema:"balance of the new gift card, greater than 0"`
 	Currency       *string `json:"currency,omitempty" jsonschema:"CHF (default), EUR, USD or GBP"`
 	ExpiresAt      string  `json:"expires_at,omitempty" jsonschema:"last valid day, YYYY-MM-DD"`
+	PIN            *string `json:"pin,omitempty" jsonschema:"PIN; stored, but never returned"`
+	BarcodeType    *string `json:"barcode_type,omitempty" jsonschema:"barcode type, for example CODE128 (default), QR, EAN13, EAN8, CODE39, ITF, PDF417, AZTEC or DATAMATRIX"`
+	Notes          *string `json:"notes,omitempty" jsonschema:"notes; stored, but never returned"`
 }
 
-// UpdateGiftCardInput changes a gift card. Omitted fields keep their value;
-// number, PIN and notes cannot be changed over MCP.
+// UpdateGiftCardInput changes a gift card. Omitted fields keep their value.
 type UpdateGiftCardInput struct {
-	GiftCardID   string  `json:"gift_card_id" jsonschema:"gift card ID from list_gift_cards"`
-	MerchantID   string  `json:"merchant_id,omitempty" jsonschema:"ID of an existing merchant"`
-	MerchantName string  `json:"merchant_name,omitempty" jsonschema:"name of an existing merchant; an update never creates a merchant"`
-	Currency     *string `json:"currency,omitempty" jsonschema:"CHF, EUR, USD or GBP; does not convert the balance"`
-	ExpiresAt    *string `json:"expires_at,omitempty" jsonschema:"last valid day, YYYY-MM-DD; empty removes it"`
+	GiftCardID     string   `json:"gift_card_id" jsonschema:"gift card ID from list_gift_cards"`
+	MerchantID     string   `json:"merchant_id,omitempty" jsonschema:"ID of an existing merchant"`
+	MerchantName   string   `json:"merchant_name,omitempty" jsonschema:"name of an existing merchant; an update never creates a merchant"`
+	Currency       *string  `json:"currency,omitempty" jsonschema:"CHF, EUR, USD or GBP; does not convert the balance"`
+	ExpiresAt      *string  `json:"expires_at,omitempty" jsonschema:"last valid day, YYYY-MM-DD; empty removes it"`
+	CardNumber     *string  `json:"card_number,omitempty" jsonschema:"new card number; stored, but never returned"`
+	PIN            *string  `json:"pin,omitempty" jsonschema:"new PIN; empty removes it"`
+	BarcodeType    *string  `json:"barcode_type,omitempty" jsonschema:"barcode type, for example CODE128, QR, EAN13, EAN8, CODE39, ITF, PDF417, AZTEC or DATAMATRIX"`
+	Notes          *string  `json:"notes,omitempty" jsonschema:"replaces the whole notes; empty removes them"`
+	InitialBalance *float64 `json:"initial_balance,omitempty" jsonschema:"corrects the initial balance; the current balance moves by the same difference"`
 }
 
 // AddGiftCardBalanceInput tops up a gift card.
@@ -115,13 +122,15 @@ func registerGiftCardTools(server *sdk.Server, t *giftCardTools) {
 	sdk.AddTool(server, &sdk.Tool{
 		Name: ToolCreateGiftCard,
 		Description: "Create a gift card owned by the user. Give merchant_id or merchant_name. " +
-			"The number is stored but never returned; a PIN can only be added in savvy. At most 10 calls per hour.",
+			"Number, PIN and notes are stored but never returned. At most 10 calls per hour.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: &notDestructive},
 	}, handle(ToolCreateGiftCard, services.ScopeGiftCardsWrite, t.create))
 	sdk.AddTool(server, &sdk.Tool{
 		Name: ToolUpdateGiftCard,
-		Description: "Change merchant (existing ones only), currency or expiry date of a gift card the user may edit. " +
-			"Omitted fields stay unchanged; number, PIN and notes can only be changed in savvy. Use add_gift_card_balance for the balance.",
+		Description: "Change any field of a gift card the user may edit; the merchant has to exist. Omitted fields stay unchanged. " +
+			"PIN and notes are replaced as a whole and you cannot read them: if has_pin or has_notes is true, ask the user before overwriting. " +
+			"Use add_gift_card_balance for a top-up; initial_balance corrects a wrong amount and needs can_add_balance. " +
+			"The number can be changed at most 10 times per hour.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: &destructive, IdempotentHint: true},
 	}, handle(ToolUpdateGiftCard, services.ScopeGiftCardsWrite, t.update))
 	sdk.AddTool(server, &sdk.Tool{
@@ -167,7 +176,7 @@ func (t *giftCardTools) get(ctx context.Context, userID uuid.UUID, in GetGiftCar
 
 func (t *giftCardTools) create(ctx context.Context, userID uuid.UUID, in CreateGiftCardInput) (GiftCardOutput, error) {
 	// Counted first, so every call counts, rejected ones included.
-	if err := checkLimit(ctx, t.toolCalls, userID, ToolCreateGiftCard, msgGiftCardRateLimited); err != nil {
+	if err := checkLimit(ctx, t.toolCalls, userID, ToolCreateGiftCard, LimitedCalls, msgGiftCardRateLimited); err != nil {
 		return GiftCardOutput{}, err
 	}
 	if err := checkMerchantChoice(in.MerchantID, in.MerchantName); err != nil {
@@ -179,6 +188,9 @@ func (t *giftCardTools) create(ctx context.Context, userID uuid.UUID, in CreateG
 		CardNumber:      in.CardNumber,
 		InitialBalance:  in.InitialBalance,
 		Currency:        in.Currency,
+		PIN:             trimmed(in.PIN),
+		BarcodeType:     in.BarcodeType,
+		Notes:           trimmed(in.Notes),
 	}
 	if strings.TrimSpace(in.ExpiresAt) != "" {
 		day, err := parseDay(in.ExpiresAt, "expires_at")
@@ -200,10 +212,18 @@ func (t *giftCardTools) update(ctx context.Context, userID uuid.UUID, in UpdateG
 	if err := checkMerchantChoice(in.MerchantID, in.MerchantName); err != nil {
 		return GiftCardOutput{}, err
 	}
+	if err := checkNewNumber(ctx, t.toolCalls, userID, ToolUpdateGiftCard, "card_number", in.CardNumber); err != nil {
+		return GiftCardOutput{}, err
+	}
 	update := services.GiftCardUpdateInput{
-		MerchantID:   optional(in.MerchantID),
-		MerchantName: optional(in.MerchantName),
-		Currency:     in.Currency,
+		MerchantID:     optional(in.MerchantID),
+		MerchantName:   optional(in.MerchantName),
+		Currency:       in.Currency,
+		CardNumber:     in.CardNumber,
+		PIN:            trimmed(in.PIN),
+		BarcodeType:    in.BarcodeType,
+		Notes:          trimmed(in.Notes),
+		InitialBalance: in.InitialBalance,
 	}
 	if in.ExpiresAt != nil {
 		var expiresAt time.Time // the zero time removes the date
@@ -220,7 +240,7 @@ func (t *giftCardTools) update(ctx context.Context, userID uuid.UUID, in UpdateG
 }
 
 func (t *giftCardTools) addBalance(ctx context.Context, userID uuid.UUID, in AddGiftCardBalanceInput) (GiftCardOutput, error) {
-	if err := checkLimit(ctx, t.toolCalls, userID, ToolAddGiftCardBalance, msgBalanceRateLimited); err != nil {
+	if err := checkLimit(ctx, t.toolCalls, userID, ToolAddGiftCardBalance, LimitedCalls, msgBalanceRateLimited); err != nil {
 		return GiftCardOutput{}, err
 	}
 	giftCardID, err := uuid.Parse(in.GiftCardID)

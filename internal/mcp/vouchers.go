@@ -73,10 +73,11 @@ type CreateVoucherInput struct {
 	ValidFrom         string   `json:"valid_from,omitempty" jsonschema:"first valid day, YYYY-MM-DD; default today"`
 	ValidUntil        string   `json:"valid_until" jsonschema:"last valid day, YYYY-MM-DD"`
 	UsageLimitType    *string  `json:"usage_limit_type,omitempty" jsonschema:"single_use (default), one_per_customer, multiple_use_with_card or multiple_use_without_card"`
+	BarcodeType       *string  `json:"barcode_type,omitempty" jsonschema:"barcode type, for example CODE128 (default), QR, EAN13, EAN8, CODE39, ITF, PDF417, AZTEC or DATAMATRIX"`
+	Description       *string  `json:"description,omitempty" jsonschema:"description; stored, but never returned"`
 }
 
-// UpdateVoucherInput changes a voucher. Omitted fields keep their value; code
-// and description cannot be changed over MCP.
+// UpdateVoucherInput changes a voucher. Omitted fields keep their value.
 type UpdateVoucherInput struct {
 	VoucherID         string   `json:"voucher_id" jsonschema:"voucher ID from list_vouchers"`
 	MerchantID        string   `json:"merchant_id,omitempty" jsonschema:"ID of an existing merchant"`
@@ -88,6 +89,9 @@ type UpdateVoucherInput struct {
 	ValidFrom         string   `json:"valid_from,omitempty" jsonschema:"first valid day, YYYY-MM-DD"`
 	ValidUntil        string   `json:"valid_until,omitempty" jsonschema:"last valid day, YYYY-MM-DD"`
 	UsageLimitType    *string  `json:"usage_limit_type,omitempty" jsonschema:"single_use, one_per_customer, multiple_use_with_card or multiple_use_without_card"`
+	Code              *string  `json:"code,omitempty" jsonschema:"new voucher code; stored, but never returned"`
+	BarcodeType       *string  `json:"barcode_type,omitempty" jsonschema:"barcode type, for example CODE128, QR, EAN13, EAN8, CODE39, ITF, PDF417, AZTEC or DATAMATRIX"`
+	Description       *string  `json:"description,omitempty" jsonschema:"replaces the whole description; empty removes it"`
 }
 
 type voucherTools struct {
@@ -112,13 +116,14 @@ func registerVoucherTools(server *sdk.Server, t *voucherTools) {
 	sdk.AddTool(server, &sdk.Tool{
 		Name: ToolCreateVoucher,
 		Description: "Create a voucher owned by the user. Give merchant_id or merchant_name. " +
-			"The code is stored but never returned. At most 10 calls per hour.",
+			"Code and description are stored but never returned. At most 10 calls per hour.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: &notDestructive},
 	}, handle(ToolCreateVoucher, services.ScopeVouchersWrite, t.create))
 	sdk.AddTool(server, &sdk.Tool{
 		Name: ToolUpdateVoucher,
-		Description: "Change merchant (existing ones only), type, value, validity or usage limit of a voucher the user owns. " +
-			"Omitted fields stay unchanged; code and description can only be changed in savvy.",
+		Description: "Change any field of a voucher the user owns; the merchant has to exist. Omitted fields stay unchanged. " +
+			"The description is replaced as a whole and you cannot read it: if has_description is true, ask the user before overwriting. " +
+			"The code can be changed at most 10 times per hour.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: &destructive, IdempotentHint: true},
 	}, handle(ToolUpdateVoucher, services.ScopeVouchersWrite, t.update))
 }
@@ -160,7 +165,7 @@ func (t *voucherTools) get(ctx context.Context, userID uuid.UUID, in GetVoucherI
 
 func (t *voucherTools) create(ctx context.Context, userID uuid.UUID, in CreateVoucherInput) (VoucherOutput, error) {
 	// Counted first, so every call counts, rejected ones included.
-	if err := checkLimit(ctx, t.toolCalls, userID, ToolCreateVoucher, msgVoucherRateLimited); err != nil {
+	if err := checkLimit(ctx, t.toolCalls, userID, ToolCreateVoucher, LimitedCalls, msgVoucherRateLimited); err != nil {
 		return VoucherOutput{}, err
 	}
 	if err := checkMerchantChoice(in.MerchantID, in.MerchantName); err != nil {
@@ -188,6 +193,8 @@ func (t *voucherTools) create(ctx context.Context, userID uuid.UUID, in CreateVo
 		ValidFrom:         validFrom,
 		ValidUntil:        endOfDay(validUntil),
 		UsageLimitType:    in.UsageLimitType,
+		BarcodeType:       in.BarcodeType,
+		Description:       trimmed(in.Description),
 	})
 	if err != nil {
 		return VoucherOutput{}, voucherError(err)
@@ -203,6 +210,9 @@ func (t *voucherTools) update(ctx context.Context, userID uuid.UUID, in UpdateVo
 	if err := checkMerchantChoice(in.MerchantID, in.MerchantName); err != nil {
 		return VoucherOutput{}, err
 	}
+	if err := checkNewNumber(ctx, t.toolCalls, userID, ToolUpdateVoucher, "code", in.Code); err != nil {
+		return VoucherOutput{}, err
+	}
 	update := services.VoucherUpdateInput{
 		MerchantID:        optional(in.MerchantID),
 		MerchantName:      optional(in.MerchantName),
@@ -211,6 +221,9 @@ func (t *voucherTools) update(ctx context.Context, userID uuid.UUID, in UpdateVo
 		Currency:          in.Currency,
 		MinPurchaseAmount: in.MinPurchaseAmount,
 		UsageLimitType:    in.UsageLimitType,
+		Code:              in.Code,
+		BarcodeType:       in.BarcodeType,
+		Description:       trimmed(in.Description),
 	}
 	if strings.TrimSpace(in.ValidFrom) != "" {
 		day, err := parseDay(in.ValidFrom, "valid_from")

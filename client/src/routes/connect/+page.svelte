@@ -123,6 +123,9 @@
 							</span>
 							<span class="block text-sm text-text-subtle">
 								{$t(`connect.${option}.description`)}
+								{#if option === 'write' && info.scopes.includes('shares:write')}
+									{$t('connect.write.sharing')}
+								{/if}
 							</span>
 						</span>
 					</label>

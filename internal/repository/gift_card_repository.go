@@ -34,6 +34,12 @@ type GiftCardRepository interface {
 	// card matches or the initial balance would exceed maxBalance.
 	AddBalance(ctx context.Context, id uuid.UUID, amount, maxBalance float64) (bool, error)
 
+	// SetInitialBalance changes the initial balance and moves the current balance
+	// by the same difference in one statement, so spending is kept. The given
+	// columns of giftCard are written in the same transaction. It reports false
+	// and writes nothing when no card matches or more than balance is already spent.
+	SetInitialBalance(ctx context.Context, giftCard *models.GiftCard, balance float64, columns ...string) (bool, error)
+
 	// Delete soft-deletes a gift card
 	Delete(ctx context.Context, id uuid.UUID) error
 

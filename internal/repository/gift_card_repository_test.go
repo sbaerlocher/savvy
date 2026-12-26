@@ -572,4 +572,23 @@ func TestGiftCardRepository_AddBalance(t *testing.T) {
 	added, err = repo.AddBalance(ctx, uuid.New(), 1, 1000)
 	require.NoError(t, err)
 	assert.False(t, added, "unknown card")
+
+	set, err := repo.SetInitialBalance(ctx, card, 30)
+	require.NoError(t, err)
+	assert.True(t, set, "exactly the amount spent")
+	wantBalances(30, 0)
+
+	set, err = repo.SetInitialBalance(ctx, card, 29.99)
+	require.NoError(t, err)
+	assert.False(t, set, "less than already spent")
+	wantBalances(30, 0)
+
+	// A number the owner already has refuses the balance too.
+	taken := &models.GiftCard{UserID: card.UserID, CardNumber: "TEST-BALANCE-TAKEN", Currency: "CHF", InitialBalance: 1, CurrentBalance: 1}
+	require.NoError(t, db.Create(taken).Error)
+	card.CardNumber = taken.CardNumber
+	set, err = repo.SetInitialBalance(ctx, card, 500, "card_number")
+	require.Error(t, err)
+	assert.False(t, set)
+	wantBalances(30, 0)
 }

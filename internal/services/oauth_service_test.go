@@ -283,6 +283,8 @@ func TestOAuthService_ValidateAuthorize_RedirectSafeErrors(t *testing.T) {
 			p.CodeChallenge = testVerifier
 		}, services.OAuthErrInvalidRequest},
 		"malformed challenge": {func(p *services.AuthorizeParams) { p.CodeChallenge = "short" }, services.OAuthErrInvalidRequest},
+		"sharing alone":       {func(p *services.AuthorizeParams) { p.Scope = "shares:write" }, services.OAuthErrInvalidScope},
+		"sharing with read":   {func(p *services.AuthorizeParams) { p.Scope = "cards:read shares:write" }, services.OAuthErrInvalidScope},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -299,7 +301,7 @@ func TestOAuthService_ValidateAuthorize_RedirectSafeErrors(t *testing.T) {
 }
 
 func TestOAuthService_ValidateAuthorize_Scopes(t *testing.T) {
-	all := "cards:read cards:write vouchers:read vouchers:write gift_cards:read gift_cards:write"
+	all := "cards:read cards:write vouchers:read vouchers:write gift_cards:read gift_cards:write shares:write"
 	cases := map[string]string{
 		"":                             all,
 		"offline_access":               all,
@@ -313,6 +315,8 @@ func TestOAuthService_ValidateAuthorize_Scopes(t *testing.T) {
 		"vouchers:read":                "vouchers:read",
 		"gift_cards:write cards:read":  "cards:read gift_cards:read gift_cards:write",
 		"vouchers:write gift_cards:rd": "vouchers:read vouchers:write",
+		"shares:write cards:write":     "cards:read cards:write shares:write",
+		"shares:read cards:read":       "cards:read",
 	}
 	for raw, want := range cases {
 		t.Run(raw, func(t *testing.T) {

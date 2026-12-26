@@ -161,7 +161,8 @@ internal/mcp/                         # MCP endpoint for AI agents
   ├── server.go                      # Bearer auth, request limits
   ├── tools.go                       # Card tools, shared helpers
   ├── vouchers.go                    # Voucher tools and output allow-list
-  └── gift_cards.go                  # Gift card tools and output allow-list
+  ├── gift_cards.go                  # Gift card tools and output allow-list
+  └── shares.go                      # Share tools for all resources
 
 internal/services/                    # Business Logic (30 files)
   ├── card_service.go                # Card business logic
@@ -1575,9 +1576,9 @@ user's cards, vouchers and gift cards over the Model Context Protocol (Streamabl
   other URIs match exactly
 - Authorization code with PKCE `S256`; opaque tokens, stored as SHA-256 hashes
 - Scopes `cards:*`, `vouchers:*` and `gift_cards:*`, each with `read` and `write` (includes read of the same
-  resource); no known scope requested means all of them. The user picks read or write on the consent page: read
-  grants the requested read scopes, write exactly the requested scopes. A grant never widens, so a client has to
-  connect again for a new resource
+  resource), and `shares:write` for sharing; no known scope requested means all of them. The user picks read or write
+  on the consent page: read grants the requested read scopes, write exactly the requested scopes. A grant never
+  widens, so a client has to connect again for a new resource or for sharing
 - Lifetimes: code 10 min, access token 1 h, refresh token 30 days (sliding)
 - Refresh tokens rotate; reusing the immediately previous refresh token or a redeemed code revokes the grant.
   An older refresh token only gets `invalid_grant`. Two processes that share one refresh token and refresh
@@ -1598,30 +1599,42 @@ user's cards, vouchers and gift cards over the Model Context Protocol (Streamabl
 
 **Tools** (those of a resource are missing when its `ENABLE_*` toggle is off):
 
-| Tool                               | Scope              | Notes                                                        |
-| ---------------------------------- | ------------------ | ------------------------------------------------------------ |
-| `list_cards`, `get_card`           | `cards:read`       | Own and shared cards                                         |
-| `create_card`                      | `cards:write`      | May create the merchant                                      |
-| `update_card`                      | `cards:write`      | Merchant (existing only), program, status                    |
-| `list_vouchers`, `get_voucher`     | `vouchers:read`    | Own and shared vouchers                                      |
-| `create_voucher`                   | `vouchers:write`   | May create the merchant                                      |
-| `update_voucher`                   | `vouchers:write`   | Merchant (existing only), type, value, dates; owner only     |
-| `list_gift_cards`, `get_gift_card` | `gift_cards:read`  | Own and shared gift cards with balance                       |
-| `create_gift_card`                 | `gift_cards:write` | May create the merchant; no PIN parameter                    |
-| `update_gift_card`                 | `gift_cards:write` | Merchant (existing only), currency, expiry date              |
-| `add_gift_card_balance`            | `gift_cards:write` | Needs `can_edit` and `can_edit_transactions`; not idempotent |
+| Tool                               | Scope              | Notes                                                            |
+| ---------------------------------- | ------------------ | ---------------------------------------------------------------- |
+| `list_cards`, `get_card`           | `cards:read`       | Own and shared cards                                             |
+| `create_card`                      | `cards:write`      | All fields; may create the merchant                              |
+| `update_card`                      | `cards:write`      | All fields; merchant must exist                                  |
+| `list_vouchers`, `get_voucher`     | `vouchers:read`    | Own and shared vouchers                                          |
+| `create_voucher`                   | `vouchers:write`   | All fields; may create the merchant                              |
+| `update_voucher`                   | `vouchers:write`   | All fields; merchant must exist; owner only                      |
+| `list_gift_cards`, `get_gift_card` | `gift_cards:read`  | Own and shared gift cards with balance                           |
+| `create_gift_card`                 | `gift_cards:write` | All fields; may create the merchant                              |
+| `update_gift_card`                 | `gift_cards:write` | All fields; merchant must exist; `initial_balance` like a top-up |
+| `add_gift_card_balance`            | `gift_cards:write` | Needs `can_edit` and `can_edit_transactions`; not idempotent     |
+| `list_shares`, `remove_share`      | `shares:write` + ¹ | Owner only                                                       |
+| `share_entry`                      | `shares:write` + ¹ | Owner only; creates a share or changes its rights                |
 
-There is no tool to delete or share. Output is an allow-list per resource (`CardOutput`, `VoucherOutput`,
+¹ The share tools serve all three resources (`type`) and need the write scope of that resource as well.
+
+There is no tool to delete an entry. Every field can be written, but the sensitive ones cannot be read back.
+Output is an allow-list per resource (`CardOutput`, `VoucherOutput`,
 `GiftCardOutput` in `internal/mcp/`). Card numbers, voucher codes, PINs, notes and voucher descriptions never
 leave savvy via MCP, also not in errors or logs; agents only see `has_notes`, `has_description` and `has_pin`.
 
 `add_gift_card_balance` raises `initial_balance` and `current_balance` in one UPDATE, like editing the initial
-balance in the app. Transactions only record spending, so a top-up adds no transaction.
+balance in the app. Transactions only record spending, so a top-up adds no transaction. `update_gift_card` with
+`initial_balance` moves both balances by the difference, needs the same rights, and refuses less than already spent.
+
+Sharing works like in the app: by the email address of an existing account, vouchers read-only, the recipient is
+notified and sees the entry in full. `list_shares` returns names and email addresses of the recipients.
 
 **Limits**:
 
 - `create_card`, `create_voucher`, `create_gift_card` and `add_gift_card_balance`: 10 calls per hour, tool and
   user, rejected calls included (counted in the database)
+- `update_*` with a new card number or code: 10 calls per hour, tool and user, since a duplicate reveals that the
+  owner has an entry with that number
+- `share_entry`: 50 calls per hour and user, since the answer reveals whether an email address has an account
 - Request body 64 KiB, JSON-RPC batches refused
 - Global per-IP rate limit, plus the per-user limiter of the session API
 - Auth rate limit on register, authorize, token and consent decision; register also 10 per hour and IP
@@ -1636,7 +1649,7 @@ disconnected agent can reconnect with its `client_id`.
 
 - MCP: [internal/mcp/server.go](internal/mcp/server.go), [internal/mcp/tools.go](internal/mcp/tools.go) (cards and
   shared helpers), [internal/mcp/vouchers.go](internal/mcp/vouchers.go),
-  [internal/mcp/gift_cards.go](internal/mcp/gift_cards.go)
+  [internal/mcp/gift_cards.go](internal/mcp/gift_cards.go), [internal/mcp/shares.go](internal/mcp/shares.go)
 - Service: [internal/services/oauth_service.go](internal/services/oauth_service.go)
 - Repositories: [internal/repository/oauth_repository.go](internal/repository/oauth_repository.go),
   [internal/repository/mcp_tool_call_repository.go](internal/repository/mcp_tool_call_repository.go)

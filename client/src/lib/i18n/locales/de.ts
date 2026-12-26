@@ -904,8 +904,11 @@ export const de: TranslationKeys = {
 		write: {
 			label: 'Lesen und bearbeiten',
 			description:
-				'Zusätzlich Einträge erstellen und ändern, bei Geschenkkarten auch Guthaben hinzufügen.'
+				'Zusätzlich Einträge erstellen und ändern, bei Geschenkkarten auch Guthaben hinzufügen.',
+			sharing:
+				'Auch Einträge mit anderen Personen teilen. Diese sehen dann Nummer, Code, PIN und Notizen.'
 		},
+		sharing: 'Teilen',
 		approve: 'Zulassen',
 		deny: 'Ablehnen',
 		invalid:

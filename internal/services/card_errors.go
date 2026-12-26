@@ -14,8 +14,8 @@ var (
 	ErrVoucherNotFound = errors.New("voucher not found")
 	// ErrGiftCardNotFound is returned when the gift card cannot be loaded.
 	ErrGiftCardNotFound = errors.New("gift card not found")
-	// ErrDuplicate means the user already has a voucher with this code or a
-	// gift card with this number, active or deleted.
+	// ErrDuplicate means the owner already has an entry with this number or
+	// code. Creating also refuses one that was deleted, for a restore.
 	ErrDuplicate = errors.New("duplicate")
 	// ErrBalanceAddedNotLoaded means a top-up is stored, but the gift card could
 	// not be read afterwards. Repeating the call would add the amount again.

@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gorm.io/gorm"
@@ -255,6 +256,47 @@ func TestMCPDB_CreateCardLimit(t *testing.T) {
 	require.NoError(t, s.db.Model(&models.MCPToolCall{}).Where("user_id = ?", user.ID).Count(&calls).Error)
 	assert.Equal(t, int64(createCardLimit), cards)
 	assert.Equal(t, int64(createCardLimit+1), calls)
+}
+
+// All fields of a card are writable but never come back, and changing the
+// number is limited like creating.
+func TestMCPDB_CardFieldsAreWrittenNotReturned(t *testing.T) {
+	logs := captureLogs(t)
+	s := newDBStack(t)
+	user := s.user(t, "Fields")
+	session, rt := connectMCP(t, s.url, s.token(t, user.ID, "cards:read cards:write"))
+
+	created := structured(t, callTool(t, session, "create_card", map[string]any{
+		"merchant_name": "Test Fields Shop", "card_number": secretNumber, "notes": secretNotes, "barcode_type": "QR",
+	}))
+	assert.Equal(t, true, created["has_notes"])
+	var stored models.Card
+	require.NoError(t, s.db.First(&stored, "id = ?", created["id"]).Error)
+	assert.Equal(t, []string{secretNumber, secretNotes, "QR"}, []string{stored.CardNumber, stored.Notes, stored.BarcodeType})
+
+	s.card(t, user, s.merchant(t, "Test Shop"), secretNumber+"-TAKEN")
+	update := func(args map[string]any) *sdk.CallToolResult {
+		args["card_id"] = created["id"]
+		return callTool(t, session, "update_card", args)
+	}
+	assert.Equal(t, "Diese Karte existiert bereits. Bitte in savvy prüfen.",
+		resultText(t, update(map[string]any{"card_number": secretNumber + "-TAKEN"})))
+	updated := structured(t, update(map[string]any{"card_number": secretNumber + "-NEW", "notes": "", "barcode_type": "EAN13"}))
+	assert.Equal(t, false, updated["has_notes"])
+	require.NoError(t, s.db.First(&stored, "id = ?", created["id"]).Error)
+	assert.Equal(t, []string{secretNumber + "-NEW", "", "EAN13"}, []string{stored.CardNumber, stored.Notes, stored.BarcodeType})
+
+	for range createCardLimit - 2 {
+		structured(t, update(map[string]any{"card_number": secretNumber + "-NEW"}))
+	}
+	assert.Equal(t, "Zu viele geänderte Nummern oder Codes in kurzer Zeit. Bitte später erneut versuchen.",
+		resultText(t, update(map[string]any{"card_number": secretNumber + "-LAST"})))
+	structured(t, update(map[string]any{"program": "Gold"}))
+
+	for _, secret := range []string{secretNumber, secretNotes, user.Email} {
+		assert.NotContains(t, rt.responses(), secret)
+		assert.NotContains(t, logs.String(), secret)
+	}
 }
 
 // sessionCookie logs the user in the way the login handlers do.
