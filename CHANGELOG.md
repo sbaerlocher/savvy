@@ -7,37 +7,96 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-26
+
+### Upgrading from 1.9.x
+
+- **Apply the two new migrations when `AUTO_MIGRATE=false`** -
+  `202612120001_add_oauth_server` and `202612120002_add_mcp_tool_calls`. Run
+  `go run ./cmd/migrate up` with the production `DATABASE_URL` before the new
+  version starts.
+- **Local accounts with 2FA can no longer be linked to OAuth.** The login
+  answers `totp_enabled`. Turn 2FA off after a password login first; with local
+  login disabled, delete the user's `user_totps` row.
+- **Enforce the second factor at the OAuth provider.** Accounts with 2FA that
+  1.9.x already linked to OAuth stay linked, and their OAuth login no longer
+  asks for the savvy code. Only a password login still does.
+- **Custom Kustomize overlays** that reference `networkpolicy.yaml`,
+  `poddisruptionbudget.yaml` or `priorityclass.yaml` in `base/` need to use the
+  components under `deploy/kustomize/components/` instead.
+
 ### Added
 
-- **AI agent access over MCP** - With `ENABLE_MCP=true` (default off, requires
-  `FRONTEND_URL` or `OAUTH_SUCCESS_URL`), MCP clients can connect to `/mcp`
-  and list, view, create and change loyalty cards. They sign in through
-  savvy's own OAuth 2.1 server, and the user grants read-only or read-and-edit
-  access. Card numbers and notes are never returned, cards cannot be deleted
-  or shared, and new cards are limited to 10 attempts per hour. Connected
-  clients are listed on `/security` and can be disconnected there; a password
-  change or reset disconnects all of them. With `AUTO_MIGRATE=false`, apply
-  `202612120001_add_oauth_server` and `202612120002_add_mcp_tool_calls` before
-  starting the new version.
+- **AI agent access over MCP (#598)** - With `ENABLE_MCP=true` (default off,
+  requires `FRONTEND_URL` or `OAUTH_SUCCESS_URL` as an origin without path),
+  MCP clients can connect to `/mcp` and list, view, create and change loyalty
+  cards. They sign in through savvy's own OAuth 2.1 server, and the user grants
+  read-only or read-and-edit access. Card numbers and notes are never returned,
+  cards cannot be deleted or shared, and new cards are limited to 10 attempts
+  per hour. Connected clients are listed on `/security` and can be disconnected
+  there; a password change or reset disconnects all of them. The Helm chart
+  sets the variable through `config.enableMCP`.
+- **Logged-out page (#587)** - Signing out leads to `/logged-out`, which
+  confirms that the session ended, instead of straight to the login form.
 
 ### Changed
 
-- Filled delete buttons use the shared danger red instead of Tailwind's red,
-  and button focus rings only show for keyboard focus (`:focus-visible`). Both
-  come from the shared design theme the client now builds on.
-- The desktop pages take the look of the shared design package 0.6.0: the
-  merchant overview uses the wallet's tile, admin lists show their rows in a
-  table panel beside a filter panel, settings switches, badges, dialogs and
-  page headers follow the package.
+- **Shared design package (#582, #587)** - The client builds on
+  `@sbaerlocher/design` 0.6.0. On desktop, the merchant overview uses the
+  wallet's tile, admin lists show their rows in a table panel beside a filter
+  panel, and settings switches, badges, dialogs and page headers follow the
+  package. Filled delete buttons use the shared danger red, button focus rings
+  only show for keyboard focus (`:focus-visible`), and the login, register and
+  password reset screens show the savvy logo.
+- **Login returns to the requested page (#598)** - A login that started from a
+  protected page leads back to it, also through 2FA and the OAuth provider.
+  Only paths within savvy are accepted.
+- **Client uses pnpm instead of npm (#589)** - The version is pinned through
+  `packageManager` in `client/package.json`. Local checkouts need pnpm (or
+  Corepack) and a fresh `pnpm install`.
 
 ### Fixed
 
-- An OAuth login no longer asks for the savvy 2FA code. TOTP is meant for
-  accounts without an upstream provider, which can already not set it up.
-  A local account with 2FA enabled is no longer linked to OAuth, since that
-  would skip its second factor: the login answers `totp_enabled`. Turn 2FA off
-  after a password login first; with local login disabled, delete the user's
-  `user_totps` row.
+- **OAuth login no longer asks for the savvy 2FA code (#588)** - TOTP is meant
+  for accounts without an upstream provider, and the provider owns the second
+  factor. A local account with 2FA enabled is no longer linked to OAuth, since
+  that would skip its second factor; existing links stay. See "Upgrading from
+  1.9.x" above.
+- **Staging and production Kustomize overlays build again (#583)** - The
+  PodDisruptionBudget, NetworkPolicy and PriorityClass moved into Kustomize
+  components, because the overlays referenced files outside their root, which
+  the default load restrictor rejects.
+- **Dashboard greeting in the installed PWA on iOS 27 (#584)** - The greeting
+  sits below the band iOS 27 blurs under the status bar.
+- **Splash screen stays light in OS dark mode (#587)** - savvy has no dark
+  theme, so the splash no longer switches to a dark background.
+
+### Security
+
+- **Failed import rows are logged without redemption secrets (#599, #609)** -
+  The warnings for cards, gift cards and vouchers contained the full card
+  number or voucher code. They now name the row number only; the error shown to
+  the importing user is unchanged.
+- **SQL logs no longer contain bound values (#598)** - Failed and slow queries
+  were logged with their values, such as card numbers and notes. The log now
+  shows the statement with placeholders only.
+- **Go 1.27.5 (#604) and `golang.org/x/net` 0.64.0 (#580)** - Fix `GO-2026-7051`
+  (excessive CPU use in IDNA processing) and `GO-2026-7052` (excessive CPU use
+  in `ReverseProxy` with many trailers), which affect both the standard library
+  and `golang.org/x/net`. Version 0.65.0 of the module followed with #596.
+
+### Dependencies
+
+- Updated all non-major dependencies (#581, #591, #596, #604) including Go
+  1.27.5, echo 5.5.0, `golang.org/x/crypto` 0.62.0, `golang.org/x/text` 0.45.0,
+  `@sveltejs/kit` 3.6.0, svelte 5.63.0 and vite 8.4.5.
+- Added `github.com/modelcontextprotocol/go-sdk` (#598), updated to 1.9.1
+  (#608).
+- Updated Docker images: `golang:1.27-alpine` digest and Node.js 26.15.1 (#602),
+  `alpine:3.25` digest (#601), `grafana/grafana:13.0` digest (#603) and the
+  Docker Compose images (#592).
+- Updated `sbaerlocher/.github` to v2026-12-13 (#590), v2026-12-14 (#595),
+  v2026-12-21 (#597), v2026-12-22 (#605) and v2026-12-25 (#607).
 
 ## [1.9.0] - 2026-12-10
 
@@ -1101,7 +1160,8 @@ Check these points before the new version serves traffic:
 - Service Worker path and registration issues resolved
 - PWA update banner i18n translations corrected
 
-[Unreleased]: https://github.com/sbaerlocher/savvy/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/sbaerlocher/savvy/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/sbaerlocher/savvy/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/sbaerlocher/savvy/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/sbaerlocher/savvy/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/sbaerlocher/savvy/compare/v1.7.1...v1.8.0
