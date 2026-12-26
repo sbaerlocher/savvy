@@ -21,7 +21,7 @@ export async function authorizeRequest(
 		response_type: 'code',
 		client_id: clientId,
 		redirect_uri: REDIRECT_URI,
-		scope: 'cards:write vouchers:write gift_cards:write',
+		scope: 'cards:write vouchers:write gift_cards:write shares:write',
 		state: 'e2e-state',
 		code_challenge: createHash('sha256').update(verifier).digest('base64url'),
 		code_challenge_method: 'S256'

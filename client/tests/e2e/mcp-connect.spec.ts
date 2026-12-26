@@ -8,7 +8,7 @@ async function approveAndExpectCode(page: Page) {
 	await expect(page.getByText('127.0.0.1:8765')).toBeVisible();
 	await expect(
 		page.getByText(
-			/Kundenkarten, Gutscheine, Geschenkkarten|Cards, Vouchers, Gift Cards|Cartes, Bons, Cartes-cadeaux/
+			/Kundenkarten, Gutscheine, Geschenkkarten, Teilen|Cards, Vouchers, Gift Cards, Sharing|Cartes, Bons, Cartes-cadeaux, Partage/
 		)
 	).toBeVisible();
 	await expect(page.locator('input[value="read"]')).toBeChecked();

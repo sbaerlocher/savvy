@@ -39,6 +39,10 @@ const (
 	ScopeVouchersWrite  = "vouchers:write"
 	ScopeGiftCardsRead  = "gift_cards:read"
 	ScopeGiftCardsWrite = "gift_cards:write"
+	// ScopeSharesWrite allows sharing entries, which shows the recipient their
+	// number and PIN. It adds to the write scope of the entry's resource, so a
+	// client that was only allowed to edit cannot share.
+	ScopeSharesWrite = "shares:write"
 	// ScopeOfflineAccess is accepted and changes nothing: a refresh token is always issued.
 	ScopeOfflineAccess = "offline_access"
 )
@@ -49,6 +53,7 @@ func SupportedScopes() []string {
 		ScopeCardsRead, ScopeCardsWrite,
 		ScopeVouchersRead, ScopeVouchersWrite,
 		ScopeGiftCardsRead, ScopeGiftCardsWrite,
+		ScopeSharesWrite,
 	}
 }
 
@@ -346,6 +351,10 @@ func (s *OAuthService) validateAuthorize(ctx context.Context, p AuthorizeParams)
 	if len(scopes) == 0 {
 		// No known scope requested: offer everything.
 		scopes = SupportedScopes()
+	}
+	if len(ReadScopes(scopes)) == 0 {
+		// Sharing alone reaches no entry, and read access would grant nothing.
+		return nil, nil, redirectableErr(OAuthErrInvalidScope, "shares:write needs the write scope of a resource")
 	}
 	return client, &AuthorizeRequest{
 		ClientID:    client.ClientID,

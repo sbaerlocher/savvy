@@ -2137,3 +2137,7 @@ func (m *mockGiftCardRepoForReminder) UpdateFields(context.Context, *models.Gift
 func (m *mockGiftCardRepoForReminder) AddBalance(context.Context, uuid.UUID, float64, float64) (bool, error) {
 	return true, nil
 }
+
+func (m *mockGiftCardRepoForReminder) SetInitialBalance(context.Context, *models.GiftCard, float64, ...string) (bool, error) {
+	return true, nil
+}

@@ -8,7 +8,6 @@ import (
 	"savvy/internal/logsafe"
 	"savvy/internal/models"
 	"savvy/internal/validation"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,15 +21,24 @@ type GiftCardCreateInput struct {
 	InitialBalance  float64
 	Currency        *string // default CHF
 	ExpiresAt       *time.Time
+	PIN             *string
+	Notes           *string
+	BarcodeType     *string // default CODE128
 }
 
 // GiftCardUpdateInput is a partial update; nil fields keep their current value.
-// Balances change through AddBalanceForUser and transactions only.
+// The current balance follows the initial one and the transactions.
 type GiftCardUpdateInput struct {
 	MerchantID   *string
 	MerchantName *string // existing merchant by name, only used without MerchantID
 	Currency     *string
 	ExpiresAt    *time.Time // the zero time removes the expiry date
+	CardNumber   *string
+	PIN          *string // empty removes it
+	Notes        *string // empty removes them
+	BarcodeType  *string
+	// InitialBalance needs the right to change transactions too, like in the app.
+	InitialBalance *float64
 }
 
 // GetForUser returns a gift card the user may view, with the user's permissions.
@@ -51,10 +59,15 @@ func (s *GiftCardService) GetForUser(ctx context.Context, userID, giftCardID uui
 // Errors: *ValidationError, ErrDuplicate, *ServerError. If only the reload
 // after the insert fails, the gift card is returned without its relations.
 func (s *GiftCardService) CreateForUser(ctx context.Context, userID uuid.UUID, in GiftCardCreateInput) (*models.GiftCard, error) {
-	if strings.TrimSpace(in.CardNumber) == "" {
-		return nil, &ValidationError{Code: "missing_fields", Message: "Card number is required"}
+	if err := requireText(in.CardNumber, "card_number"); err != nil {
+		return nil, err
 	}
-	if err := validateLengths(lengthCheck{&in.CardNumber, "card_number"}, lengthCheck{in.NewMerchantName, "name"}); err != nil {
+	if err := validateLengths(
+		lengthCheck{&in.CardNumber, "card_number"},
+		lengthCheck{in.PIN, "pin"},
+		lengthCheck{in.Notes, "notes"},
+		lengthCheck{in.NewMerchantName, "name"},
+	); err != nil {
 		return nil, err
 	}
 	if err := requirePositiveMoney(in.InitialBalance, "initial_balance"); err != nil {
@@ -62,6 +75,11 @@ func (s *GiftCardService) CreateForUser(ctx context.Context, userID uuid.UUID, i
 	}
 	currency := valueOr(in.Currency, "CHF")
 	if err := requireEnum(currency, validation.ValidCurrencies, "currency"); err != nil {
+		return nil, err
+	}
+
+	barcodeType := valueOr(in.BarcodeType, "CODE128")
+	if err := requireEnum(barcodeType, validation.ValidBarcodeTypes, "barcode_type"); err != nil {
 		return nil, err
 	}
 
@@ -82,7 +100,9 @@ func (s *GiftCardService) CreateForUser(ctx context.Context, userID uuid.UUID, i
 		InitialBalance: in.InitialBalance,
 		CurrentBalance: in.InitialBalance,
 		Currency:       currency,
-		BarcodeType:    "CODE128",
+		PIN:            valueOr(in.PIN, ""),
+		Notes:          valueOr(in.Notes, ""),
+		BarcodeType:    barcodeType,
 		ExpiresAt:      in.ExpiresAt,
 	}
 	if err := s.CreateGiftCard(ctx, giftCard); err != nil {
@@ -102,7 +122,7 @@ func (s *GiftCardService) CreateForUser(ctx context.Context, userID uuid.UUID, i
 }
 
 // UpdateForUser applies a partial update to a gift card the user may edit.
-// Errors: ErrForbidden, ErrGiftCardNotFound, *ValidationError, *ServerError.
+// Errors: ErrForbidden, ErrGiftCardNotFound, *ValidationError, ErrDuplicate, *ServerError.
 func (s *GiftCardService) UpdateForUser(ctx context.Context, userID, giftCardID uuid.UUID, in GiftCardUpdateInput) (*models.GiftCard, *ResourcePermissions, error) {
 	giftCard, perms, err := s.GetForUser(ctx, userID, giftCardID)
 	if err != nil {
@@ -112,9 +132,81 @@ func (s *GiftCardService) UpdateForUser(ctx context.Context, userID, giftCardID 
 		return nil, nil, ErrForbidden
 	}
 
+	if err := s.checkNewNumber(ctx, giftCard, in.CardNumber); err != nil {
+		return nil, nil, err
+	}
+	setBalance, err := checkInitialBalance(giftCard, perms, in.InitialBalance)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	merchant, err := merchantForUpdate(ctx, s.merchants, in.MerchantID, in.MerchantName)
 	if err != nil {
 		return nil, nil, err
+	}
+	columns, err := applyGiftCardUpdate(giftCard, merchant, in)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(columns) == 0 && !setBalance {
+		return giftCard, perms, nil
+	}
+
+	// Only the columns of this request are written, so a concurrent
+	// transaction keeps its effect on the balance. A new initial balance is
+	// written together with them: a refused update changes nothing.
+	stored := true
+	if setBalance {
+		stored, err = s.repo.SetInitialBalance(ctx, giftCard, *in.InitialBalance, columns...)
+	} else {
+		err = s.repo.UpdateFields(ctx, giftCard, columns...)
+	}
+	if err != nil {
+		if database.IsDuplicateError(err) {
+			return nil, nil, ErrDuplicate
+		}
+		slog.ErrorContext(ctx, "failed to update gift card", "gift_card_id", giftCardID, "error", logsafe.Error(err))
+		return nil, nil, &ServerError{Message: "Failed to update gift card", Err: err}
+	}
+	if !stored {
+		return nil, nil, &ValidationError{Code: "invalid_amount", Message: "initial_balance cannot be lower than the amount already spent"}
+	}
+	return s.reloadGiftCard(ctx, giftCardID, perms)
+}
+
+// checkNewNumber validates a changed card number, which is unique per owner.
+func (s *GiftCardService) checkNewNumber(ctx context.Context, giftCard *models.GiftCard, number *string) error {
+	if number == nil {
+		return nil
+	}
+	if err := requireText(*number, "card_number"); err != nil {
+		return err
+	}
+	if err := validateLengths(lengthCheck{number, "card_number"}); err != nil || giftCard.UserID == nil {
+		return err
+	}
+	return rejectDuplicate(ctx, func() (*models.GiftCard, error) {
+		return s.CheckDuplicate(ctx, *number, *giftCard.UserID, &giftCard.ID)
+	})
+}
+
+// checkInitialBalance reports whether the initial balance changes. An unchanged
+// value needs no extra right.
+func checkInitialBalance(giftCard *models.GiftCard, perms *ResourcePermissions, balance *float64) (bool, error) {
+	if balance == nil || *balance == giftCard.InitialBalance {
+		return false, nil
+	}
+	if !perms.CanAddBalance() {
+		return false, ErrForbidden
+	}
+	return true, requirePositiveMoney(*balance, "initial_balance")
+}
+
+// applyGiftCardUpdate sets the given fields except the balance and returns
+// their columns.
+func applyGiftCardUpdate(giftCard *models.GiftCard, merchant *models.Merchant, in GiftCardUpdateInput) ([]string, error) {
+	if err := validateLengths(lengthCheck{in.PIN, "pin"}, lengthCheck{in.Notes, "notes"}); err != nil {
+		return nil, err
 	}
 	var columns []string
 	if merchant != nil {
@@ -122,12 +214,28 @@ func (s *GiftCardService) UpdateForUser(ctx context.Context, userID, giftCardID 
 		giftCard.MerchantID, giftCard.MerchantName, giftCard.Merchant = &merchant.ID, merchant.Name, nil
 		columns = append(columns, "merchant_id", "merchant_name")
 	}
-	if in.Currency != nil {
-		if err := requireEnum(*in.Currency, validation.ValidCurrencies, "currency"); err != nil {
-			return nil, nil, err
+	for _, text := range []struct {
+		value   *string
+		field   *string
+		column  string
+		allowed map[string]bool // nil allows any text
+	}{
+		{in.CardNumber, &giftCard.CardNumber, "card_number", nil},
+		{in.PIN, &giftCard.PIN, "pin", nil},
+		{in.Notes, &giftCard.Notes, "notes", nil},
+		{in.Currency, &giftCard.Currency, "currency", validation.ValidCurrencies},
+		{in.BarcodeType, &giftCard.BarcodeType, "barcode_type", validation.ValidBarcodeTypes},
+	} {
+		if text.value == nil {
+			continue
 		}
-		giftCard.Currency = *in.Currency
-		columns = append(columns, "currency")
+		if text.allowed != nil {
+			if err := requireEnum(*text.value, text.allowed, text.column); err != nil {
+				return nil, err
+			}
+		}
+		*text.field = *text.value
+		columns = append(columns, text.column)
 	}
 	if in.ExpiresAt != nil {
 		giftCard.ExpiresAt = in.ExpiresAt
@@ -136,17 +244,7 @@ func (s *GiftCardService) UpdateForUser(ctx context.Context, userID, giftCardID 
 		}
 		columns = append(columns, "expires_at")
 	}
-	if len(columns) == 0 {
-		return giftCard, perms, nil
-	}
-
-	// Only the columns of this request are written, so a concurrent
-	// transaction keeps its effect on the balance.
-	if err := s.repo.UpdateFields(ctx, giftCard, columns...); err != nil {
-		slog.ErrorContext(ctx, "failed to update gift card", "gift_card_id", giftCardID, "error", logsafe.Error(err))
-		return nil, nil, &ServerError{Message: "Failed to update gift card", Err: err}
-	}
-	return s.reloadGiftCard(ctx, giftCardID, perms)
+	return columns, nil
 }
 
 // AddBalanceForUser tops up a gift card. Like editing the initial balance in

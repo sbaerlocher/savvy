@@ -8,7 +8,6 @@ import (
 	"savvy/internal/models"
 	"savvy/internal/validation"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,12 +25,15 @@ type VoucherCreateInput struct {
 	ValidFrom         time.Time
 	ValidUntil        time.Time
 	UsageLimitType    *string // default single_use
+	BarcodeType       *string // default CODE128
+	Description       *string
 }
 
 // VoucherUpdateInput is a partial update; nil fields keep their current value.
 type VoucherUpdateInput struct {
 	MerchantID        *string
 	MerchantName      *string // existing merchant by name, only used without MerchantID
+	Code              *string
 	Type              *string
 	Value             *float64
 	Currency          *string
@@ -39,6 +41,8 @@ type VoucherUpdateInput struct {
 	ValidFrom         *time.Time
 	ValidUntil        *time.Time
 	UsageLimitType    *string
+	BarcodeType       *string
+	Description       *string // empty removes it
 }
 
 // GetForUser returns a voucher the user may view, with the user's permissions.
@@ -59,10 +63,14 @@ func (s *VoucherService) GetForUser(ctx context.Context, userID, voucherID uuid.
 // Errors: *ValidationError, ErrDuplicate, *ServerError. If only the reload
 // after the insert fails, the voucher is returned without its relations.
 func (s *VoucherService) CreateForUser(ctx context.Context, userID uuid.UUID, in VoucherCreateInput) (*models.Voucher, error) {
-	if strings.TrimSpace(in.Code) == "" {
-		return nil, &ValidationError{Code: "missing_fields", Message: "Code is required"}
+	if err := requireText(in.Code, "code"); err != nil {
+		return nil, err
 	}
-	if err := validateLengths(lengthCheck{&in.Code, "code"}, lengthCheck{in.NewMerchantName, "name"}); err != nil {
+	if err := validateLengths(
+		lengthCheck{&in.Code, "code"},
+		lengthCheck{in.Description, "description"},
+		lengthCheck{in.NewMerchantName, "name"},
+	); err != nil {
 		return nil, err
 	}
 	voucher := &models.Voucher{
@@ -74,7 +82,8 @@ func (s *VoucherService) CreateForUser(ctx context.Context, userID uuid.UUID, in
 		ValidFrom:      in.ValidFrom,
 		ValidUntil:     in.ValidUntil,
 		UsageLimitType: valueOr(in.UsageLimitType, "single_use"),
-		BarcodeType:    "CODE128",
+		BarcodeType:    valueOr(in.BarcodeType, "CODE128"),
+		Description:    valueOr(in.Description, ""),
 	}
 	if in.MinPurchaseAmount != nil {
 		voucher.MinPurchaseAmount = *in.MinPurchaseAmount
@@ -110,7 +119,7 @@ func (s *VoucherService) CreateForUser(ctx context.Context, userID uuid.UUID, in
 }
 
 // UpdateForUser applies a partial update to a voucher the user may edit.
-// Errors: ErrForbidden, ErrVoucherNotFound, *ValidationError, *ServerError.
+// Errors: ErrForbidden, ErrVoucherNotFound, *ValidationError, ErrDuplicate, *ServerError.
 func (s *VoucherService) UpdateForUser(ctx context.Context, userID, voucherID uuid.UUID, in VoucherUpdateInput) (*models.Voucher, *ResourcePermissions, error) {
 	voucher, perms, err := s.GetForUser(ctx, userID, voucherID)
 	if err != nil {
@@ -118,6 +127,12 @@ func (s *VoucherService) UpdateForUser(ctx context.Context, userID, voucherID uu
 	}
 	if !perms.CanEdit {
 		return nil, nil, ErrForbidden
+	}
+	if err := s.checkNewCode(ctx, voucher, in.Code); err != nil {
+		return nil, nil, err
+	}
+	if err := validateLengths(lengthCheck{in.Description, "description"}); err != nil {
+		return nil, nil, err
 	}
 
 	merchant, err := merchantForUpdate(ctx, s.merchants, in.MerchantID, in.MerchantName)
@@ -134,6 +149,9 @@ func (s *VoucherService) UpdateForUser(ctx context.Context, userID, voucherID uu
 
 	// Only the columns of this request are written, see CardService.UpdateForUser.
 	if err := s.repo.UpdateFields(ctx, voucher, columns...); err != nil {
+		if database.IsDuplicateError(err) {
+			return nil, nil, ErrDuplicate
+		}
 		slog.ErrorContext(ctx, "failed to update voucher", "voucher_id", voucherID, "error", logsafe.Error(err))
 		return nil, nil, &ServerError{Message: "Failed to update voucher", Err: err}
 	}
@@ -145,6 +163,22 @@ func (s *VoucherService) UpdateForUser(ctx context.Context, userID, voucherID uu
 	return voucher, perms, nil
 }
 
+// checkNewCode validates a changed code. The code is unique per owner.
+func (s *VoucherService) checkNewCode(ctx context.Context, voucher *models.Voucher, code *string) error {
+	if code == nil {
+		return nil
+	}
+	if err := requireText(*code, "code"); err != nil {
+		return err
+	}
+	if err := validateLengths(lengthCheck{code, "code"}); err != nil || voucher.UserID == nil {
+		return err
+	}
+	return rejectDuplicate(ctx, func() (*models.Voucher, error) {
+		return s.CheckDuplicate(ctx, *code, *voucher.UserID, &voucher.ID)
+	})
+}
+
 // applyVoucherUpdate sets the given fields and returns their columns.
 func applyVoucherUpdate(voucher *models.Voucher, merchant *models.Merchant, in VoucherUpdateInput) []string {
 	var columns []string
@@ -152,6 +186,20 @@ func applyVoucherUpdate(voucher *models.Voucher, merchant *models.Merchant, in V
 		// Drop the preloaded relation: GORM would write its ID back.
 		voucher.MerchantID, voucher.MerchantName, voucher.Merchant = &merchant.ID, merchant.Name, nil
 		columns = append(columns, "merchant_id", "merchant_name")
+	}
+	for _, text := range []struct {
+		value  *string
+		field  *string
+		column string
+	}{
+		{in.Code, &voucher.Code, "code"},
+		{in.Description, &voucher.Description, "description"},
+		{in.BarcodeType, &voucher.BarcodeType, "barcode_type"},
+	} {
+		if text.value != nil {
+			*text.field = *text.value
+			columns = append(columns, text.column)
+		}
 	}
 	if in.Type != nil {
 		voucher.Type = *in.Type
@@ -199,6 +247,7 @@ func validateVoucherFields(v *models.Voucher, columns ...string) error {
 		{"type", v.Type, validation.ValidVoucherTypes},
 		{"currency", v.Currency, validation.ValidCurrencies},
 		{"usage_limit_type", v.UsageLimitType, validation.ValidUsageLimitTypes},
+		{"barcode_type", v.BarcodeType, validation.ValidBarcodeTypes},
 	} {
 		if !check(enum.column) {
 			continue

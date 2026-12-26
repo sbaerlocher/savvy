@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Upgrading from 1.11.x
+
+- **Connect AI agents again** to let them share entries. Existing connections
+  keep working and can write all fields right away, but cannot share. There are
+  no new migrations.
+
+### Added
+
+- **All fields writable for AI agents** - MCP clients can set and change
+  every field of cards, vouchers and gift cards, including number or code,
+  barcode type, PIN, notes, voucher description and the initial balance of a gift
+  card. These sensitive fields are still never returned. Changing a number or
+  code is limited to 10 attempts per hour and tool.
+- **Sharing for AI agents** - MCP clients can share cards, vouchers and gift cards
+  with another savvy account, change the rights and end a share. This uses the
+  new OAuth scope `shares:write`, which the consent page names. Sharing is
+  limited to 50 calls per hour.
+
 ## [1.11.0] - 2026-12-26
 
 ### Upgrading from 1.10.x

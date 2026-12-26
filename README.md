@@ -283,13 +283,14 @@ gift cards. Off by default.
 4. To disconnect a client, open **Security** (`/security`) and use **Disconnect** under **Connected clients**.
    Changing or resetting your password disconnects all clients.
 
-An agent can list and view your own and shared cards, vouchers and gift cards and, with **Read and edit**,
-create and change them and add balance to a gift card. It cannot delete or share anything, and it never
-receives card numbers, voucher codes, PINs, notes or voucher descriptions. A number or code the agent enters
-for a new entry is stored but not returned.
+An agent can list and view your own and shared cards, vouchers and gift cards. With **Read and edit** it can
+also create them, change every field, add balance to a gift card, and share your entries with other savvy
+accounts by email address or end a share. A person you share with sees the entry in full, including number,
+code, PIN and notes. An agent cannot delete entries. It can enter card numbers, voucher codes, PINs, notes and
+voucher descriptions, but never receives them.
 
-A client connected before savvy offered vouchers and gift cards keeps its access to cards only. Disconnect and
-connect it again to extend the access.
+A connected client keeps the access you gave it. To extend an older connection to vouchers, gift cards or
+sharing, disconnect the client and connect it again.
 
 With the bundled Helm chart, set `config.enableMCP: true`. The chart can only pass the public URL together with
 OAuth, see the [chart README](deploy/helm/README.md).

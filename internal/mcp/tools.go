@@ -29,6 +29,7 @@ const (
 // Limit of the create tools, against probing for numbers and codes, and of
 // add_gift_card_balance, against runaway top-ups: calls per tool, user and
 // sliding window, across all clients and replicas. Rejected calls count too.
+// The update tools count only calls that change a number or code.
 const (
 	LimitedCalls = 10
 	LimitWindow  = time.Hour
@@ -42,6 +43,8 @@ const (
 	msgServerError      = "Interner Fehler. Bitte später erneut versuchen."
 	msgInvalidArguments = "Ungültige Parameter. Bitte das Eingabeschema des Tools prüfen."
 	msgInvalidCardID    = "Ungültige card_id."
+	msgNumberRateLimit  = "Zu viele geänderte Nummern oder Codes in kurzer Zeit. Bitte später erneut versuchen."
+	msgEmptyNumber      = "%s darf nicht leer sein."
 	msgMerchantNotFound = "Händler nicht gefunden."
 	msgBothMerchants    = "Bitte entweder merchant_id oder merchant_name angeben, nicht beides."
 	msgUnauthenticated  = "Nicht angemeldet."
@@ -107,16 +110,20 @@ type CreateCardInput struct {
 	CardNumber   string  `json:"card_number" jsonschema:"card number; stored, but never returned"`
 	Program      *string `json:"program,omitempty" jsonschema:"loyalty program name"`
 	Status       *string `json:"status,omitempty" jsonschema:"active (default), inactive, expired, lost or blocked"`
+	BarcodeType  *string `json:"barcode_type,omitempty" jsonschema:"barcode type, for example CODE128 (default), QR, EAN13, EAN8, CODE39, ITF, PDF417, AZTEC or DATAMATRIX"`
+	Notes        *string `json:"notes,omitempty" jsonschema:"notes; stored, but never returned"`
 }
 
-// UpdateCardInput changes a card. Omitted fields keep their value; number and
-// notes cannot be changed over MCP.
+// UpdateCardInput changes a card. Omitted fields keep their value.
 type UpdateCardInput struct {
 	CardID       string  `json:"card_id" jsonschema:"card ID from list_cards"`
 	MerchantID   string  `json:"merchant_id,omitempty" jsonschema:"ID of an existing merchant"`
 	MerchantName string  `json:"merchant_name,omitempty" jsonschema:"name of an existing merchant; an update never creates a merchant"`
 	Program      *string `json:"program,omitempty" jsonschema:"loyalty program name; empty clears it"`
 	Status       *string `json:"status,omitempty" jsonschema:"active, inactive, expired, lost or blocked"`
+	CardNumber   *string `json:"card_number,omitempty" jsonschema:"new card number; stored, but never returned"`
+	BarcodeType  *string `json:"barcode_type,omitempty" jsonschema:"barcode type, for example CODE128, QR, EAN13, EAN8, CODE39, ITF, PDF417, AZTEC or DATAMATRIX"`
+	Notes        *string `json:"notes,omitempty" jsonschema:"replaces the whole notes; empty removes them"`
 }
 
 type cardTools struct {
@@ -140,13 +147,14 @@ func registerCardTools(server *sdk.Server, t *cardTools) {
 	sdk.AddTool(server, &sdk.Tool{
 		Name: ToolCreateCard,
 		Description: "Create a customer card owned by the user. Give merchant_id or merchant_name. " +
-			"The number is stored but never returned. At most 10 calls per hour.",
+			"Number and notes are stored but never returned. At most 10 calls per hour.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: &notDestructive},
 	}, handle(ToolCreateCard, services.ScopeCardsWrite, t.createCard))
 	sdk.AddTool(server, &sdk.Tool{
 		Name: ToolUpdateCard,
-		Description: "Change merchant (existing ones only), program or status of a card the user may edit. " +
-			"Omitted fields stay unchanged; number and notes can only be changed in savvy.",
+		Description: "Change any field of a card the user may edit; the merchant has to exist. Omitted fields stay unchanged. " +
+			"Notes are replaced as a whole and you cannot read them: if has_notes is true, ask the user before overwriting. " +
+			"The number can be changed at most 10 times per hour.",
 		// Destructive in the MCP sense: it replaces existing values.
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: &destructive, IdempotentHint: true},
 	}, handle(ToolUpdateCard, services.ScopeCardsWrite, t.updateCard))
@@ -155,9 +163,18 @@ func registerCardTools(server *sdk.Server, t *cardTools) {
 // handle checks the token's user and scope on every call, runs the tool and
 // logs tool, user and outcome. Arguments are never logged.
 func handle[In, Out any](tool, scope string, run func(context.Context, uuid.UUID, In) (Out, error)) sdk.ToolHandlerFor[In, Out] {
+	return handleScopes(tool, func(In) ([]string, error) { return []string{scope}, nil }, run)
+}
+
+// handleScopes is handle for tools whose scopes depend on the arguments.
+func handleScopes[In, Out any](tool string, scopes func(In) ([]string, error), run func(context.Context, uuid.UUID, In) (Out, error)) sdk.ToolHandlerFor[In, Out] {
 	return func(ctx context.Context, req *sdk.CallToolRequest, in In) (*sdk.CallToolResult, Out, error) {
 		var zero Out
-		userID, err := authorize(req, scope)
+		var userID uuid.UUID
+		required, err := scopes(in)
+		if err == nil {
+			userID, err = authorize(req, required)
+		}
 		if err == nil {
 			var out Out
 			if out, err = run(ctx, userID, in); err == nil {
@@ -174,7 +191,7 @@ func handle[In, Out any](tool, scope string, run func(context.Context, uuid.UUID
 	}
 }
 
-func authorize(req *sdk.CallToolRequest, scope string) (uuid.UUID, error) {
+func authorize(req *sdk.CallToolRequest, scopes []string) (uuid.UUID, error) {
 	if req == nil || req.Extra == nil || req.Extra.TokenInfo == nil {
 		return uuid.Nil, &toolError{outcome: "unauthenticated", msg: msgUnauthenticated}
 	}
@@ -183,8 +200,10 @@ func authorize(req *sdk.CallToolRequest, scope string) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.Nil, &toolError{outcome: "unauthenticated", msg: msgUnauthenticated}
 	}
-	if !slices.Contains(info.Scopes, scope) {
-		return userID, &toolError{outcome: "denied", msg: fmt.Sprintf(msgMissingScope, scope)}
+	for _, scope := range scopes {
+		if !slices.Contains(info.Scopes, scope) {
+			return userID, &toolError{outcome: "denied", msg: fmt.Sprintf(msgMissingScope, scope)}
+		}
 	}
 	return userID, nil
 }
@@ -236,13 +255,13 @@ func (t *cardTools) getCard(ctx context.Context, userID uuid.UUID, in GetCardInp
 
 func (t *cardTools) createCard(ctx context.Context, userID uuid.UUID, in CreateCardInput) (CardOutput, error) {
 	// Counted first, so every call counts, rejected ones included.
-	if err := checkLimit(ctx, t.toolCalls, userID, ToolCreateCard, msgRateLimited); err != nil {
+	if err := checkLimit(ctx, t.toolCalls, userID, ToolCreateCard, LimitedCalls, msgRateLimited); err != nil {
 		return CardOutput{}, err
 	}
 	if err := checkMerchantChoice(in.MerchantID, in.MerchantName); err != nil {
 		return CardOutput{}, err
 	}
-	if err := checkStatus(in.Status); err != nil {
+	if err := checkCardEnums(in.Status, in.BarcodeType); err != nil {
 		return CardOutput{}, err
 	}
 	result, err := t.cards.CreateForUser(ctx, userID, services.CardCreateInput{
@@ -251,6 +270,8 @@ func (t *cardTools) createCard(ctx context.Context, userID uuid.UUID, in CreateC
 		Program:         trimmed(in.Program),
 		CardNumber:      in.CardNumber,
 		Status:          in.Status,
+		BarcodeType:     in.BarcodeType,
+		Notes:           trimmed(in.Notes),
 	})
 	// A card that was inserted but not reloaded still counts as created. A
 	// shared duplicate (result.SharedDuplicate) is advisory and not reported.
@@ -271,7 +292,10 @@ func (t *cardTools) updateCard(ctx context.Context, userID uuid.UUID, in UpdateC
 	if err := checkMerchantChoice(in.MerchantID, in.MerchantName); err != nil {
 		return CardOutput{}, err
 	}
-	if err := checkStatus(in.Status); err != nil {
+	if err := checkCardEnums(in.Status, in.BarcodeType); err != nil {
+		return CardOutput{}, err
+	}
+	if err := checkNewNumber(ctx, t.toolCalls, userID, ToolUpdateCard, "card_number", in.CardNumber); err != nil {
 		return CardOutput{}, err
 	}
 	result, err := t.cards.UpdateForUser(ctx, userID, cardID, services.CardUpdateInput{
@@ -279,6 +303,9 @@ func (t *cardTools) updateCard(ctx context.Context, userID uuid.UUID, in UpdateC
 		NewMerchantName: optional(in.MerchantName),
 		Program:         trimmed(in.Program),
 		Status:          in.Status,
+		CardNumber:      in.CardNumber,
+		BarcodeType:     in.BarcodeType,
+		Notes:           trimmed(in.Notes),
 	})
 	if err != nil {
 		return CardOutput{}, cardError(err)
@@ -286,13 +313,25 @@ func (t *cardTools) updateCard(ctx context.Context, userID uuid.UUID, in UpdateC
 	return toCardOutput(result.Card, result.Permissions), nil
 }
 
-// checkLimit counts the call of a limited tool and rejects it beyond
-// LimitedCalls per LimitWindow. It fails closed.
-func checkLimit(ctx context.Context, calls services.MCPToolCallServiceInterface, userID uuid.UUID, tool, limitMsg string) error {
+// checkNewNumber guards a changed number or code: not empty, and limited like
+// creating, because a duplicate tells whether the number is known.
+func checkNewNumber(ctx context.Context, calls services.MCPToolCallServiceInterface, userID uuid.UUID, tool, field string, number *string) error {
+	if number == nil {
+		return nil
+	}
+	if strings.TrimSpace(*number) == "" {
+		return &toolError{outcome: "invalid", msg: fmt.Sprintf(msgEmptyNumber, field)}
+	}
+	return checkLimit(ctx, calls, userID, tool, LimitedCalls, msgNumberRateLimit)
+}
+
+// checkLimit counts the call of a limited tool and rejects it beyond limit
+// calls per LimitWindow. It fails closed.
+func checkLimit(ctx context.Context, calls services.MCPToolCallServiceInterface, userID uuid.UUID, tool string, limit int64, limitMsg string) error {
 	if calls == nil {
 		return &toolError{outcome: "error", msg: msgServerError}
 	}
-	allowed, err := calls.Allow(ctx, userID, tool, LimitedCalls, LimitWindow)
+	allowed, err := calls.Allow(ctx, userID, tool, limit, LimitWindow)
 	if err != nil {
 		return &toolError{outcome: "error", msg: msgServerError}
 	}
@@ -309,12 +348,15 @@ func checkMerchantChoice(merchantID, merchantName string) error {
 	return nil
 }
 
-// checkStatus validates the status here: the service's message quotes the value.
-func checkStatus(status *string) error {
-	if status == nil || validation.ValidCardStatuses[*status] {
-		return nil
+// checkCardEnums validates here: the service's messages quote the value.
+func checkCardEnums(status, barcodeType *string) error {
+	if status != nil && !validation.ValidCardStatuses[*status] {
+		return &toolError{outcome: "invalid", msg: "Ungültiger status. Erlaubt: active, inactive, expired, lost, blocked."}
 	}
-	return &toolError{outcome: "invalid", msg: "Ungültiger status. Erlaubt: active, inactive, expired, lost, blocked."}
+	if barcodeType != nil && !validation.ValidBarcodeTypes[*barcodeType] {
+		return &toolError{outcome: "invalid", msg: "Ungültiger barcode_type."}
+	}
+	return nil
 }
 
 // cardError turns a card service error into a neutral tool error.
@@ -332,7 +374,7 @@ func serviceError(err error, duplicateMsg, notFoundMsg string) error {
 		return &toolError{outcome: "duplicate", msg: duplicateMsg}
 	case errors.As(err, &verr):
 		// Validation messages name fields and limits, never values (the card
-		// status is checked before, see checkStatus).
+		// status is checked before, see checkCardEnums).
 		return &toolError{outcome: "invalid", msg: verr.Message}
 	case errors.Is(err, services.ErrForbidden), errors.Is(err, services.ErrCardNotFound),
 		errors.Is(err, services.ErrVoucherNotFound), errors.Is(err, services.ErrGiftCardNotFound):
@@ -396,7 +438,7 @@ func optional(s string) *string {
 	return &s
 }
 
-// trimmed trims a given value; an empty result stays empty (update_card: clears the program).
+// trimmed trims a given value; an empty result stays empty and clears the field.
 func trimmed(s *string) *string {
 	if s == nil {
 		return nil

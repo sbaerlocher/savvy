@@ -890,3 +890,7 @@ func (m *MockGiftCardRepository) UpdateFields(context.Context, *models.GiftCard,
 func (m *MockGiftCardRepository) AddBalance(context.Context, uuid.UUID, float64, float64) (bool, error) {
 	return true, nil
 }
+
+func (m *MockGiftCardRepository) SetInitialBalance(context.Context, *models.GiftCard, float64, ...string) (bool, error) {
+	return true, nil
+}
