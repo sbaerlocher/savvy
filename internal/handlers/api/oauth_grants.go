@@ -36,12 +36,21 @@ const (
 // OAuthGrantsHandler serves the session side of savvy's OAuth server: the
 // consent page data, the consent decision and the user's connected clients.
 type OAuthGrantsHandler struct {
-	oauthService services.OAuthServiceInterface
+	oauthService      services.OAuthServiceInterface
+	requireFreshLogin bool
 }
 
 // NewOAuthGrantsHandler creates the OAuth consent and grants API handler.
 func NewOAuthGrantsHandler(oauthService services.OAuthServiceInterface) *OAuthGrantsHandler {
 	return &OAuthGrantsHandler{oauthService: oauthService}
+}
+
+// RequireFreshOAuthLogin makes the consent endpoints answer 401
+// login_required for an account bound to the OIDC provider whose OAuth login
+// is older than services.OAuthConsentMaxLoginAge. The consent page then
+// restarts at /oauth/authorize, which leads through the provider's login.
+func (h *OAuthGrantsHandler) RequireFreshOAuthLogin() {
+	h.requireFreshLogin = true
 }
 
 // OAuthAuthorizeInfoResponse describes an authorization request for the consent page.
@@ -97,6 +106,9 @@ func (h *OAuthGrantsHandler) AuthorizeInfo(c *echo.Context) error {
 	user, ok := c.Get("current_user").(*models.User)
 	if !ok || user == nil {
 		return oauthUnauthorized(c)
+	}
+	if h.needsLogin(c, user) {
+		return oauthLoginRequired(c)
 	}
 
 	query := c.Request().URL.Query()
@@ -159,6 +171,9 @@ func (h *OAuthGrantsHandler) Decision(c *echo.Context) error {
 			Error:   "forbidden",
 			Message: "Access cannot be granted while impersonating a user",
 		})
+	}
+	if h.needsLogin(c, user) {
+		return oauthLoginRequired(c)
 	}
 
 	body, err := decodeOAuthDecision(c.Request().Body)
@@ -364,6 +379,20 @@ func oauthRedirectTo(c *echo.Context, redirectURI string, params map[string]stri
 
 func oauthUnauthorized(c *echo.Context) error {
 	return c.JSON(http.StatusUnauthorized, ErrorResponse{Error: "unauthorized", Message: "Not authenticated"})
+}
+
+// needsLogin reports whether user must sign in through the OIDC provider again
+// before consenting (see RequireFreshOAuthLogin).
+func (h *OAuthGrantsHandler) needsLogin(c *echo.Context, user *models.User) bool {
+	return h.requireFreshLogin &&
+		middleware.ConsentNeedsOAuthLogin(c, user, time.Now(), services.OAuthConsentMaxLoginAge)
+}
+
+func oauthLoginRequired(c *echo.Context) error {
+	return c.JSON(http.StatusUnauthorized, ErrorResponse{
+		Error:   "login_required",
+		Message: "Sign in again to grant access",
+	})
 }
 
 func oauthServerError(c *echo.Context, message string) error {
