@@ -95,3 +95,10 @@ func (u *User) ResetFailedLogins() bool {
 func (u *User) IsOAuthUser() bool {
 	return u.AuthProvider == "oauth"
 }
+
+// ManagedByProvider reports whether the OIDC provider decides if the user may
+// sign in: the account is bound to a provider subject, or was created by an
+// OAuth login and has not been bound yet.
+func (u *User) ManagedByProvider() bool {
+	return u.OAuthSubject != nil || u.IsOAuthUser()
+}

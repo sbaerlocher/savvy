@@ -69,6 +69,9 @@ func RegisterRoutes(rc *RouteConfig) {
 		if serviceContainer.TOTPService != nil {
 			oauthHandler.SetTOTPService(serviceContainer.TOTPService)
 		}
+		if serviceContainer.OAuthUpstream != nil {
+			oauthHandler.SetUpstreamTokens(serviceContainer.OAuthUpstream)
+		}
 		e.GET("/auth/oauth/login", oauthHandler.Login)
 		e.GET("/auth/oauth/callback", oauthHandler.Callback)
 	}
@@ -76,7 +79,8 @@ func RegisterRoutes(rc *RouteConfig) {
 	// ========================================
 	// OAuth Authorization Server for MCP clients (ENABLE_MCP only)
 	// ========================================
-	registerOAuthServerRoutes(e, cfg, serviceContainer.OAuthService, serviceContainer.UserService, rc.RateLimiters)
+	registerOAuthServerRoutes(e, cfg, serviceContainer.OAuthService, serviceContainer.UserService, rc.RateLimiters,
+		serviceContainer.OAuthUpstream != nil)
 	registerMCPRoutes(e, cfg, serviceContainer, rc.MCPToolCalls, rc.RateLimiters)
 
 	// ========================================
@@ -375,7 +379,7 @@ func registerAPIRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *servi
 	}
 
 	// OAuth consent and connected clients (ENABLE_MCP only)
-	registerOAuthAPIRoutes(apiProtected, cfg, serviceContainer.OAuthService, rateLimiters)
+	registerOAuthAPIRoutes(apiProtected, cfg, serviceContainer.OAuthService, rateLimiters, serviceContainer.OAuthUpstream != nil)
 
 	// Auth
 	apiProtected.GET("/auth/me", authAPIHandler.Me)
@@ -567,12 +571,17 @@ func authRateLimit(rateLimiters *RateLimiters) []echo.MiddlewareFunc {
 // registerOAuthServerRoutes registers the OAuth authorization server for MCP
 // clients outside /api/v1: its clients are native apps without session or
 // CSRF token, so the API CSRF middleware must not apply. Only the authorization
-// endpoint reads the session, to send a logged-out user to /login first.
-func registerOAuthServerRoutes(e *echo.Echo, cfg *config.Config, oauthService services.OAuthServiceInterface, userService middleware.UserService, rateLimiters *RateLimiters) {
+// endpoint reads the session, to send a logged-out user to /login first. With
+// freshLogin, an account bound to the OIDC provider also has to have signed in
+// there recently (handlers.OAuthServerHandler.RequireFreshOAuthLogin).
+func registerOAuthServerRoutes(e *echo.Echo, cfg *config.Config, oauthService services.OAuthServiceInterface, userService middleware.UserService, rateLimiters *RateLimiters, freshLogin bool) {
 	if !mcpEnabled(cfg, oauthService) {
 		return
 	}
 	h := handlers.NewOAuthServerHandler(oauthService)
+	if freshLogin {
+		h.RequireFreshOAuthLogin()
+	}
 	limit := authRateLimit(rateLimiters)
 
 	e.GET("/.well-known/oauth-authorization-server", h.AuthorizationServerMetadata)
@@ -625,11 +634,14 @@ func registerMCPRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *servi
 
 // registerOAuthAPIRoutes registers the consent and connected-clients endpoints
 // on the protected API group (session + CSRF).
-func registerOAuthAPIRoutes(apiProtected *echo.Group, cfg *config.Config, oauthService services.OAuthServiceInterface, rateLimiters *RateLimiters) {
+func registerOAuthAPIRoutes(apiProtected *echo.Group, cfg *config.Config, oauthService services.OAuthServiceInterface, rateLimiters *RateLimiters, freshLogin bool) {
 	if !mcpEnabled(cfg, oauthService) {
 		return
 	}
 	h := api.NewOAuthGrantsHandler(oauthService)
+	if freshLogin {
+		h.RequireFreshOAuthLogin()
+	}
 
 	apiProtected.GET("/oauth/authorize/info", h.AuthorizeInfo)
 	apiProtected.POST("/oauth/authorize/decision", h.Decision, authRateLimit(rateLimiters)...)

@@ -31,6 +31,11 @@ const (
 	OAuthRefreshTTL = 30 * 24 * time.Hour
 )
 
+// OAuthConsentMaxLoginAge is how recent the OAuth login of an account bound to
+// the OIDC provider must be to grant an MCP client access. Otherwise a still
+// valid savvy session would let a user the provider has disabled connect again.
+const OAuthConsentMaxLoginAge = 10 * time.Minute
+
 // Scopes. The write scope of a resource includes its read scope.
 const (
 	ScopeCardsRead      = "cards:read"
@@ -217,19 +222,39 @@ type OAuthServiceInterface interface {
 type OAuthService struct {
 	repo     repository.OAuthRepository
 	userRepo repository.UserRepository
+	upstream UpstreamVerifier
 	issuer   string
 	now      func() time.Time
 }
 
+// UpstreamVerifier reports whether a user bound to the OIDC provider is still
+// active there; implemented by *UpstreamCheck.
+type UpstreamVerifier interface {
+	Verify(ctx context.Context, userID uuid.UUID) (bool, error)
+}
+
+// OAuthOption configures NewOAuthService.
+type OAuthOption func(*OAuthService)
+
+// WithUpstreamCheck makes Refresh ask the OIDC provider whether a user bound
+// to it is still active. A rejected user loses all grants.
+func WithUpstreamCheck(v UpstreamVerifier) OAuthOption {
+	return func(s *OAuthService) { s.upstream = v }
+}
+
 // NewOAuthService creates the OAuth service. issuer is savvy's public URL
 // (FrontendURL); a trailing slash is removed.
-func NewOAuthService(repo repository.OAuthRepository, userRepo repository.UserRepository, issuer string) OAuthServiceInterface {
-	return &OAuthService{
+func NewOAuthService(repo repository.OAuthRepository, userRepo repository.UserRepository, issuer string, opts ...OAuthOption) OAuthServiceInterface {
+	s := &OAuthService{
 		repo:     repo,
 		userRepo: userRepo,
 		issuer:   strings.TrimRight(issuer, "/"),
 		now:      time.Now,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // Issuer returns the issuer URL.
@@ -541,12 +566,15 @@ func (s *OAuthService) Refresh(ctx context.Context, clientID, refreshToken, scop
 	if !containsAll(strings.Fields(grant.Scope), parseScopes(scope)) {
 		return nil, oauthErr(OAuthErrInvalidScope, "requested scope exceeds the granted scope")
 	}
-	valid, err := s.userStillAuthorized(ctx, grant)
+	user, err := s.userStillAuthorized(ctx, grant)
 	if err != nil {
 		return nil, err
 	}
-	if !valid {
+	if user == nil {
 		return nil, oauthErr(OAuthErrInvalidGrant, "invalid refresh token")
+	}
+	if err := s.checkUpstream(ctx, user); err != nil {
+		return nil, err
 	}
 
 	// A narrower scope is not stored: the grant keeps its scope and the response
@@ -601,20 +629,42 @@ func (s *OAuthService) tokenClient(ctx context.Context, clientID string) (*model
 	return client, nil
 }
 
-// userStillAuthorized reports whether the grant's user exists and has not
-// changed the password since authorizing the client.
-func (s *OAuthService) userStillAuthorized(ctx context.Context, grant *models.OAuthGrant) (bool, error) {
+// checkUpstream asks the OIDC provider, for a user bound to it, whether the
+// user is still active. A rejected user loses all grants, not only this one:
+// savvy checks the provider only at login otherwise.
+func (s *OAuthService) checkUpstream(ctx context.Context, user *models.User) error {
+	if s.upstream == nil || !user.ManagedByProvider() {
+		return nil
+	}
+	active, err := s.upstream.Verify(ctx, user.ID)
+	if err != nil {
+		return fmt.Errorf("verify user at oidc provider: %w", err)
+	}
+	if active {
+		return nil
+	}
+	// The provider has said no; a client that hangs up must not stop the revocation.
+	if err := s.RevokeAllForUser(context.WithoutCancel(ctx), user.ID); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "oauth grants revoked, user rejected by oidc provider", "user_id", user.ID)
+	return oauthErr(OAuthErrInvalidGrant, "invalid refresh token")
+}
+
+// userStillAuthorized returns the grant's user if it exists and has not
+// changed the password since authorizing the client, else nil.
+func (s *OAuthService) userStillAuthorized(ctx context.Context, grant *models.OAuthGrant) (*models.User, error) {
 	user, err := s.userRepo.GetByID(ctx, grant.UserID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("get user: %w", err)
+		return nil, fmt.Errorf("get user: %w", err)
 	}
 	if user.PasswordChangedAt != nil && user.PasswordChangedAt.After(grant.AuthorizedAt) {
-		return false, nil
+		return nil, nil
 	}
-	return true, nil
+	return user, nil
 }
 
 // VerifyAccessToken resolves a bearer token to its user and scopes.
@@ -634,11 +684,11 @@ func (s *OAuthService) VerifyAccessToken(ctx context.Context, token string) (*To
 	if !now.Before(grant.AccessExpiresAt) {
 		return nil, fmt.Errorf("%w: expired", ErrOAuthInvalidToken)
 	}
-	valid, err := s.userStillAuthorized(ctx, grant)
+	user, err := s.userStillAuthorized(ctx, grant)
 	if err != nil {
 		return nil, err
 	}
-	if !valid {
+	if user == nil {
 		return nil, fmt.Errorf("%w: authorization no longer valid", ErrOAuthInvalidToken)
 	}
 

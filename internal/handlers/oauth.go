@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -27,10 +28,17 @@ var errRedirected = errors.New("already redirected")
 // OAuthHandler handles OAuth authentication operations.
 // All OAuth state is held in struct fields (no package-level globals).
 type OAuthHandler struct {
-	userService services.UserServiceInterface
-	totpService services.TOTPServiceInterface
-	provider    *oauth.Provider
-	cfg         *config.Config
+	userService    services.UserServiceInterface
+	totpService    services.TOTPServiceInterface
+	upstreamTokens upstreamTokenStore
+	provider       *oauth.Provider
+	cfg            *config.Config
+}
+
+// upstreamTokenStore keeps the provider's refresh token of a login; implemented
+// by *services.UpstreamCheck.
+type upstreamTokenStore interface {
+	StoreLoginToken(ctx context.Context, userID uuid.UUID, refreshToken string) error
 }
 
 // oauthIdentity is what the verified ID token asserts about the caller.
@@ -51,6 +59,12 @@ func NewOAuthHandler(userService services.UserServiceInterface, provider *oauth.
 		provider:    provider,
 		cfg:         cfg,
 	}
+}
+
+// SetUpstreamTokens sets where the provider's refresh token of a login is kept
+// (optional, only with the MCP endpoint on).
+func (h *OAuthHandler) SetUpstreamTokens(store upstreamTokenStore) {
+	h.upstreamTokens = store
 }
 
 // SetTOTPService sets the TOTP service (optional, only when TOTP is available).
@@ -112,7 +126,7 @@ func (h *OAuthHandler) Callback(c *echo.Context) error {
 	}
 
 	// Exchange code for token and get user info
-	userInfo, err := h.exchangeCodeForToken(c, code)
+	userInfo, refreshToken, err := h.exchangeCodeForToken(c, code)
 	if err != nil {
 		return err // Already redirected in helper
 	}
@@ -136,6 +150,8 @@ func (h *OAuthHandler) Callback(c *echo.Context) error {
 	if err != nil {
 		return err // Already redirected in helper
 	}
+
+	h.storeUpstreamToken(c, user, refreshToken)
 
 	// Save user session
 	if err := h.saveUserSession(c, user); err != nil {
@@ -185,8 +201,9 @@ func (h *OAuthHandler) validateOAuthState(c *echo.Context) (code, next string, e
 	return code, next, nil
 }
 
-// exchangeCodeForToken exchanges the authorization code for tokens and returns user info
-func (h *OAuthHandler) exchangeCodeForToken(c *echo.Context, code string) (*oauth.UserInfo, error) {
+// exchangeCodeForToken exchanges the authorization code for tokens and returns
+// the user info and the provider's refresh token ("" if it issued none).
+func (h *OAuthHandler) exchangeCodeForToken(c *echo.Context, code string) (*oauth.UserInfo, string, error) {
 	// Use request context for proper timeout and trace propagation
 	ctx, cancel := context.WithTimeout(c.Request().Context(), 10*time.Second)
 	defer cancel()
@@ -195,33 +212,37 @@ func (h *OAuthHandler) exchangeCodeForToken(c *echo.Context, code string) (*oaut
 	if err != nil {
 		slog.Error("Failed to exchange code", "error", err)
 		_ = c.Redirect(http.StatusSeeOther, "/login?error=token_exchange_failed")
-		return nil, errRedirected
+		return nil, "", errRedirected
 	}
 
 	rawIDToken, ok := oauth2Token.Extra("id_token").(string)
 	if !ok {
 		slog.Error("OAuth authentication failed: no id_token in response")
 		_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
-		return nil, errRedirected
+		return nil, "", errRedirected
 	}
 
 	idToken, err := h.provider.Verifier.Verify(ctx, rawIDToken)
 	if err != nil {
 		slog.Error("OAuth authentication failed: ID token verification failed", "error", err)
 		_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
-		return nil, errRedirected
+		return nil, "", errRedirected
 	}
 
 	var userInfo oauth.UserInfo
 	if err := idToken.Claims(&userInfo); err != nil {
 		slog.Error("OAuth authentication failed: claims parsing failed", "error", err)
 		_ = c.Redirect(http.StatusSeeOther, "/login?error=authentication_failed")
-		return nil, errRedirected
+		return nil, "", errRedirected
 	}
 
 	slog.Info("OAuth claims received", "email", maskEmail(userInfo.Email), "groups_count", len(userInfo.Groups))
 
-	return &userInfo, nil
+	refreshToken := oauth.OfflineRefreshToken(oauth2Token)
+	if refreshToken == "" && oauth2Token.RefreshToken != "" {
+		slog.Warn("OIDC provider did not grant offline_access; its refresh token is not kept")
+	}
+	return &userInfo, refreshToken, nil
 }
 
 // maskEmail masks an email address for logging (e.g., "te***@example.com")
@@ -545,6 +566,19 @@ func (h *OAuthHandler) updateExistingOAuthUser(c *echo.Context, user *models.Use
 	}
 
 	return user, nil
+}
+
+// storeUpstreamToken keeps the provider's refresh token, with which the MCP
+// token endpoint later checks that the user is still active. A failure only
+// costs the user's agents their access at the next check, so the login goes on.
+func (h *OAuthHandler) storeUpstreamToken(c *echo.Context, user *models.User, refreshToken string) {
+	if h.upstreamTokens == nil {
+		return
+	}
+	ctx := c.Request().Context()
+	if err := h.upstreamTokens.StoreLoginToken(ctx, user.ID, refreshToken); err != nil {
+		slog.ErrorContext(ctx, "Failed to store upstream refresh token", "user_id", user.ID, "error", err)
+	}
 }
 
 // saveUserSession regenerates the session and saves user information.

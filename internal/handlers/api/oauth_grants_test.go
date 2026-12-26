@@ -517,3 +517,82 @@ func TestOAuthGrants_Decision_RejectsUnknownKeys(t *testing.T) {
 		})
 	}
 }
+
+// ==================== Fresh OAuth login for consent ====================
+
+func useOAuthGrantsCookieStore(t *testing.T) *sessions.CookieStore {
+	t.Helper()
+	previous := middleware.Store
+	store := sessions.NewCookieStore([]byte("test-secret-key-32chars-minimum"))
+	store.Options = &sessions.Options{Path: "/", MaxAge: 86400, HttpOnly: true}
+	middleware.Store = store
+	t.Cleanup(func() { middleware.Store = previous })
+	return store
+}
+
+// withOAuthLoginAt attaches a session from an OAuth login at loginAt.
+func withOAuthLoginAt(t *testing.T, store *sessions.CookieStore, c *echo.Context, loginAt time.Time) {
+	t.Helper()
+	sess, err := store.New(c.Request(), "session")
+	require.NoError(t, err)
+	sess.Values[middleware.SessionKeyOAuthLogin] = true
+	middleware.StampSessionCreatedAt(sess, loginAt)
+	rec := httptest.NewRecorder()
+	require.NoError(t, sess.Save(c.Request(), rec))
+	for _, cookie := range rec.Result().Cookies() {
+		c.Request().AddCookie(cookie)
+	}
+}
+
+func boundOAuthTestUser() *models.User {
+	user := oauthTestUser()
+	subject := "authentik-sub"
+	user.OAuthSubject = &subject
+	return user
+}
+
+func TestOAuthGrants_AuthorizeInfo_StaleLoginRequiresLogin(t *testing.T) {
+	store := useOAuthGrantsCookieStore(t)
+	h, _ := setupOAuthGrantsTest(t)
+	h.RequireFreshOAuthLogin()
+	c, rec := createTestContext(http.MethodGet, "/api/v1/oauth/authorize/info?"+oauthAuthorizeQuery, "")
+	c.Set("current_user", boundOAuthTestUser())
+	withOAuthLoginAt(t, store, c, time.Now().Add(-time.Hour))
+
+	require.NoError(t, h.AuthorizeInfo(c))
+
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Equal(t, "login_required", responseMap(t, rec)["error"])
+}
+
+func TestOAuthGrants_AuthorizeInfo_FreshLoginShowsRequest(t *testing.T) {
+	store := useOAuthGrantsCookieStore(t)
+	h, svc := setupOAuthGrantsTest(t)
+	h.RequireFreshOAuthLogin()
+	svc.EXPECT().ValidateAuthorize(mock.Anything, oauthParams).Return(&services.AuthorizeRequest{
+		ClientID: "client-123", ClientName: "Hermes", RedirectURI: oauthParams.RedirectURI,
+		Scope: "cards:read", Scopes: []string{"cards:read"},
+	}, nil)
+	c, rec := createTestContext(http.MethodGet, "/api/v1/oauth/authorize/info?"+oauthAuthorizeQuery, "")
+	c.Set("current_user", boundOAuthTestUser())
+	withOAuthLoginAt(t, store, c, time.Now().Add(-time.Minute))
+
+	require.NoError(t, h.AuthorizeInfo(c))
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
+func TestOAuthGrants_Decision_StaleLoginRequiresLogin(t *testing.T) {
+	store := useOAuthGrantsCookieStore(t)
+	h, _ := setupOAuthGrantsTest(t)
+	h.RequireFreshOAuthLogin()
+	c, rec := createTestContext(http.MethodPost, "/api/v1/oauth/authorize/decision", decisionBody(t, true, "read"))
+	c.Set("current_user", boundOAuthTestUser())
+	withOAuthLoginAt(t, store, c, time.Now().Add(-services.OAuthConsentMaxLoginAge-time.Second))
+
+	require.NoError(t, h.Decision(c))
+
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Equal(t, "login_required", responseMap(t, rec)["error"])
+	assert.NotContains(t, rec.Body.String(), "redirect_to")
+}

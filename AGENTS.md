@@ -168,6 +168,7 @@ internal/services/                    # Business Logic (30 files)
   ├── card_usecases.go               # Card use cases shared by REST and MCP
   ├── card_errors.go                 # Typed card errors
   ├── oauth_service.go               # OAuth authorization server
+  ├── oauth_upstream.go              # Check at the OIDC provider that a user is still active
   ├── voucher_service.go             # Voucher business logic
   ├── voucher_usecases.go            # Voucher use cases for MCP
   ├── gift_card_service.go           # Gift Card business logic
@@ -218,6 +219,7 @@ internal/repository/                  # Data Access (34 files, interface + impl 
   ├── merchant_repository_impl.go    # Merchant queries
   ├── notification_repository.go     # Notification interface + impl
   ├── oauth_repository.go            # OAuth clients, codes, grants
+  ├── oauth_upstream_repository.go   # Provider refresh token per user
   ├── mcp_tool_call_repository.go    # MCP tool call rate limit
   ├── session_repository.go          # Session CRUD + bulk revocation
   ├── email_token_repository.go      # Email token interface + impl
@@ -388,7 +390,8 @@ Handlers → Services (Interfaces) → Repositories (Interfaces) → GORM Models
 
 **Core Tables (initSchema):**
 
-1. `users` - Users with Auth + `password_changed_at` + `oauth_subject`/`oauth_issuer` (unique together)
+1. `users` - Users with Auth + `password_changed_at` + `oauth_subject`/`oauth_issuer` (unique together) +
+   `oauth_refresh_token_enc`/`oauth_checked_at` (provider check, not in `models.User`)
 2. `merchants` - Merchants (central for all types)
 3. `cards` + `card_shares` - Customer Cards + Sharing
 4. `vouchers` + `voucher_shares` - Vouchers + Sharing (read-only)
@@ -1584,8 +1587,32 @@ user's cards, vouchers and gift cards over the Model Context Protocol (Streamabl
   concurrently get the grant revoked, so each agent process needs its own client registration or must serialize
   its refreshes
 - No consent while an admin impersonates a user
+- An account managed by the OIDC provider (`oauth_subject` set, or `auth_provider` `oauth`) consents only within
+  10 min of an OAuth login (`OAuthConsentMaxLoginAge`): `/oauth/authorize` redirects to `/auth/oauth/login?next=…`,
+  the info and decision APIs answer `401 login_required`, and the consent page restarts at `/oauth/authorize`. Local
+  accounts consent as before
 - The consent decision is bound to the account the consent page showed; after a login switch in another tab
   the page asks again (`409 account_changed`)
+
+**Provider check** (with an OIDC provider configured): savvy asks the provider whether a user it manages
+(`oauth_subject` set, or `auth_provider` `oauth`) is still active, so disabling the user there ends the access of
+their agents.
+
+- With `ENABLE_MCP` the login requests `offline_access` and stores the provider's refresh token in
+  `users.oauth_refresh_token_enc`, AES-256-GCM with a key derived from `SESSION_SECRET` by HKDF-SHA256; the login
+  also sets `users.oauth_checked_at`. A token response whose `scope` lacks `offline_access` stores no token
+- A provider that is unreachable at startup is discovered at the first check instead (`oauth.LazyRefresher`)
+- A refresh at `/oauth/token` redeems that token at the provider when the last confirmation is older than
+  24 h (`OAuthUpstreamCheckInterval`), 5 s timeout. A conditional UPDATE on `oauth_checked_at` lets only one
+  request ask; the rotated token is stored unless a login stored a newer one meanwhile
+- `invalid_grant` from the provider, or no usable token (never stored, or sealed with another `SESSION_SECRET`):
+  all grants of the user are revoked, a rejected token is dropped, and the refresh gets `invalid_grant`. Browser
+  sessions stay
+- Fails open: on a network error, a 5xx or any other provider answer the refresh goes on, and the next refresh asks
+  again
+- A disabled user's agents lose access at most about 25 h after the change (24 h check interval plus 1 h access
+  token). The provider has to grant savvy `offline_access`, or every grant of an OAuth user is revoked at its first
+  check; rotating `SESSION_SECRET` revokes them too
 
 **Endpoints**:
 
@@ -1627,7 +1654,8 @@ balance in the app. Transactions only record spending, so a top-up adds no trans
 - Auth rate limit on register, authorize, token and consent decision; register also 10 per hour and IP
   (burst 3, `RATE_LIMIT_OAUTH_REGISTER_RATE`/`_BURST`)
 
-**Revocation**: password change or reset, account deletion, "Disconnect" under Connected clients on `/security`.
+**Revocation**: password change or reset, account deletion, "Disconnect" under Connected clients on `/security`,
+rejection by the OIDC provider (see "Provider check").
 An hourly job removes expired codes, dead grants and old tool calls. It also removes clients without grant or code:
 24 hours after registration if they never had a grant, 90 days after their last grant is gone otherwise, so a
 disconnected agent can reconnect with its `client_id`.
@@ -1637,8 +1665,10 @@ disconnected agent can reconnect with its `client_id`.
 - MCP: [internal/mcp/server.go](internal/mcp/server.go), [internal/mcp/tools.go](internal/mcp/tools.go) (cards and
   shared helpers), [internal/mcp/vouchers.go](internal/mcp/vouchers.go),
   [internal/mcp/gift_cards.go](internal/mcp/gift_cards.go)
-- Service: [internal/services/oauth_service.go](internal/services/oauth_service.go)
+- Services: [internal/services/oauth_service.go](internal/services/oauth_service.go),
+  [internal/services/oauth_upstream.go](internal/services/oauth_upstream.go)
 - Repositories: [internal/repository/oauth_repository.go](internal/repository/oauth_repository.go),
+  [internal/repository/oauth_upstream_repository.go](internal/repository/oauth_upstream_repository.go),
   [internal/repository/mcp_tool_call_repository.go](internal/repository/mcp_tool_call_repository.go)
 - Handlers: [internal/handlers/oauth_server.go](internal/handlers/oauth_server.go),
   [internal/handlers/api/oauth_grants.go](internal/handlers/api/oauth_grants.go)

@@ -274,14 +274,21 @@ Connect an AI agent (for example Hermes, or any other MCP client) to your loyalt
 gift cards. Off by default.
 
 1. Set `ENABLE_MCP=true` and `FRONTEND_URL` to the public URL of your instance, then restart savvy.
-   If `OAUTH_SUCCESS_URL` is set, it takes precedence over `FRONTEND_URL`.
+   If `OAUTH_SUCCESS_URL` is set, it takes precedence over `FRONTEND_URL`. With OAuth login, the identity
+   provider must grant savvy the `offline_access` scope (see below).
 2. Point the MCP client at `<FRONTEND_URL>/mcp`. The client needs Streamable HTTP and OAuth with dynamic
    client registration and PKCE, with an `https` or loopback redirect URI.
-3. The client opens your browser. Log in to savvy, choose **Read only** («Nur lesen») or **Read and edit**
+3. The client opens your browser. Log in to savvy (with OAuth login, at the identity provider, unless you
+   signed in there within the last 10 minutes), choose **Read only** («Nur lesen») or **Read and edit**
    («Lesen und bearbeiten») and allow the access. **Read and edit** is offered only if the client asks for
    write access or names no scope.
 4. To disconnect a client, open **Security** (`/security`) and use **Disconnect** under **Connected clients**.
    Changing or resetting your password disconnects all clients.
+
+With OAuth login, savvy keeps the identity provider's refresh token and asks the provider once a day whether
+the user is still active. Disabling or deleting a user there disconnects their clients within about 25 hours.
+Without `offline_access` savvy keeps no provider token, and the clients of OAuth users are disconnected at
+their first token refresh.
 
 An agent can list and view your own and shared cards, vouchers and gift cards and, with **Read and edit**,
 create and change them and add balance to a gift card. It cannot delete or share anything, and it never

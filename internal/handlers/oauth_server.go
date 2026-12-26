@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/labstack/echo/v5"
 
 	"savvy/internal/logsafe"
+	"savvy/internal/middleware"
 	"savvy/internal/models"
 	"savvy/internal/services"
 )
@@ -20,12 +22,20 @@ import (
 // and the token endpoint. The consent decision itself is a session API
 // endpoint (api.OAuthGrantsHandler).
 type OAuthServerHandler struct {
-	oauthService services.OAuthServiceInterface
+	oauthService      services.OAuthServiceInterface
+	requireFreshLogin bool
 }
 
 // NewOAuthServerHandler creates the OAuth authorization server handler.
 func NewOAuthServerHandler(oauthService services.OAuthServiceInterface) *OAuthServerHandler {
 	return &OAuthServerHandler{oauthService: oauthService}
+}
+
+// RequireFreshOAuthLogin makes the authorization endpoint send an account
+// bound to the OIDC provider through the provider's login first, unless its
+// OAuth login is at most services.OAuthConsentMaxLoginAge old.
+func (h *OAuthServerHandler) RequireFreshOAuthLogin() {
+	h.requireFreshLogin = true
 }
 
 // oauthErrorResponse is the error body of the token and registration endpoints
@@ -125,8 +135,10 @@ func (h *OAuthServerHandler) Register(c *echo.Context) error {
 }
 
 // Authorize is the authorization endpoint. Without a session it sends the user
-// to the login page and back here afterwards. A valid request continues on the
-// SPA consent page /connect with the same query.
+// to the login page and back here afterwards; with RequireFreshOAuthLogin, an
+// account bound to the OIDC provider without a recent OAuth login goes through
+// the provider's login. A valid request continues on the SPA consent page
+// /connect with the same query.
 //
 // An invalid request is never redirected to the client, not even with a
 // verified redirect_uri: registration is open, so anyone can register a
@@ -135,7 +147,8 @@ func (h *OAuthServerHandler) Register(c *echo.Context) error {
 // acted, sends the browser to the client.
 // GET /oauth/authorize
 func (h *OAuthServerHandler) Authorize(c *echo.Context) error {
-	if user, ok := c.Get("current_user").(*models.User); !ok || user == nil {
+	user, ok := c.Get("current_user").(*models.User)
+	if !ok || user == nil {
 		return c.Redirect(http.StatusFound, "/login?next="+url.QueryEscape(c.Request().URL.RequestURI()))
 	}
 
@@ -161,6 +174,10 @@ func (h *OAuthServerHandler) Authorize(c *echo.Context) error {
 			return c.String(http.StatusInternalServerError, "Internal server error")
 		}
 		return c.String(http.StatusBadRequest, "Invalid authorization request: "+aerr.Description)
+	}
+
+	if h.requireFreshLogin && middleware.ConsentNeedsOAuthLogin(c, user, time.Now(), services.OAuthConsentMaxLoginAge) {
+		return c.Redirect(http.StatusFound, "/auth/oauth/login?next="+url.QueryEscape(c.Request().URL.RequestURI()))
 	}
 
 	return c.Redirect(http.StatusFound, "/connect?"+c.Request().URL.RawQuery)

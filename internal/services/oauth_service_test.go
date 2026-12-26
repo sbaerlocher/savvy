@@ -832,3 +832,121 @@ func TestOAuthService_RevokeAllAndCleanup(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(3), n)
 }
+
+// --- Refresh with upstream check ---
+
+type fakeUpstreamVerifier struct {
+	calls  []uuid.UUID
+	active bool
+	err    error
+}
+
+func (v *fakeUpstreamVerifier) Verify(_ context.Context, userID uuid.UUID) (bool, error) {
+	v.calls = append(v.calls, userID)
+	return v.active, v.err
+}
+
+func newUpstreamOAuthFixture(t *testing.T, v *fakeUpstreamVerifier) *oauthFixture {
+	t.Helper()
+	f := newOAuthFixture(t)
+	f.svc = services.NewOAuthService(f.repo, f.users, testIssuer, services.WithUpstreamCheck(v))
+	services.SetOAuthClock(f.svc, func() time.Time { return f.now })
+	return f
+}
+
+func (f *oauthFixture) expectOAuthUser(id uuid.UUID) {
+	subject := "authentik-sub"
+	f.users.On("GetByID", mock.Anything, id).Return(&models.User{ID: id, OAuthSubject: &subject}, nil).Once()
+}
+
+func TestOAuthService_Refresh_UpstreamRejectionRevokesAllGrants(t *testing.T) {
+	v := &fakeUpstreamVerifier{active: false}
+	f := newUpstreamOAuthFixture(t, v)
+	f.expectClient()
+	g := f.grant("cards:read")
+	f.repo.On("GetGrantByRefreshHash", mock.Anything, sha256Hex("old-refresh")).Return(g, nil).Once()
+	f.expectOAuthUser(g.UserID)
+	f.repo.On("RevokeAllForUser", mock.Anything, g.UserID, f.now).Return(nil).Once()
+
+	_, err := f.svc.Refresh(context.Background(), f.client.ClientID, "old-refresh", "")
+
+	assert.Equal(t, services.OAuthErrInvalidGrant, oauthCode(t, err))
+	assert.Equal(t, []uuid.UUID{g.UserID}, v.calls)
+	f.repo.AssertNotCalled(t, "RotateGrant", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestOAuthService_Refresh_UpstreamActiveRotates(t *testing.T) {
+	v := &fakeUpstreamVerifier{active: true}
+	f := newUpstreamOAuthFixture(t, v)
+	f.expectClient()
+	g := f.grant("cards:read")
+	f.repo.On("GetGrantByRefreshHash", mock.Anything, sha256Hex("old-refresh")).Return(g, nil).Once()
+	f.expectOAuthUser(g.UserID)
+	f.repo.On("RotateGrant", mock.Anything, g.ID, sha256Hex("old-refresh"),
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(true, nil).Once()
+
+	_, err := f.svc.Refresh(context.Background(), f.client.ClientID, "old-refresh", "")
+
+	require.NoError(t, err)
+	assert.Len(t, v.calls, 1)
+}
+
+func TestOAuthService_Refresh_UpstreamErrorIsInternal(t *testing.T) {
+	v := &fakeUpstreamVerifier{err: errors.New("connection reset")}
+	f := newUpstreamOAuthFixture(t, v)
+	f.expectClient()
+	g := f.grant("cards:read")
+	f.repo.On("GetGrantByRefreshHash", mock.Anything, sha256Hex("old-refresh")).Return(g, nil).Once()
+	f.expectOAuthUser(g.UserID)
+
+	_, err := f.svc.Refresh(context.Background(), f.client.ClientID, "old-refresh", "")
+
+	require.Error(t, err)
+	var oe *services.OAuthError
+	assert.False(t, errors.As(err, &oe), "database errors map to 500")
+}
+
+func TestOAuthService_Refresh_LocalUserSkipsUpstream(t *testing.T) {
+	v := &fakeUpstreamVerifier{active: false}
+	f := newUpstreamOAuthFixture(t, v)
+	f.expectClient()
+	g := f.grant("cards:read")
+	f.repo.On("GetGrantByRefreshHash", mock.Anything, sha256Hex("old-refresh")).Return(g, nil).Once()
+	f.expectUser(g.UserID, nil)
+	f.repo.On("RotateGrant", mock.Anything, g.ID, sha256Hex("old-refresh"),
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(true, nil).Once()
+
+	_, err := f.svc.Refresh(context.Background(), f.client.ClientID, "old-refresh", "")
+
+	require.NoError(t, err)
+	assert.Empty(t, v.calls, "an account without provider binding is not checked")
+}
+
+func TestOAuthService_Refresh_UnboundOAuthUserIsChecked(t *testing.T) {
+	v := &fakeUpstreamVerifier{active: false}
+	f := newUpstreamOAuthFixture(t, v)
+	f.expectClient()
+	g := f.grant("cards:read")
+	f.repo.On("GetGrantByRefreshHash", mock.Anything, sha256Hex("old-refresh")).Return(g, nil).Once()
+	f.users.On("GetByID", mock.Anything, g.UserID).Return(&models.User{ID: g.UserID, AuthProvider: "oauth"}, nil).Once()
+	f.repo.On("RevokeAllForUser", mock.Anything, g.UserID, f.now).Return(nil).Once()
+
+	_, err := f.svc.Refresh(context.Background(), f.client.ClientID, "old-refresh", "")
+
+	assert.Equal(t, services.OAuthErrInvalidGrant, oauthCode(t, err))
+	assert.Equal(t, []uuid.UUID{g.UserID}, v.calls, "an OAuth account without subject is checked too")
+}
+
+func TestOAuthService_Refresh_WithoutUpstreamCheckOAuthUserRotates(t *testing.T) {
+	f := newOAuthFixture(t)
+	f.expectClient()
+	g := f.grant("cards:read")
+	f.repo.On("GetGrantByRefreshHash", mock.Anything, sha256Hex("old-refresh")).Return(g, nil).Once()
+	f.expectOAuthUser(g.UserID)
+	f.repo.On("RotateGrant", mock.Anything, g.ID, sha256Hex("old-refresh"),
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(true, nil).Once()
+
+	_, err := f.svc.Refresh(context.Background(), f.client.ClientID, "old-refresh", "")
+
+	require.NoError(t, err)
+}
