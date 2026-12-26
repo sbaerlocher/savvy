@@ -7,9 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-26
+
+### Upgrading from 1.10.x
+
+- **Connect AI agents again** to give them access to vouchers and gift cards.
+  Existing connections keep working, but for cards only. Disconnect the client
+  on `/security` and connect it again. There are no new migrations.
+
 ### Added
 
-- **Vouchers and gift cards for AI agents** - MCP clients can list, view, create
+- **Vouchers and gift cards for AI agents (#612)** - MCP clients can list, view, create
   and change vouchers and gift cards, and add balance to a gift card. Codes,
   card numbers, PINs, notes and voucher descriptions are never returned, and
   nothing can be deleted or shared. Creating and adding balance are limited to
@@ -18,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so clients that are already connected keep access to cards only until they
   are connected again. The consent page and the list of connected clients name
   the resources a client can reach.
+
+### Fixed
+
+- **Voucher status in servers with a local timezone (#612)** - The status reads
+  the saved dates in UTC, so a voucher no longer stays valid a day too long when
+  the server process runs in a timezone ahead of UTC.
 
 ## [1.10.0] - 2026-12-26
 
@@ -1172,7 +1186,8 @@ Check these points before the new version serves traffic:
 - Service Worker path and registration issues resolved
 - PWA update banner i18n translations corrected
 
-[Unreleased]: https://github.com/sbaerlocher/savvy/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/sbaerlocher/savvy/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/sbaerlocher/savvy/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/sbaerlocher/savvy/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/sbaerlocher/savvy/compare/v1.8.1...v1.9.0
 [1.8.1]: https://github.com/sbaerlocher/savvy/compare/v1.8.0...v1.8.1
