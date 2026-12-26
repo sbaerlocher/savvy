@@ -39,6 +39,22 @@ func (v *Voucher) GetColor() string {
 	return "#10B981"
 }
 
+// StatusAt returns "expired", "inactive" (not valid yet) or "valid" for the day
+// of now in now's timezone. Only dates are compared, not timestamps.
+func (v *Voucher) StatusAt(now time.Time) string {
+	day := func(t time.Time) time.Time {
+		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, now.Location())
+	}
+	switch today := day(now); {
+	case today.After(day(v.ValidUntil)):
+		return "expired"
+	case today.Before(day(v.ValidFrom)):
+		return "inactive"
+	default:
+		return "valid"
+	}
+}
+
 // VoucherShare represents a shared voucher (read-only)
 type VoucherShare struct {
 	ID             uuid.UUID      `gorm:"type:uuid;primaryKey;default:gen_random_uuid()" json:"id"`

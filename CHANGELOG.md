@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Vouchers and gift cards for AI agents** - MCP clients can list, view, create
+  and change vouchers and gift cards, and add balance to a gift card. Codes,
+  card numbers, PINs, notes and voucher descriptions are never returned, and
+  nothing can be deleted or shared. Creating and adding balance are limited to
+  10 attempts per hour and tool. The access uses new OAuth scopes
+  (`vouchers:read`, `vouchers:write`, `gift_cards:read`, `gift_cards:write`),
+  so clients that are already connected keep access to cards only until they
+  are connected again. The consent page and the list of connected clients name
+  the resources a client can reach.
+
 ## [1.10.0] - 2026-12-26
 
 ### Upgrading from 1.9.x

@@ -299,16 +299,20 @@ func TestOAuthService_ValidateAuthorize_RedirectSafeErrors(t *testing.T) {
 }
 
 func TestOAuthService_ValidateAuthorize_Scopes(t *testing.T) {
+	all := "cards:read cards:write vouchers:read vouchers:write gift_cards:read gift_cards:write"
 	cases := map[string]string{
-		"":                            "cards:read cards:write",
-		"cards:read":                  "cards:read",
-		"cards:write":                 "cards:read cards:write",
-		"cards:read cards:write":      "cards:read cards:write",
-		"cards:read offline_access":   "cards:read",
-		"offline_access":              "cards:read cards:write",
-		"admin openid":                "cards:read cards:write",
-		"cards:read  admin":           "cards:read",
-		"offline_access cards:write ": "cards:read cards:write",
+		"":                             all,
+		"offline_access":               all,
+		"admin openid":                 all,
+		"cards:read":                   "cards:read",
+		"cards:write":                  "cards:read cards:write",
+		"cards:read cards:write":       "cards:read cards:write",
+		"cards:read offline_access":    "cards:read",
+		"cards:read  admin":            "cards:read",
+		"offline_access cards:write ":  "cards:read cards:write",
+		"vouchers:read":                "vouchers:read",
+		"gift_cards:write cards:read":  "cards:read gift_cards:read gift_cards:write",
+		"vouchers:write gift_cards:rd": "vouchers:read vouchers:write",
 	}
 	for raw, want := range cases {
 		t.Run(raw, func(t *testing.T) {
@@ -364,10 +368,11 @@ func TestOAuthService_IssueCode_WriteGrantIsCanonical(t *testing.T) {
 
 func TestOAuthService_IssueCode_RejectsWiderOrEmptyGrant(t *testing.T) {
 	cases := map[string]struct{ requested, granted string }{
-		"write when only read requested": {"cards:read", "cards:write"},
-		"read+write when read requested": {"cards:read offline_access", "cards:read cards:write"},
-		"no known scope granted":         {"", "offline_access"},
-		"empty grant":                    {"", ""},
+		"write when only read requested":  {"cards:read", "cards:write"},
+		"resource that was not requested": {"cards:read cards:write", "cards:read vouchers:read"},
+		"read+write when read requested":  {"cards:read offline_access", "cards:read cards:write"},
+		"no known scope granted":          {"", "offline_access"},
+		"empty grant":                     {"", ""},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -642,6 +647,7 @@ func TestOAuthService_Refresh_Rejections(t *testing.T) {
 		"other client":    {mutate: func(_ *oauthFixture, g *models.OAuthGrant) { g.OAuthClientID = uuid.New() }, code: services.OAuthErrInvalidGrant},
 		"widen scope":     {scope: "cards:write", code: services.OAuthErrInvalidScope},
 		"widen with read": {scope: "cards:read cards:write", code: services.OAuthErrInvalidScope},
+		"widen resource":  {scope: "cards:read gift_cards:read", code: services.OAuthErrInvalidScope},
 		"password change": {passwordAfter: true, code: services.OAuthErrInvalidGrant},
 	}
 	for name, tc := range cases {

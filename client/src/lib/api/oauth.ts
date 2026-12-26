@@ -19,6 +19,19 @@ export interface AuthorizeInfo {
 	account_email: string;
 }
 
+/** Translation keys of the resources a client can reach with these scopes. */
+export function scopeResourceKeys(scopes: string[]): string[] {
+	const keys: Record<string, string> = {
+		cards: 'nav.cards',
+		vouchers: 'nav.vouchers',
+		gift_cards: 'nav.giftCards'
+	};
+	const resources = new Set(scopes.map((scope) => scope.split(':')[0]));
+	return Object.keys(keys)
+		.filter((resource) => resources.has(resource))
+		.map((resource) => keys[resource]);
+}
+
 const AUTHORIZE_PARAMS = [
 	'response_type',
 	'client_id',
@@ -53,6 +66,7 @@ export interface OAuthGrant {
 	id: string;
 	client_name: string;
 	access: OAuthAccess;
+	scopes: string[];
 	created_at: string;
 	last_used_at: string | null;
 }

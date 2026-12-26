@@ -270,7 +270,8 @@ opt-in per instance. See [Feature Toggles in AGENTS.md](AGENTS.md) and
 
 ### AI Agent Access (MCP)
 
-Connect an AI agent (for example Hermes, or any other MCP client) to your loyalty cards. Off by default.
+Connect an AI agent (for example Hermes, or any other MCP client) to your loyalty cards, vouchers and
+gift cards. Off by default.
 
 1. Set `ENABLE_MCP=true` and `FRONTEND_URL` to the public URL of your instance, then restart savvy.
    If `OAUTH_SUCCESS_URL` is set, it takes precedence over `FRONTEND_URL`.
@@ -282,9 +283,13 @@ Connect an AI agent (for example Hermes, or any other MCP client) to your loyalt
 4. To disconnect a client, open **Security** (`/security`) and use **Disconnect** under **Connected clients**.
    Changing or resetting your password disconnects all clients.
 
-An agent can list and view your own and shared cards and, with **Read and edit**, create and change them.
-It cannot delete or share cards, and it never receives card numbers or notes. A card number the agent
-enters for a new card is stored but not returned.
+An agent can list and view your own and shared cards, vouchers and gift cards and, with **Read and edit**,
+create and change them and add balance to a gift card. It cannot delete or share anything, and it never
+receives card numbers, voucher codes, PINs, notes or voucher descriptions. A number or code the agent enters
+for a new entry is stored but not returned.
+
+A client connected before savvy offered vouchers and gift cards keeps its access to cards only. Disconnect and
+connect it again to extend the access.
 
 With the bundled Helm chart, set `config.enableMCP: true`. The chart can only pass the public URL together with
 OAuth, see the [chart README](deploy/helm/README.md).

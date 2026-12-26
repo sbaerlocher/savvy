@@ -108,8 +108,12 @@ func mcpServerWithLimits(t *testing.T, enableCards bool, container *services.Con
 
 	e := echo.New()
 	RegisterRoutes(&RouteConfig{
-		Echo:             e,
-		Config:           &config.Config{Environment: "production", EnableMCP: true, EnableCards: enableCards},
+		Echo: e,
+		// Vouchers and gift cards are on when the test provides their service.
+		Config: &config.Config{
+			Environment: "production", EnableMCP: true, EnableCards: enableCards,
+			EnableVouchers: container.VoucherService != nil, EnableGiftCards: container.GiftCardService != nil,
+		},
 		ServiceContainer: container,
 		RateLimiters:     limits,
 		MCPToolCalls:     services.NewMCPToolCallService(toolCalls),
@@ -632,7 +636,7 @@ func TestMCP_CreateCardRateLimit(t *testing.T) {
 	res := callTool(t, session, "create_card", map[string]any{"merchant_name": "Shop", "card_number": "eleven"})
 	assert.True(t, res.IsError)
 	assert.Equal(t, msgRateLimited, resultText(t, res))
-	assert.Equal(t, mcp.CreateCardLimit, createCardLimit)
+	assert.Equal(t, mcp.LimitedCalls, createCardLimit)
 }
 
 func TestMCP_CreateCardCountsFailedCallsAndFailsClosed(t *testing.T) {

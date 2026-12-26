@@ -25,6 +25,10 @@ type VoucherRepository interface {
 	// Update updates a voucher
 	Update(ctx context.Context, voucher *models.Voucher) error
 
+	// UpdateFields writes only the given columns of a voucher, so a concurrent
+	// change to another column is kept.
+	UpdateFields(ctx context.Context, voucher *models.Voucher, columns ...string) error
+
 	// Delete soft-deletes a voucher
 	Delete(ctx context.Context, id uuid.UUID) error
 

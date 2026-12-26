@@ -3,6 +3,7 @@
 	import {
 		oauthApi,
 		oauthGrantsRevoked,
+		scopeResourceKeys,
 		type OAuthGrant
 	} from '#lib/api/oauth.js';
 	import { t } from '#lib/stores/i18n.js';
@@ -95,6 +96,11 @@
 								{grant.client_name}
 							</span>
 							<span class="tag">{$t(`connect.${grant.access}.label`)}</span>
+						</div>
+						<div class="mt-0.5 text-body-sm text-text-muted">
+							{scopeResourceKeys(grant.scopes)
+								.map((key) => $t(key))
+								.join(', ')}
 						</div>
 						<div class="mt-0.5 font-mono text-mono-sm text-text-muted">
 							{$t('settings.connectedClients.connectedAt')}:

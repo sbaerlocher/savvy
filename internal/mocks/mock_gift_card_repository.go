@@ -681,6 +681,79 @@ func (_m *MockGiftCardRepository) GetExpiringGiftCards(ctx context.Context, with
 	return r0, r1
 }
 
+// UpdateFields provides a mock function with given fields: ctx, giftCard, columns
+func (_m *MockGiftCardRepository) UpdateFields(ctx context.Context, giftCard *models.GiftCard, columns ...string) error {
+	_va := make([]interface{}, len(columns))
+	for _i := range columns {
+		_va[_i] = columns[_i]
+	}
+	var _ca []interface{}
+	_ca = append(_ca, ctx, giftCard)
+	_ca = append(_ca, _va...)
+	ret := _m.Called(_ca...)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateFields")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, *models.GiftCard, ...string) error); ok {
+		r0 = rf(ctx, giftCard, columns...)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockGiftCardRepository_UpdateFields_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateFields'
+type MockGiftCardRepository_UpdateFields_Call struct {
+	*mock.Call
+}
+
+// UpdateFields is a helper method to define mock.On call
+//   - ctx context.Context
+//   - giftCard *models.GiftCard
+//   - columns ...string
+func (_e *MockGiftCardRepository_Expecter) UpdateFields(ctx interface{}, giftCard interface{}, columns ...interface{}) *MockGiftCardRepository_UpdateFields_Call {
+	return &MockGiftCardRepository_UpdateFields_Call{Call: _e.mock.On("UpdateFields",
+		append([]interface{}{ctx, giftCard}, columns...)...)}
+}
+
+func (_c *MockGiftCardRepository_UpdateFields_Call) Run(run func(ctx context.Context, giftCard *models.GiftCard, columns ...string)) *MockGiftCardRepository_UpdateFields_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		variadicArgs := make([]string, len(args)-2)
+		for i, a := range args[2:] {
+			if a != nil {
+				variadicArgs[i] = a.(string)
+			}
+		}
+		run(args[0].(context.Context), args[1].(*models.GiftCard), variadicArgs...)
+	})
+	return _c
+}
+
+func (_c *MockGiftCardRepository_UpdateFields_Call) Return(_a0 error) *MockGiftCardRepository_UpdateFields_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockGiftCardRepository_UpdateFields_Call) RunAndReturn(run func(context.Context, *models.GiftCard, ...string) error) *MockGiftCardRepository_UpdateFields_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// AddBalance provides a mock function with given fields: ctx, id, amount, maxBalance
+func (_m *MockGiftCardRepository) AddBalance(ctx context.Context, id uuid.UUID, amount float64, maxBalance float64) (bool, error) {
+	ret := _m.Called(ctx, id, amount, maxBalance)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AddBalance")
+	}
+
+	return ret.Bool(0), ret.Error(1)
+}
+
 // NewMockGiftCardRepository creates a new instance of MockGiftCardRepository. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockGiftCardRepository(t interface {

@@ -68,8 +68,8 @@ func NewContainer(db *gorm.DB, emailService email.ServiceInterface) *Container {
 		cardShareRepo, voucherShareRepo, giftCardShareRepo,
 	)
 	cardService := NewCardService(cardRepo, merchantService, authzService)
-	voucherService := NewVoucherService(voucherRepo)
-	giftCardService := NewGiftCardService(giftCardRepo)
+	voucherService := NewVoucherService(voucherRepo, merchantService, authzService)
+	giftCardService := NewGiftCardService(giftCardRepo, merchantService, authzService)
 
 	// Initialize services
 	return &Container{

@@ -319,3 +319,24 @@ func TestVoucherRepository_FindDeletedByCode(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, active2)
 }
+
+// UpdateFields keeps a column changed by someone else since the voucher was read.
+func TestVoucherRepository_UpdateFields_KeepsOtherColumns(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewVoucherRepository(db)
+	userID := createTestUser(t, db)
+	voucher := &models.Voucher{
+		UserID: &userID, Code: "FIELDS_" + uuid.New().String()[:8], Type: "percentage", Value: 10,
+		ValidFrom: time.Now(), ValidUntil: time.Now().AddDate(0, 1, 0), UsageLimitType: "single_use", Description: "old",
+	}
+	require.NoError(t, db.Create(voucher).Error)
+	require.NoError(t, db.Model(&models.Voucher{}).Where("id = ?", voucher.ID).Update("description", "edited elsewhere").Error)
+
+	voucher.Value = 20 // voucher still holds the stale description "old"
+	require.NoError(t, repo.UpdateFields(context.Background(), voucher, "value"))
+
+	var found models.Voucher
+	require.NoError(t, db.First(&found, "id = ?", voucher.ID).Error)
+	assert.InDelta(t, 20, found.Value, 0.001)
+	assert.Equal(t, "edited elsewhere", found.Description)
+}

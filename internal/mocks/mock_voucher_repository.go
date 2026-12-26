@@ -500,6 +500,68 @@ func (_m *MockVoucherRepository) GetVouchersStartingTomorrow(ctx context.Context
 	return r0, r1
 }
 
+// UpdateFields provides a mock function with given fields: ctx, voucher, columns
+func (_m *MockVoucherRepository) UpdateFields(ctx context.Context, voucher *models.Voucher, columns ...string) error {
+	_va := make([]interface{}, len(columns))
+	for _i := range columns {
+		_va[_i] = columns[_i]
+	}
+	var _ca []interface{}
+	_ca = append(_ca, ctx, voucher)
+	_ca = append(_ca, _va...)
+	ret := _m.Called(_ca...)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateFields")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(context.Context, *models.Voucher, ...string) error); ok {
+		r0 = rf(ctx, voucher, columns...)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
+// MockVoucherRepository_UpdateFields_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateFields'
+type MockVoucherRepository_UpdateFields_Call struct {
+	*mock.Call
+}
+
+// UpdateFields is a helper method to define mock.On call
+//   - ctx context.Context
+//   - voucher *models.Voucher
+//   - columns ...string
+func (_e *MockVoucherRepository_Expecter) UpdateFields(ctx interface{}, voucher interface{}, columns ...interface{}) *MockVoucherRepository_UpdateFields_Call {
+	return &MockVoucherRepository_UpdateFields_Call{Call: _e.mock.On("UpdateFields",
+		append([]interface{}{ctx, voucher}, columns...)...)}
+}
+
+func (_c *MockVoucherRepository_UpdateFields_Call) Run(run func(ctx context.Context, voucher *models.Voucher, columns ...string)) *MockVoucherRepository_UpdateFields_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		variadicArgs := make([]string, len(args)-2)
+		for i, a := range args[2:] {
+			if a != nil {
+				variadicArgs[i] = a.(string)
+			}
+		}
+		run(args[0].(context.Context), args[1].(*models.Voucher), variadicArgs...)
+	})
+	return _c
+}
+
+func (_c *MockVoucherRepository_UpdateFields_Call) Return(_a0 error) *MockVoucherRepository_UpdateFields_Call {
+	_c.Call.Return(_a0)
+	return _c
+}
+
+func (_c *MockVoucherRepository_UpdateFields_Call) RunAndReturn(run func(context.Context, *models.Voucher, ...string) error) *MockVoucherRepository_UpdateFields_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // NewMockVoucherRepository creates a new instance of MockVoucherRepository. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockVoucherRepository(t interface {

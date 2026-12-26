@@ -893,18 +893,20 @@ export const fr: TranslationKeys = {
 	},
 	connect: {
 		title: 'Connecter une application',
-		request: '{client} souhaite accéder à tes cartes de fidélité.',
+		request: '{client} souhaite accéder à tes données dans savvy.',
+		resources: 'Étendue : {resources}',
 		redirect: 'Après ta décision, tu seras redirigé vers {host}.',
 		account: 'Connecté en tant que {email}.',
 		access: 'Accès',
 		read: {
 			label: 'Lecture seule',
 			description:
-				'Consulter tes cartes de fidélité et celles partagées avec toi, sans les numéros ni les notes.'
+				'Consulter tes éléments et ceux partagés avec toi, sans les numéros, codes, PIN ni notes.'
 		},
 		write: {
 			label: 'Lecture et modification',
-			description: 'Créer et modifier aussi des cartes de fidélité.'
+			description:
+				'Créer et modifier aussi des éléments, et ajouter du solde aux cartes-cadeaux.'
 		},
 		approve: 'Autoriser',
 		deny: 'Refuser',

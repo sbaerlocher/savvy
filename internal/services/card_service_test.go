@@ -831,6 +831,14 @@ func (f *fakeAuthz) CheckCardAccess(context.Context, uuid.UUID, uuid.UUID) (*Res
 	return f.perms, f.err
 }
 
+func (f *fakeAuthz) CheckVoucherAccess(context.Context, uuid.UUID, uuid.UUID) (*ResourcePermissions, error) {
+	return f.perms, f.err
+}
+
+func (f *fakeAuthz) CheckGiftCardAccess(context.Context, uuid.UUID, uuid.UUID) (*ResourcePermissions, error) {
+	return f.perms, f.err
+}
+
 type cardUseCase struct {
 	repo      *MockCardRepository
 	merchants *fakeMerchants

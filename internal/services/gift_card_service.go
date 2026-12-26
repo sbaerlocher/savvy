@@ -32,16 +32,24 @@ type GiftCardServiceInterface interface {
 	CheckDuplicate(ctx context.Context, cardNumber string, userID uuid.UUID, excludeID *uuid.UUID) (*models.GiftCard, error)
 	FindDeletedDuplicate(ctx context.Context, cardNumber string, userID uuid.UUID) (*models.GiftCard, error)
 	RestoreGiftCard(ctx context.Context, id uuid.UUID, userID uuid.UUID) (*models.GiftCard, error)
+
+	// Use cases with authorization and validation; see gift_card_usecases.go.
+	GetForUser(ctx context.Context, userID, giftCardID uuid.UUID) (*models.GiftCard, *ResourcePermissions, error)
+	CreateForUser(ctx context.Context, userID uuid.UUID, in GiftCardCreateInput) (*models.GiftCard, error)
+	UpdateForUser(ctx context.Context, userID, giftCardID uuid.UUID, in GiftCardUpdateInput) (*models.GiftCard, *ResourcePermissions, error)
+	AddBalanceForUser(ctx context.Context, userID, giftCardID uuid.UUID, amount float64) (*models.GiftCard, *ResourcePermissions, error)
 }
 
 // GiftCardService implements GiftCardServiceInterface.
 type GiftCardService struct {
-	repo repository.GiftCardRepository
+	repo      repository.GiftCardRepository
+	merchants MerchantServiceInterface
+	authz     AuthzServiceInterface
 }
 
 // NewGiftCardService creates a new gift card service.
-func NewGiftCardService(repo repository.GiftCardRepository) GiftCardServiceInterface {
-	return &GiftCardService{repo: repo}
+func NewGiftCardService(repo repository.GiftCardRepository, merchants MerchantServiceInterface, authz AuthzServiceInterface) GiftCardServiceInterface {
+	return &GiftCardService{repo: repo, merchants: merchants, authz: authz}
 }
 
 // CreateGiftCard creates a new gift card.

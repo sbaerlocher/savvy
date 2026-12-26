@@ -1747,3 +1747,31 @@ func TestImportService_ImportJSON_FailedRowsDoNotLogSecrets(t *testing.T) {
 	assert.Contains(t, voucherLine, `"row":1`)
 	assert.NotContains(t, voucherLine, `"code"`)
 }
+
+func (m *mockImportVoucherService) GetForUser(context.Context, uuid.UUID, uuid.UUID) (*models.Voucher, *ResourcePermissions, error) {
+	return nil, nil, nil
+}
+
+func (m *mockImportVoucherService) CreateForUser(context.Context, uuid.UUID, VoucherCreateInput) (*models.Voucher, error) {
+	return nil, nil
+}
+
+func (m *mockImportVoucherService) UpdateForUser(context.Context, uuid.UUID, uuid.UUID, VoucherUpdateInput) (*models.Voucher, *ResourcePermissions, error) {
+	return nil, nil, nil
+}
+
+func (m *mockImportGiftCardService) GetForUser(context.Context, uuid.UUID, uuid.UUID) (*models.GiftCard, *ResourcePermissions, error) {
+	return nil, nil, nil
+}
+
+func (m *mockImportGiftCardService) CreateForUser(context.Context, uuid.UUID, GiftCardCreateInput) (*models.GiftCard, error) {
+	return nil, nil
+}
+
+func (m *mockImportGiftCardService) UpdateForUser(context.Context, uuid.UUID, uuid.UUID, GiftCardUpdateInput) (*models.GiftCard, *ResourcePermissions, error) {
+	return nil, nil, nil
+}
+
+func (m *mockImportGiftCardService) AddBalanceForUser(context.Context, uuid.UUID, uuid.UUID, float64) (*models.GiftCard, *ResourcePermissions, error) {
+	return nil, nil, nil
+}

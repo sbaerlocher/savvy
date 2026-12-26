@@ -26,11 +26,12 @@ const (
 	ToolUpdateCard = "update_card"
 )
 
-// create_card limit against card number probing: calls per user and sliding
-// window, across all clients and replicas. Rejected calls count too.
+// Limit of the create tools, against probing for numbers and codes, and of
+// add_gift_card_balance, against runaway top-ups: calls per tool, user and
+// sliding window, across all clients and replicas. Rejected calls count too.
 const (
-	CreateCardLimit  = 10
-	CreateCardWindow = time.Hour
+	LimitedCalls = 10
+	LimitWindow  = time.Hour
 )
 
 // Tool error texts. None of them may name a card, its number or its notes.
@@ -44,7 +45,7 @@ const (
 	msgMerchantNotFound = "Händler nicht gefunden."
 	msgBothMerchants    = "Bitte entweder merchant_id oder merchant_name angeben, nicht beides."
 	msgUnauthenticated  = "Nicht angemeldet."
-	msgMissingScope     = "Zugriff verweigert: Diese Verbindung hat die Berechtigung %s nicht."
+	msgMissingScope     = "Zugriff verweigert: Diese Verbindung hat die Berechtigung %s nicht. Bitte die Anwendung neu mit savvy verbinden."
 )
 
 // toolError is a tool result error (IsError) with a fixed, neutral text.
@@ -56,22 +57,22 @@ type toolError struct {
 
 func (e *toolError) Error() string { return e.msg }
 
-// MerchantOutput is the merchant of a card. ID is empty for free-text merchants.
+// MerchantOutput is the merchant of an entry. ID is empty for free-text merchants.
 type MerchantOutput struct {
 	ID   string `json:"id,omitempty" jsonschema:"merchant ID, empty for a free-text merchant"`
 	Name string `json:"name" jsonschema:"merchant name"`
 }
 
-// OwnerOutput is the owner of a card, by name only.
+// OwnerOutput is the owner of an entry, by name only.
 type OwnerOutput struct {
 	Name string `json:"name" jsonschema:"owner's full name"`
 }
 
-// PermissionsOutput is what the calling user may do with a card.
+// PermissionsOutput is what the calling user may do with a card or voucher.
 type PermissionsOutput struct {
-	CanEdit   bool `json:"can_edit" jsonschema:"the user may change the card"`
-	CanDelete bool `json:"can_delete" jsonschema:"the user may delete the card in savvy"`
-	IsOwner   bool `json:"is_owner" jsonschema:"the user owns the card; otherwise it is shared with them"`
+	CanEdit   bool `json:"can_edit" jsonschema:"the user may change it"`
+	CanDelete bool `json:"can_delete" jsonschema:"the user may delete it in savvy"`
+	IsOwner   bool `json:"is_owner" jsonschema:"the user owns it; otherwise it is shared with them"`
 }
 
 // CardOutput is the allow-list of card fields an agent sees. It has no card
@@ -235,7 +236,7 @@ func (t *cardTools) getCard(ctx context.Context, userID uuid.UUID, in GetCardInp
 
 func (t *cardTools) createCard(ctx context.Context, userID uuid.UUID, in CreateCardInput) (CardOutput, error) {
 	// Counted first, so every call counts, rejected ones included.
-	if err := t.checkCreateLimit(ctx, userID); err != nil {
+	if err := checkLimit(ctx, t.toolCalls, userID, ToolCreateCard, msgRateLimited); err != nil {
 		return CardOutput{}, err
 	}
 	if err := checkMerchantChoice(in.MerchantID, in.MerchantName); err != nil {
@@ -285,16 +286,18 @@ func (t *cardTools) updateCard(ctx context.Context, userID uuid.UUID, in UpdateC
 	return toCardOutput(result.Card, result.Permissions), nil
 }
 
-func (t *cardTools) checkCreateLimit(ctx context.Context, userID uuid.UUID) error {
-	if t.toolCalls == nil {
+// checkLimit counts the call of a limited tool and rejects it beyond
+// LimitedCalls per LimitWindow. It fails closed.
+func checkLimit(ctx context.Context, calls services.MCPToolCallServiceInterface, userID uuid.UUID, tool, limitMsg string) error {
+	if calls == nil {
 		return &toolError{outcome: "error", msg: msgServerError}
 	}
-	allowed, err := t.toolCalls.Allow(ctx, userID, ToolCreateCard, CreateCardLimit, CreateCardWindow)
+	allowed, err := calls.Allow(ctx, userID, tool, LimitedCalls, LimitWindow)
 	if err != nil {
 		return &toolError{outcome: "error", msg: msgServerError}
 	}
 	if !allowed {
-		return &toolError{outcome: "rate_limited", msg: msgRateLimited}
+		return &toolError{outcome: "rate_limited", msg: limitMsg}
 	}
 	return nil
 }
@@ -315,21 +318,25 @@ func checkStatus(status *string) error {
 }
 
 // cardError turns a card service error into a neutral tool error.
-func cardError(err error) error {
+func cardError(err error) error { return serviceError(err, msgDuplicate, msgNotFound) }
+
+// serviceError turns a service error into a neutral tool error. Active and
+// deleted duplicates read the same, without any detail.
+func serviceError(err error, duplicateMsg, notFoundMsg string) error {
 	var dup *services.DuplicateCardError
 	var verr *services.ValidationError
 	switch {
 	case errors.Is(err, services.ErrMerchantNotFound):
 		return &toolError{outcome: "invalid", msg: msgMerchantNotFound}
-	case errors.As(err, &dup):
-		// Active and deleted duplicates read the same, without any detail.
-		return &toolError{outcome: "duplicate", msg: msgDuplicate}
+	case errors.As(err, &dup), errors.Is(err, services.ErrDuplicate):
+		return &toolError{outcome: "duplicate", msg: duplicateMsg}
 	case errors.As(err, &verr):
-		// Validation messages name fields and limits, never values (status is
-		// checked before, see checkStatus).
+		// Validation messages name fields and limits, never values (the card
+		// status is checked before, see checkStatus).
 		return &toolError{outcome: "invalid", msg: verr.Message}
-	case errors.Is(err, services.ErrForbidden), errors.Is(err, services.ErrCardNotFound):
-		return &toolError{outcome: "not_found", msg: msgNotFound}
+	case errors.Is(err, services.ErrForbidden), errors.Is(err, services.ErrCardNotFound),
+		errors.Is(err, services.ErrVoucherNotFound), errors.Is(err, services.ErrGiftCardNotFound):
+		return &toolError{outcome: "not_found", msg: notFoundMsg}
 	default:
 		return &toolError{outcome: "error", msg: msgServerError}
 	}
@@ -347,24 +354,37 @@ func toCardOutput(card *models.Card, perms *services.ResourcePermissions) CardOu
 	if perms != nil {
 		out.Permissions = PermissionsOutput{CanEdit: perms.CanEdit, CanDelete: perms.CanDelete, IsOwner: perms.IsOwner}
 	}
-	// The merchant record carries the current name; MerchantName is the copy
-	// from when the card was saved, or free text without a merchant.
-	name := card.MerchantName
-	if card.Merchant != nil && card.Merchant.Name != "" {
-		name = card.Merchant.Name
+	out.Merchant = toMerchantOutput(card.MerchantID, card.Merchant, card.MerchantName)
+	out.Owner = toOwnerOutput(card.User)
+	return out
+}
+
+// toMerchantOutput prefers the merchant record, which carries the current name;
+// savedName is the copy from when the entry was saved, or free text without a
+// merchant.
+func toMerchantOutput(id *uuid.UUID, merchant *models.Merchant, savedName string) *MerchantOutput {
+	name := savedName
+	if merchant != nil && merchant.Name != "" {
+		name = merchant.Name
 	}
-	if card.MerchantID != nil || name != "" {
-		out.Merchant = &MerchantOutput{Name: name}
-		if card.MerchantID != nil {
-			out.Merchant.ID = card.MerchantID.String()
-		}
+	if id == nil && name == "" {
+		return nil
 	}
-	if card.User != nil {
-		if owner := strings.TrimSpace(card.User.DisplayName()); owner != "" {
-			out.Owner = &OwnerOutput{Name: owner}
-		}
+	out := &MerchantOutput{Name: name}
+	if id != nil {
+		out.ID = id.String()
 	}
 	return out
+}
+
+func toOwnerOutput(user *models.User) *OwnerOutput {
+	if user == nil {
+		return nil
+	}
+	if name := strings.TrimSpace(user.DisplayName()); name != "" {
+		return &OwnerOutput{Name: name}
+	}
+	return nil
 }
 
 // optional trims s and maps a blank result to nil, the service's "not set".

@@ -1,4 +1,4 @@
-// Package mcp serves a user's cards to AI agents over the Model Context
+// Package mcp serves a user's cards, vouchers and gift cards to AI agents over the Model Context
 // Protocol (Streamable HTTP, stateless), behind savvy's own OAuth server.
 package mcp
 
@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -25,17 +26,24 @@ const ResourceMetadataPath = "/.well-known/oauth-protected-resource/mcp"
 
 // Options are the dependencies of the MCP endpoint.
 type Options struct {
-	OAuthService services.OAuthServiceInterface
-	CardService  services.CardServiceInterface
-	AuthzService services.AuthzServiceInterface
-	// ToolCalls backs the create_card rate limit. Without it create_card fails.
+	OAuthService    services.OAuthServiceInterface
+	CardService     services.CardServiceInterface
+	VoucherService  services.VoucherServiceInterface
+	GiftCardService services.GiftCardServiceInterface
+	AuthzService    services.AuthzServiceInterface
+	// ToolCalls backs the rate limit of the create tools and
+	// add_gift_card_balance. Without it they fail.
 	ToolCalls services.MCPToolCallServiceInterface
 	// UserLimiter limits requests per token user (same budget as the user's
 	// session API traffic). Nil disables the per-user limit.
 	UserLimiter *middleware.UserRateLimiter
-	// EnableCards registers the card tools; off, the server offers no tools.
-	EnableCards bool
-	Version     string
+	// Each switch registers the tools of its resource.
+	EnableCards     bool
+	EnableVouchers  bool
+	EnableGiftCards bool
+	// Location is the timezone of the voucher status and of today; nil means UTC.
+	Location *time.Location
+	Version  string
 }
 
 // errVerifyUnavailable is the answer when the token could not be checked for
@@ -111,11 +119,21 @@ func limitPerUser(limiter *middleware.UserRateLimiter, next http.Handler) http.H
 
 func newServer(opts Options) *sdk.Server {
 	server := sdk.NewServer(&sdk.Implementation{Name: "savvy", Version: opts.Version},
-		// Tools capability even without tools: tools/list answers [] when cards are off.
+		// Tools capability even without tools: tools/list answers [] when all resources are off.
 		&sdk.ServerOptions{Capabilities: &sdk.ServerCapabilities{Tools: &sdk.ToolCapabilities{}}})
 	server.AddReceivingMiddleware(neutralArgumentErrors)
 	if opts.EnableCards {
 		registerCardTools(server, &cardTools{cards: opts.CardService, authz: opts.AuthzService, toolCalls: opts.ToolCalls})
+	}
+	if opts.EnableVouchers {
+		location := opts.Location
+		if location == nil {
+			location = time.UTC
+		}
+		registerVoucherTools(server, &voucherTools{vouchers: opts.VoucherService, authz: opts.AuthzService, toolCalls: opts.ToolCalls, location: location})
+	}
+	if opts.EnableGiftCards {
+		registerGiftCardTools(server, &giftCardTools{giftCards: opts.GiftCardService, authz: opts.AuthzService, toolCalls: opts.ToolCalls})
 	}
 	return server
 }
@@ -142,7 +160,7 @@ func tokenVerifier(oauthService services.OAuthServiceInterface) auth.TokenVerifi
 
 // neutralArgumentErrors replaces tool errors that did not come from a savvy
 // tool, such as the SDK's schema validation of the arguments. Those messages
-// quote the offending value, which may be a card number.
+// quote the offending value, which may be a card number or voucher code.
 func neutralArgumentErrors(next sdk.MethodHandler) sdk.MethodHandler {
 	return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
 		result, err := next(ctx, method, req)

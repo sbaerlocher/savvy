@@ -515,3 +515,61 @@ func TestGiftCardRepository_FindDeletedByCardNumber(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, active2)
 }
+
+func createBalanceTestCard(t *testing.T, db *gorm.DB, balance float64) *models.GiftCard {
+	t.Helper()
+	userID := createTestUser(t, db)
+	card := &models.GiftCard{
+		UserID: &userID, CardNumber: "BALANCE_" + uuid.New().String()[:8], Currency: "CHF",
+		InitialBalance: balance, CurrentBalance: balance,
+	}
+	require.NoError(t, db.Create(card).Error)
+	return card
+}
+
+// UpdateFields never touches the balances: a balance changed since the card was
+// read is kept.
+func TestGiftCardRepository_UpdateFields_KeepsBalance(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewGiftCardRepository(db)
+	card := createBalanceTestCard(t, db, 100)
+	require.NoError(t, db.Model(&models.GiftCard{}).Where("id = ?", card.ID).Update("current_balance", 70).Error)
+
+	card.Currency = "EUR" // card still holds the stale balance 100
+	require.NoError(t, repo.UpdateFields(context.Background(), card, "currency"))
+
+	var found models.GiftCard
+	require.NoError(t, db.First(&found, "id = ?", card.ID).Error)
+	assert.Equal(t, "EUR", found.Currency)
+	assert.InDelta(t, 70, found.CurrentBalance, 0.001)
+}
+
+// With the balance trigger: internal/migrations, TestMigrations_AddBalanceSurvivesTransactions.
+func TestGiftCardRepository_AddBalance(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewGiftCardRepository(db)
+	ctx := context.Background()
+	card := createBalanceTestCard(t, db, 100)
+	require.NoError(t, db.Model(&models.GiftCard{}).Where("id = ?", card.ID).Update("current_balance", 70).Error)
+	wantBalances := func(initial, current float64) {
+		t.Helper()
+		var found models.GiftCard
+		require.NoError(t, db.First(&found, "id = ?", card.ID).Error)
+		assert.InDelta(t, initial, found.InitialBalance, 0.0001)
+		assert.InDelta(t, current, found.CurrentBalance, 0.0001)
+	}
+
+	added, err := repo.AddBalance(ctx, card.ID, 20.05, 1000)
+	require.NoError(t, err)
+	assert.True(t, added)
+	wantBalances(120.05, 90.05)
+
+	added, err = repo.AddBalance(ctx, card.ID, 900, 1000)
+	require.NoError(t, err)
+	assert.False(t, added, "beyond the maximum")
+	wantBalances(120.05, 90.05)
+
+	added, err = repo.AddBalance(ctx, uuid.New(), 1, 1000)
+	require.NoError(t, err)
+	assert.False(t, added, "unknown card")
+}

@@ -170,21 +170,7 @@ func ToVoucherDTO(voucher *models.Voucher, isFavorite bool) VoucherDTO {
 		description = &voucher.Description
 	}
 
-	// Calculate status based on valid_from and valid_until using configured timezone.
-	// Compare dates only (not timestamps) to avoid timezone boundary issues.
-	now := time.Now().In(appLocation)
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, appLocation)
-	validFrom := time.Date(voucher.ValidFrom.Year(), voucher.ValidFrom.Month(), voucher.ValidFrom.Day(), 0, 0, 0, 0, appLocation)
-	validUntil := time.Date(voucher.ValidUntil.Year(), voucher.ValidUntil.Month(), voucher.ValidUntil.Day(), 0, 0, 0, 0, appLocation)
-
-	var status string
-	if today.After(validUntil) {
-		status = "expired"
-	} else if today.Before(validFrom) {
-		status = "inactive"
-	} else {
-		status = "valid"
-	}
+	status := voucher.StatusAt(time.Now().In(appLocation))
 
 	return VoucherDTO{
 		ID:                voucher.ID.String(),

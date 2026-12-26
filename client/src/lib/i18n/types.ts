@@ -825,6 +825,7 @@ export type TranslationKeys = {
 	connect: {
 		title: string;
 		request: string;
+		resources: string;
 		redirect: string;
 		account: string;
 		access: string;

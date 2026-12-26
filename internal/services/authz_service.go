@@ -21,6 +21,10 @@ type ResourcePermissions struct {
 	IsOwner             bool
 }
 
+// CanAddBalance reports whether the user may top up a gift card. A top-up
+// raises the initial balance, which takes both rights in the app too.
+func (p *ResourcePermissions) CanAddBalance() bool { return p.CanEdit && p.CanEditTransactions }
+
 // ErrForbidden is returned when user doesn't have access to a resource
 var ErrForbidden = errors.New("access forbidden")
 

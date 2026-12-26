@@ -285,9 +285,11 @@ func TestOAuthGrants_Decision_Approve(t *testing.T) {
 		{"read", []string{"cards:read", "cards:write"}, "cards:read"},
 		{"read", []string{"cards:read"}, "cards:read"},
 		{"write", []string{"cards:read", "cards:write"}, "cards:read cards:write"},
+		{"read", []string{"cards:read", "vouchers:read", "vouchers:write"}, "cards:read vouchers:read"},
+		{"write", []string{"cards:read", "vouchers:read", "vouchers:write"}, "cards:read vouchers:read vouchers:write"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.access+"_of_"+tt.requested[len(tt.requested)-1], func(t *testing.T) {
+		t.Run(tt.access+"_of_"+strings.Join(tt.requested, "+"), func(t *testing.T) {
 			h, svc := setupOAuthGrantsTest(t)
 			user := oauthTestUser()
 			svc.EXPECT().ValidateAuthorize(mock.Anything, oauthParams).Return(&services.AuthorizeRequest{
@@ -397,6 +399,7 @@ func TestOAuthGrants_ListGrants(t *testing.T) {
 	assert.Equal(t, writeID.String(), body.Grants[0]["id"])
 	assert.Equal(t, "Hermes", body.Grants[0]["client_name"])
 	assert.Equal(t, "write", body.Grants[0]["access"])
+	assert.Equal(t, []any{"cards:read", "cards:write"}, body.Grants[0]["scopes"])
 	assert.Equal(t, lastUsed.Format(time.RFC3339), body.Grants[0]["last_used_at"])
 	assert.Equal(t, created.Format(time.RFC3339), body.Grants[0]["created_at"])
 	assert.Equal(t, readID.String(), body.Grants[1]["id"])
