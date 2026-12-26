@@ -61,6 +61,14 @@ var allModels = []interface{}{
 	&models.MCPToolCall{},
 }
 
+// migrateUnmodeled adds the columns that no model declares, so AutoMigrate
+// cannot create them. Mirrors migration 202612260001_add_user_oauth_upstream_token.
+func migrateUnmodeled(db *gorm.DB) error {
+	return db.Exec(`ALTER TABLE users
+		ADD COLUMN IF NOT EXISTS oauth_refresh_token_enc BYTEA,
+		ADD COLUMN IF NOT EXISTS oauth_checked_at TIMESTAMP WITH TIME ZONE`).Error
+}
+
 // initSharedDB opens ONE connection to the test database and runs migrations.
 // Called once per process via sync.Once.
 func initSharedDB() {
@@ -88,6 +96,10 @@ func initSharedDB() {
 	sqlDB.SetMaxIdleConns(5)
 
 	if err := db.AutoMigrate(allModels...); err != nil {
+		initErr = fmt.Errorf("failed to migrate: %w", err)
+		return
+	}
+	if err := migrateUnmodeled(db); err != nil {
 		initErr = fmt.Errorf("failed to migrate: %w", err)
 		return
 	}
@@ -164,6 +176,9 @@ func NewTestDBDirect(t *testing.T) *gorm.DB {
 	sqlDB.SetMaxIdleConns(2)
 
 	if err := db.AutoMigrate(allModels...); err != nil {
+		t.Fatalf("Failed to migrate schema: %v", err)
+	}
+	if err := migrateUnmodeled(db); err != nil {
 		t.Fatalf("Failed to migrate schema: %v", err)
 	}
 

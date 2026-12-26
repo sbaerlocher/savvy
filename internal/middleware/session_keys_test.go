@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,6 +11,8 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"savvy/internal/models"
 )
 
 // --- Typed Getter Tests ---
@@ -243,4 +246,63 @@ func TestSessionCreatedTime_Encodings(t *testing.T) {
 	got, ok = SessionCreatedTime(sess)
 	require.True(t, ok)
 	assert.True(t, got.Equal(stamp))
+}
+
+// --- FreshOAuthLogin / ConsentNeedsOAuthLogin ---
+
+func oauthLoginSession(createdAt time.Time) *sessions.Session {
+	session := sessions.NewSession(nil, "session")
+	session.Values[SessionKeyOAuthLogin] = true
+	StampSessionCreatedAt(session, createdAt)
+	return session
+}
+
+func TestFreshOAuthLogin(t *testing.T) {
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+
+	assert.True(t, FreshOAuthLogin(oauthLoginSession(now.Add(-9*time.Minute)), now, 10*time.Minute))
+	assert.False(t, FreshOAuthLogin(oauthLoginSession(now.Add(-11*time.Minute)), now, 10*time.Minute), "too old")
+
+	local := sessions.NewSession(nil, "session")
+	StampSessionCreatedAt(local, now)
+	assert.False(t, FreshOAuthLogin(local, now, 10*time.Minute), "password login")
+
+	unstamped := sessions.NewSession(nil, "session")
+	unstamped.Values[SessionKeyOAuthLogin] = true
+	assert.False(t, FreshOAuthLogin(unstamped, now, 10*time.Minute), "no creation time")
+}
+
+func TestConsentNeedsOAuthLogin(t *testing.T) {
+	now := time.Now()
+	subject := "sub"
+	bound := &models.User{OAuthSubject: &subject}
+
+	previous := Store
+	store := sessions.NewCookieStore([]byte("test-secret-key-32chars-minimum"))
+	Store = store
+	t.Cleanup(func() { Store = previous })
+
+	// ctxWith returns a request that carries values as its session cookie.
+	ctxWith := func(values *sessions.Session) *echo.Context {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", http.NoBody)
+		sess, err := store.New(req, "session")
+		require.NoError(t, err)
+		sess.Values = values.Values
+		rec := httptest.NewRecorder()
+		require.NoError(t, sess.Save(req, rec))
+		for _, cookie := range rec.Result().Cookies() {
+			req.AddCookie(cookie)
+		}
+		return echo.New().NewContext(req, httptest.NewRecorder())
+	}
+
+	assert.False(t, ConsentNeedsOAuthLogin(ctxWith(sessions.NewSession(nil, "s")), &models.User{}, now, time.Minute),
+		"accounts without provider binding consent as before")
+	assert.False(t, ConsentNeedsOAuthLogin(ctxWith(oauthLoginSession(now)), bound, now, time.Minute))
+	assert.True(t, ConsentNeedsOAuthLogin(ctxWith(oauthLoginSession(now.Add(-time.Hour))), bound, now, time.Minute))
+
+	impersonating := sessions.NewSession(nil, "s")
+	impersonating.Values[SessionKeyOriginalUserID] = "admin"
+	assert.False(t, ConsentNeedsOAuthLogin(ctxWith(impersonating), bound, now, time.Minute),
+		"no re-login during impersonation, the decision is refused anyway")
 }

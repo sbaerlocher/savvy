@@ -26,15 +26,34 @@
 	let isSubmitting = $state(false);
 	let errorKey = $state('');
 
+	// The OAuth login of an account bound to the identity provider is too old
+	// to grant access. Restart at the authorization endpoint, which leads
+	// through the provider's login and back here with a fresh session.
+	function isLoginRequired(error: unknown): boolean {
+		return (
+			error instanceof ApiError &&
+			error.status === 401 &&
+			error.error === 'login_required'
+		);
+	}
+
+	function restartAuthorization() {
+		window.location.assign(`/oauth/authorize${page.url.search}`);
+	}
+
 	onMount(async () => {
 		try {
 			params = parseAuthorizeQuery(page.url.search);
 			if (params) info = await oauthApi.authorizeInfo(params);
 		} catch (error) {
+			if (isLoginRequired(error)) {
+				// The spinner stays until the browser has left.
+				restartAuthorization();
+				return;
+			}
 			pageLogger.warn('Failed to load authorization request', { error });
-		} finally {
-			isLoading = false;
 		}
+		isLoading = false;
 	});
 
 	async function decide(approve: boolean) {
@@ -52,6 +71,10 @@
 			// stay disabled until the browser has left.
 			window.location.assign(redirect_to);
 		} catch (error) {
+			if (isLoginRequired(error)) {
+				restartAuthorization();
+				return;
+			}
 			pageLogger.error('Failed to send authorization decision', { error });
 			// Session or CSRF token gone: reload, which leads through the login
 			// and back here. Another account signed in meanwhile: reload, so the
