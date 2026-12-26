@@ -67,6 +67,29 @@ func TestOAuthUpstreamRepository_ClaimCheckHasOneWinner(t *testing.T) {
 	assert.Nil(t, got.CheckedAt)
 }
 
+func TestOAuthUpstreamRepository_ReplaceClaimedTokenKeepsNewerLogin(t *testing.T) {
+	db := setupTestDB(t)
+	repo := NewOAuthUpstreamRepository(db)
+	ctx := context.Background()
+	userID := createTestUser(t, db)
+	claimed := time.Now().UTC().Truncate(time.Microsecond)
+	require.NoError(t, repo.Save(ctx, userID, []byte("old"), claimed))
+
+	replaced, err := repo.ReplaceClaimedToken(ctx, userID, claimed, []byte("rotated"))
+	require.NoError(t, err)
+	assert.True(t, replaced)
+
+	// A login stores its token while the provider request runs.
+	require.NoError(t, repo.Save(ctx, userID, []byte("login"), claimed.Add(time.Second)))
+	replaced, err = repo.ReplaceClaimedToken(ctx, userID, claimed, []byte("late"))
+	require.NoError(t, err)
+	assert.False(t, replaced)
+
+	got, err := repo.Get(ctx, userID)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("login"), got.RefreshTokenEnc, "the newer login token stays")
+}
+
 func TestOAuthUpstreamRepository_UserUpdateKeepsToken(t *testing.T) {
 	db := setupTestDB(t)
 	repo := NewOAuthUpstreamRepository(db)

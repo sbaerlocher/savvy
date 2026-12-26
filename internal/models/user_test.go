@@ -87,3 +87,10 @@ func TestUser_BeforeCreate_ExistingID(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, existingID, user.ID) // ID should not change
 }
+
+func TestUser_ManagedByProvider(t *testing.T) {
+	subject := "sub"
+	assert.False(t, (&User{AuthProvider: "local"}).ManagedByProvider())
+	assert.True(t, (&User{AuthProvider: "local", OAuthSubject: &subject}).ManagedByProvider())
+	assert.True(t, (&User{AuthProvider: "oauth"}).ManagedByProvider())
+}

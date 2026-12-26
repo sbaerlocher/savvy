@@ -58,6 +58,11 @@ type fakeUpstreamRepo struct {
 	claims   [][2]*time.Time
 	saved    []byte
 	savedAt  time.Time
+	// replacements made by ReplaceClaimedToken, as claimed time and token
+	replaced []struct {
+		at  time.Time
+		enc []byte
+	}
 }
 
 func (r *fakeUpstreamRepo) Get(context.Context, uuid.UUID) (*repository.OAuthUpstreamToken, error) {
@@ -70,6 +75,14 @@ func (r *fakeUpstreamRepo) Get(context.Context, uuid.UUID) (*repository.OAuthUps
 func (r *fakeUpstreamRepo) Save(_ context.Context, _ uuid.UUID, enc []byte, checkedAt time.Time) error {
 	r.saved, r.savedAt = enc, checkedAt
 	return nil
+}
+
+func (r *fakeUpstreamRepo) ReplaceClaimedToken(_ context.Context, _ uuid.UUID, claimedAt time.Time, enc []byte) (bool, error) {
+	r.replaced = append(r.replaced, struct {
+		at  time.Time
+		enc []byte
+	}{claimedAt, enc})
+	return true, nil
 }
 
 func (r *fakeUpstreamRepo) ClaimCheck(_ context.Context, _ uuid.UUID, expected, next *time.Time) (bool, error) {
@@ -145,10 +158,11 @@ func TestUpstreamCheck_StaleCheckRotatesToken(t *testing.T) {
 	assert.Equal(t, []string{"rt-1"}, f.refresh.calls)
 	require.Len(t, f.repo.claims, 1)
 	assert.Equal(t, f.now, *f.repo.claims[0][1])
-	plain, err := f.check.cipher.Open(f.userID, f.repo.saved)
+	require.Len(t, f.repo.replaced, 1)
+	assert.Equal(t, f.now, f.repo.replaced[0].at, "only while the claim holds")
+	plain, err := f.check.cipher.Open(f.userID, f.repo.replaced[0].enc)
 	require.NoError(t, err)
 	assert.Equal(t, "rt-2", plain, "the rotated token is kept")
-	assert.Equal(t, f.now, f.repo.savedAt)
 }
 
 func TestUpstreamCheck_InvalidGrantRejects(t *testing.T) {
@@ -160,7 +174,9 @@ func TestUpstreamCheck_InvalidGrantRejects(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.False(t, ok)
-	assert.Nil(t, f.repo.saved)
+	require.Len(t, f.repo.replaced, 1, "the rejected token is dropped, so the next refresh is rejected too")
+	assert.Nil(t, f.repo.replaced[0].enc)
+	assert.Equal(t, f.now, f.repo.replaced[0].at, "a token from a login meanwhile stays")
 }
 
 func TestUpstreamCheck_NetworkErrorFailsOpenAndReleasesClaim(t *testing.T) {
@@ -173,7 +189,7 @@ func TestUpstreamCheck_NetworkErrorFailsOpenAndReleasesClaim(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.True(t, ok, "an unreachable provider says nothing about the user")
-	assert.Nil(t, f.repo.saved)
+	assert.Empty(t, f.repo.replaced)
 	require.Len(t, f.repo.claims, 2)
 	assert.Equal(t, f.now, *f.repo.claims[1][0])
 	assert.Equal(t, before, *f.repo.claims[1][1], "the next refresh asks again")

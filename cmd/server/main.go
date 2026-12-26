@@ -384,15 +384,17 @@ func cleanupMCPToolCalls(ctx context.Context, toolCalls services.MCPToolCallServ
 
 // setupMCP wires the OAuth authorization server for MCP clients into the
 // container and returns the tool call limiter; both stay nil unless ENABLE_MCP
-// is set. With an OIDC provider, refreshes of a bound user ask the provider
-// whether the user is still active.
+// is set. With OAuth configured, refreshes of a user the provider manages ask
+// the provider whether the user is still active, also when the provider was
+// unreachable at startup.
 func setupMCP(cfg *config.Config, container *services.Container, oauthProvider *oauth.Provider) (services.MCPToolCallServiceInterface, error) {
 	if !cfg.EnableMCP {
 		return nil, nil
 	}
 	var oauthOpts []services.OAuthOption
-	if oauthProvider != nil {
-		upstream, err := services.NewUpstreamCheck(repository.NewOAuthUpstreamRepository(database.DB), oauthProvider, cfg.SessionSecret)
+	if cfg.IsOAuthEnabled() {
+		refresher := oauth.NewLazyRefresher(cfg, oauthProvider)
+		upstream, err := services.NewUpstreamCheck(repository.NewOAuthUpstreamRepository(database.DB), refresher, cfg.SessionSecret)
 		if err != nil {
 			return nil, fmt.Errorf("oidc upstream check: %w", err)
 		}

@@ -156,6 +156,11 @@ func (u *UpstreamCheck) Verify(ctx context.Context, userID uuid.UUID) (bool, err
 	switch {
 	case errors.Is(err, oauth.ErrUpstreamInvalidGrant):
 		slog.InfoContext(ctx, "OIDC provider rejected the user", "user_id", userID)
+		// Drop the dead token, so the next refresh is rejected as well even if
+		// revoking the grants fails now. A token from a login meanwhile stays.
+		if _, serr := u.repo.ReplaceClaimedToken(writeCtx, userID, now, nil); serr != nil {
+			slog.WarnContext(ctx, "dropping the rejected upstream token failed", "user_id", userID, "error", logsafe.Error(serr))
+		}
 		return false, nil
 	case err != nil:
 		slog.WarnContext(ctx, "OIDC provider check failed, allowing the refresh", "user_id", userID, "error", logsafe.Error(err))
@@ -164,7 +169,8 @@ func (u *UpstreamCheck) Verify(ctx context.Context, userID uuid.UUID) (bool, err
 		}
 		return true, nil
 	}
-	if err := u.repo.Save(writeCtx, userID, u.cipher.Seal(userID, next), now); err != nil {
+	// A login during the request has stored a newer token, which wins.
+	if _, err := u.repo.ReplaceClaimedToken(writeCtx, userID, now, u.cipher.Seal(userID, next)); err != nil {
 		// The provider has invalidated the old token; the next check revokes.
 		slog.ErrorContext(ctx, "storing the rotated upstream refresh token failed", "user_id", userID, "error", logsafe.Error(err))
 	}
