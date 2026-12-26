@@ -40,15 +40,16 @@ func (v *Voucher) GetColor() string {
 }
 
 // StatusAt returns "expired", "inactive" (not valid yet) or "valid" for the day
-// of now in now's timezone. Only dates are compared, not timestamps.
+// of now in now's timezone. Only dates are compared, not timestamps; the stored
+// dates are read in UTC, the way they are saved.
 func (v *Voucher) StatusAt(now time.Time) string {
 	day := func(t time.Time) time.Time {
 		return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, now.Location())
 	}
 	switch today := day(now); {
-	case today.After(day(v.ValidUntil)):
+	case today.After(day(v.ValidUntil.UTC())):
 		return "expired"
-	case today.Before(day(v.ValidFrom)):
+	case today.Before(day(v.ValidFrom.UTC())):
 		return "inactive"
 	default:
 		return "valid"

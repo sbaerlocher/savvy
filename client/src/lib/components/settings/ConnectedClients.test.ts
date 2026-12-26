@@ -94,6 +94,23 @@ describe('ConnectedClients', () => {
 		expect(await screen.findByText('Lesen und bearbeiten')).toBeTruthy();
 	});
 
+	it('marks resources that stay read-only in a write grant', async () => {
+		listGrants.mockResolvedValue({
+			grants: [
+				{
+					...GRANT,
+					access: 'write',
+					scopes: ['cards:read', 'vouchers:read', 'vouchers:write']
+				}
+			]
+		});
+		render(ConnectedClients);
+
+		expect(
+			await screen.findByText('Kundenkarten (Nur lesen), Gutscheine')
+		).toBeTruthy();
+	});
+
 	it('shows the empty state with the MCP URL', async () => {
 		listGrants.mockResolvedValue({ grants: [] });
 		render(ConnectedClients);

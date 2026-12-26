@@ -172,6 +172,10 @@ func (s *GiftCardService) AddBalanceForUser(ctx context.Context, userID, giftCar
 		return nil, nil, &ServerError{Message: "Failed to add balance", Err: err}
 	}
 	if !added {
+		// Nothing was written: the card is gone, or the maximum would be exceeded.
+		if _, err := s.GetGiftCard(ctx, giftCardID); err != nil {
+			return nil, nil, loadError(ctx, err, ErrGiftCardNotFound)
+		}
 		return nil, nil, &ValidationError{
 			Code:    "invalid_amount",
 			Message: fmt.Sprintf("the balance would exceed the maximum of %d", validation.MaxMonetaryAmount),

@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 
 	"savvy/internal/models"
 )
@@ -98,6 +99,23 @@ func TestGiftCardService_AddBalanceForUser_ReloadFails(t *testing.T) {
 	_, _, err := NewGiftCardService(repo, nil, authz).AddBalanceForUser(context.Background(), uuid.New(), uuid.New(), 5)
 
 	assert.ErrorIs(t, err, ErrBalanceAddedNotLoaded)
+}
+
+type refusingGiftCardRepo struct{ *MockGiftCardRepository }
+
+func (refusingGiftCardRepo) AddBalance(context.Context, uuid.UUID, float64, float64) (bool, error) {
+	return false, nil
+}
+
+// A card deleted after the access check is reported as missing, not as full.
+func TestGiftCardService_AddBalanceForUser_CardGone(t *testing.T) {
+	repo := refusingGiftCardRepo{new(MockGiftCardRepository)}
+	repo.On("GetByID", mock.Anything, mock.Anything, mock.Anything).Return(nil, gorm.ErrRecordNotFound)
+	authz := &fakeAuthz{perms: &ResourcePermissions{CanView: true, CanEdit: true, CanEditTransactions: true}}
+
+	_, _, err := NewGiftCardService(repo, nil, authz).AddBalanceForUser(context.Background(), uuid.New(), uuid.New(), 5)
+
+	assert.ErrorIs(t, err, ErrGiftCardNotFound)
 }
 
 // An outage is a server error, not a missing entry.

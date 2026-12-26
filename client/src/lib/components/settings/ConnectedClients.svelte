@@ -42,6 +42,20 @@
 	// Fires once on mount, then after each password change.
 	onDestroy(oauthGrantsRevoked.subscribe(() => void load()));
 
+	// The tag shows the highest access; resources below it are marked.
+	function resourceLabels(grant: OAuthGrant): string {
+		const writable = scopeResourceKeys(
+			grant.scopes.filter((scope) => scope.endsWith(':write'))
+		);
+		return scopeResourceKeys(grant.scopes)
+			.map((key) =>
+				grant.access === 'write' && !writable.includes(key)
+					? `${$t(key)} (${$t('connect.read.label')})`
+					: $t(key)
+			)
+			.join(', ');
+	}
+
 	async function disconnect(id: string) {
 		revokingId = id;
 		try {
@@ -98,9 +112,7 @@
 							<span class="tag">{$t(`connect.${grant.access}.label`)}</span>
 						</div>
 						<div class="mt-0.5 text-body-sm text-text-muted">
-							{scopeResourceKeys(grant.scopes)
-								.map((key) => $t(key))
-								.join(', ')}
+							{resourceLabels(grant)}
 						</div>
 						<div class="mt-0.5 font-mono text-mono-sm text-text-muted">
 							{$t('settings.connectedClients.connectedAt')}:
