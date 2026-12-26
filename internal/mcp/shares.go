@@ -244,27 +244,36 @@ func (t *shareTools) share(ctx context.Context, userID uuid.UUID, in ShareEntryI
 	if recipient.ID == userID {
 		return SharesOutput{}, &toolError{outcome: "invalid", msg: msgShareWithSelf}
 	}
-	current, err := res.list(ctx, id)
-	if err != nil {
-		return SharesOutput{}, shareError(ctx, err)
-	}
 
 	ctx = audit.AddUserIDToContext(ctx, userID)
-	i := slices.IndexFunc(current, func(s ShareOutput) bool { return s.userID == recipient.ID })
-	switch {
-	case i < 0:
-		err = res.create(ctx, userID, id, recipient.ID, in.rights(shareRights{}))
-	case res.update != nil:
-		s := current[i]
-		before := shareRights{edit: s.CanEdit, remove: s.CanDelete, transactions: s.CanEditTransactions}
-		if after := in.rights(before); after != before {
-			err = res.update(ctx, userID, id, recipient.ID, after)
-		}
+	err = res.apply(ctx, userID, id, recipient.ID, in)
+	if errors.Is(err, services.ErrAlreadyShared) {
+		// A concurrent call created the share: now it can be updated.
+		err = res.apply(ctx, userID, id, recipient.ID, in)
 	}
 	if err != nil {
 		return SharesOutput{}, shareError(ctx, err)
 	}
 	return shareList(ctx, res, id)
+}
+
+// apply creates the share or changes the given rights of an existing one.
+func (res shareResource) apply(ctx context.Context, userID, id, recipient uuid.UUID, in ShareEntryInput) error {
+	current, err := res.list(ctx, id)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(current, func(s ShareOutput) bool { return s.userID == recipient })
+	if i < 0 {
+		return res.create(ctx, userID, id, recipient, in.rights(shareRights{}))
+	}
+	s := current[i]
+	before := shareRights{edit: s.CanEdit, remove: s.CanDelete, transactions: s.CanEditTransactions}
+	after := in.rights(before)
+	if res.update == nil || after == before {
+		return nil
+	}
+	return res.update(ctx, userID, id, recipient, after)
 }
 
 func (t *shareTools) remove(ctx context.Context, userID uuid.UUID, in RemoveShareInput) (SharesOutput, error) {
@@ -276,7 +285,8 @@ func (t *shareTools) remove(ctx context.Context, userID uuid.UUID, in RemoveShar
 	if err != nil {
 		return SharesOutput{}, shareError(ctx, err)
 	}
-	i := slices.IndexFunc(current, func(s ShareOutput) bool { return strings.EqualFold(s.Email, strings.TrimSpace(in.Email)) })
+	email := strings.TrimSpace(in.Email)
+	i := slices.IndexFunc(current, func(s ShareOutput) bool { return s.Email != "" && strings.EqualFold(s.Email, email) })
 	if i < 0 {
 		return SharesOutput{}, &toolError{outcome: "not_found", msg: msgNotShared}
 	}

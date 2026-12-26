@@ -284,6 +284,7 @@ func TestOAuthService_ValidateAuthorize_RedirectSafeErrors(t *testing.T) {
 		}, services.OAuthErrInvalidRequest},
 		"malformed challenge": {func(p *services.AuthorizeParams) { p.CodeChallenge = "short" }, services.OAuthErrInvalidRequest},
 		"sharing alone":       {func(p *services.AuthorizeParams) { p.Scope = "shares:write" }, services.OAuthErrInvalidScope},
+		"sharing with read":   {func(p *services.AuthorizeParams) { p.Scope = "cards:read shares:write" }, services.OAuthErrInvalidScope},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

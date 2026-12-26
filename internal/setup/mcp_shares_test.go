@@ -125,7 +125,6 @@ func TestMCPDB_ShareRejects(t *testing.T) {
 	args := map[string]any{"type": "card", "id": card, "email": stranger.Email}
 	for scope, missing := range map[string]string{
 		allScopes:                     "shares:write",
-		"cards:read shares:write":     "cards:write",
 		"vouchers:write shares:write": "cards:write",
 	} {
 		limited, _ := connectMCP(t, s.url, s.token(t, owner.ID, scope))
@@ -138,6 +137,46 @@ func TestMCPDB_ShareRejects(t *testing.T) {
 	var count int64
 	require.NoError(t, s.db.Model(&models.CardShare{}).Where("card_id = ?", card).Count(&count).Error)
 	assert.Zero(t, count)
+}
+
+// Agents may repeat a call in parallel; the share exists once and none fails.
+func TestMCPDB_ShareConcurrently(t *testing.T) {
+	s := newDBStack(t)
+	owner, recipient := s.user(t, "Owner"), s.user(t, "Recipient")
+	card := s.card(t, owner, s.merchant(t, "Test Shop"), "TEST-SHARE-RACE").ID.String()
+	// From the migrations; the test schema comes from the models.
+	require.NoError(t, s.db.Exec("CREATE UNIQUE INDEX card_shares_unique_active ON card_shares (card_id, shared_with_id) WHERE deleted_at IS NULL").Error)
+	session, _ := connectMCP(t, s.url, s.token(t, owner.ID, sharingScopes))
+	args := map[string]any{"type": "card", "id": card, "email": recipient.Email, "can_edit": true}
+
+	results := make(chan *sdk.CallToolResult, 8)
+	for range cap(results) {
+		go func() {
+			res, _ := session.CallTool(context.Background(), &sdk.CallToolParams{Name: "share_entry", Arguments: args})
+			results <- res
+		}()
+	}
+	for range cap(results) {
+		res := <-results
+		require.NotNil(t, res)
+		assert.Len(t, shares(t, res), 1)
+	}
+}
+
+// A share whose recipient cannot be loaded is not matched by a blank address.
+func TestMCPDB_RemoveShareNeedsEmail(t *testing.T) {
+	s := newDBStack(t)
+	owner, gone := s.user(t, "Owner"), s.user(t, "Gone")
+	card := s.card(t, owner, s.merchant(t, "Test Shop"), "TEST-SHARE-BLANK").ID
+	require.NoError(t, s.db.Create(&models.CardShare{CardID: card, SharedWithID: gone.ID}).Error)
+	require.NoError(t, s.db.Exec("ALTER TABLE card_shares DROP CONSTRAINT fk_card_shares_shared_with_user").Error)
+	require.NoError(t, s.db.Unscoped().Delete(gone).Error)
+	session, _ := connectMCP(t, s.url, s.token(t, owner.ID, sharingScopes))
+
+	res := callTool(t, session, "remove_share", map[string]any{"type": "card", "id": card.String(), "email": " "})
+
+	assert.True(t, res.IsError)
+	assert.Len(t, shares(t, callTool(t, session, "list_shares", map[string]any{"type": "card", "id": card.String()})), 1)
 }
 
 // Guessing email addresses runs into the limit.

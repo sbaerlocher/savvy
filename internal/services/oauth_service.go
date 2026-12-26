@@ -352,8 +352,9 @@ func (s *OAuthService) validateAuthorize(ctx context.Context, p AuthorizeParams)
 		// No known scope requested: offer everything.
 		scopes = SupportedScopes()
 	}
-	if len(ReadScopes(scopes)) == 0 {
-		// Sharing alone reaches no entry, and read access would grant nothing.
+	if slices.Contains(scopes, ScopeSharesWrite) &&
+		!slices.ContainsFunc(scopes, func(s string) bool { return isWriteScope(s) && s != ScopeSharesWrite }) {
+		// The share tools need the write scope of the entry's resource as well.
 		return nil, nil, redirectableErr(OAuthErrInvalidScope, "shares:write needs the write scope of a resource")
 	}
 	return client, &AuthorizeRequest{
