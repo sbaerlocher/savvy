@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-26
+
 ### Upgrading from 1.11.x
 
 - **Connect AI agents again** to let them share entries. Existing connections
@@ -15,12 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- **All fields writable for AI agents** - MCP clients can set and change
+- **All fields writable for AI agents (#615)** - MCP clients can set and change
   every field of cards, vouchers and gift cards, including number or code,
   barcode type, PIN, notes, voucher description and the initial balance of a gift
   card. These sensitive fields are still never returned. Changing a number or
   code is limited to 10 attempts per hour and tool.
-- **Sharing for AI agents** - MCP clients can share cards, vouchers and gift cards
+- **Sharing for AI agents (#615)** - MCP clients can share cards, vouchers and gift cards
   with another savvy account, change the rights and end a share. This uses the
   new OAuth scope `shares:write`, which the consent page names. Sharing is
   limited to 50 calls per hour.
@@ -1204,7 +1206,8 @@ Check these points before the new version serves traffic:
 - Service Worker path and registration issues resolved
 - PWA update banner i18n translations corrected
 
-[Unreleased]: https://github.com/sbaerlocher/savvy/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/sbaerlocher/savvy/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/sbaerlocher/savvy/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/sbaerlocher/savvy/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/sbaerlocher/savvy/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/sbaerlocher/savvy/compare/v1.8.1...v1.9.0
