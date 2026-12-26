@@ -891,18 +891,20 @@ export const de: TranslationKeys = {
 	},
 	connect: {
 		title: 'Anwendung verbinden',
-		request: '{client} möchte auf deine Kundenkarten zugreifen.',
+		request: '{client} möchte auf deine Daten in savvy zugreifen.',
+		resources: 'Umfang: {resources}',
 		redirect: 'Nach deiner Entscheidung wirst du zu {host} weitergeleitet.',
 		account: 'Angemeldet als {email}.',
 		access: 'Zugriff',
 		read: {
 			label: 'Nur lesen',
 			description:
-				'Eigene und geteilte Kundenkarten ansehen, ohne Kartennummern und Notizen.'
+				'Eigene und geteilte Einträge ansehen, ohne Nummern, Codes, PINs und Notizen.'
 		},
 		write: {
 			label: 'Lesen und bearbeiten',
-			description: 'Zusätzlich Kundenkarten erstellen und ändern.'
+			description:
+				'Zusätzlich Einträge erstellen und ändern, bei Geschenkkarten auch Guthaben hinzufügen.'
 		},
 		approve: 'Zulassen',
 		deny: 'Ablehnen',

@@ -116,7 +116,7 @@ var _ repository.VoucherRepository = (*MockVoucherRepository)(nil)
 
 func TestVoucherService_CreateVoucher_Success(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -143,7 +143,7 @@ func TestVoucherService_CreateVoucher_Success(t *testing.T) {
 
 func TestVoucherService_CreateVoucher_MissingMerchantName(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -163,7 +163,7 @@ func TestVoucherService_CreateVoucher_MissingMerchantName(t *testing.T) {
 
 func TestVoucherService_CreateVoucher_MissingCode(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -182,7 +182,7 @@ func TestVoucherService_CreateVoucher_MissingCode(t *testing.T) {
 
 func TestVoucherService_CreateVoucher_MissingType(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -201,7 +201,7 @@ func TestVoucherService_CreateVoucher_MissingType(t *testing.T) {
 
 func TestVoucherService_CreateVoucher_InvalidValue(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -221,7 +221,7 @@ func TestVoucherService_CreateVoucher_InvalidValue(t *testing.T) {
 
 func TestVoucherService_CreateVoucher_FreeAllowsZeroValue(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -248,7 +248,7 @@ func TestVoucherService_CreateVoucher_FreeAllowsZeroValue(t *testing.T) {
 
 func TestVoucherService_CreateVoucher_FreeCoercesValueToZero(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -276,7 +276,7 @@ func TestVoucherService_CreateVoucher_FreeCoercesValueToZero(t *testing.T) {
 
 func TestVoucherService_CreateVoucher_InvalidDateRange(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -301,7 +301,7 @@ func TestVoucherService_CreateVoucher_InvalidDateRange(t *testing.T) {
 
 func TestVoucherService_GetVoucher_Success(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	voucherID := uuid.New()
@@ -325,7 +325,7 @@ func TestVoucherService_GetVoucher_Success(t *testing.T) {
 
 func TestVoucherService_GetVoucher_NotFound(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	voucherID := uuid.New()
@@ -341,7 +341,7 @@ func TestVoucherService_GetVoucher_NotFound(t *testing.T) {
 
 func TestVoucherService_GetUserVouchers_Success(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -366,7 +366,7 @@ func TestVoucherService_GetUserVouchers_Success(t *testing.T) {
 
 func TestVoucherService_UpdateVoucher_Success(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	voucherID := uuid.New()
@@ -389,7 +389,7 @@ func TestVoucherService_UpdateVoucher_Success(t *testing.T) {
 
 func TestVoucherService_UpdateVoucher_FreeCoercesValueToZero(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -413,7 +413,7 @@ func TestVoucherService_UpdateVoucher_FreeCoercesValueToZero(t *testing.T) {
 
 func TestVoucherService_UpdateVoucher_ValidationError(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -434,7 +434,7 @@ func TestVoucherService_UpdateVoucher_ValidationError(t *testing.T) {
 
 func TestVoucherService_DeleteVoucher_Success(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	voucherID := uuid.New()
@@ -448,7 +448,7 @@ func TestVoucherService_DeleteVoucher_Success(t *testing.T) {
 
 func TestVoucherService_CountUserVouchers_Success(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -468,7 +468,7 @@ func TestVoucherService_CountUserVouchers_Success(t *testing.T) {
 
 func TestVoucherService_GetUserVouchers_OwnedError(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -485,7 +485,7 @@ func TestVoucherService_GetUserVouchers_OwnedError(t *testing.T) {
 
 func TestVoucherService_GetUserVouchers_SharedError(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -506,7 +506,7 @@ func TestVoucherService_GetUserVouchers_SharedError(t *testing.T) {
 
 func TestVoucherService_UpdateVoucher_ValidationMissingMerchant(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	voucher := &models.Voucher{
@@ -526,7 +526,7 @@ func TestVoucherService_UpdateVoucher_ValidationMissingMerchant(t *testing.T) {
 
 func TestVoucherService_UpdateVoucher_ValidationMissingCode(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	voucher := &models.Voucher{
@@ -546,7 +546,7 @@ func TestVoucherService_UpdateVoucher_ValidationMissingCode(t *testing.T) {
 
 func TestVoucherService_UpdateVoucher_ValidationMissingType(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	voucher := &models.Voucher{
@@ -566,7 +566,7 @@ func TestVoucherService_UpdateVoucher_ValidationMissingType(t *testing.T) {
 
 func TestVoucherService_UpdateVoucher_ValidationNegativeValue(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	voucher := &models.Voucher{
@@ -586,7 +586,7 @@ func TestVoucherService_UpdateVoucher_ValidationNegativeValue(t *testing.T) {
 
 func TestVoucherService_UpdateVoucher_ValidationInvalidDateRange(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	voucher := &models.Voucher{
@@ -612,7 +612,7 @@ func TestVoucherService_UpdateVoucher_ValidationInvalidDateRange(t *testing.T) {
 
 func TestVoucherService_CheckDuplicate_DuplicateFound(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -637,7 +637,7 @@ func TestVoucherService_CheckDuplicate_DuplicateFound(t *testing.T) {
 
 func TestVoucherService_CheckDuplicate_NoDuplicate(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -653,7 +653,7 @@ func TestVoucherService_CheckDuplicate_NoDuplicate(t *testing.T) {
 
 func TestVoucherService_CheckDuplicate_ExcludeSameVoucher(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -679,7 +679,7 @@ func TestVoucherService_CheckDuplicate_ExcludeSameVoucher(t *testing.T) {
 
 func TestVoucherService_CheckDuplicate_ExcludeDifferentVoucher(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -707,7 +707,7 @@ func TestVoucherService_CheckDuplicate_ExcludeDifferentVoucher(t *testing.T) {
 
 func TestVoucherService_CheckDuplicate_RepositoryError(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -729,7 +729,7 @@ func TestVoucherService_CheckDuplicate_RepositoryError(t *testing.T) {
 
 func TestVoucherService_GetUserVouchersPaginated_Success(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -761,7 +761,7 @@ func TestVoucherService_GetUserVouchersPaginated_Success(t *testing.T) {
 
 func TestVoucherService_GetUserVouchersPaginated_EmptyResult(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -787,7 +787,7 @@ func TestVoucherService_GetUserVouchersPaginated_EmptyResult(t *testing.T) {
 
 func TestVoucherService_GetUserVouchersPaginated_RepositoryError(t *testing.T) {
 	mockRepo := new(MockVoucherRepository)
-	service := NewVoucherService(mockRepo)
+	service := NewVoucherService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -802,4 +802,8 @@ func TestVoucherService_GetUserVouchersPaginated_RepositoryError(t *testing.T) {
 	assert.Nil(t, result)
 	assert.Contains(t, err.Error(), "get paginated vouchers")
 	mockRepo.AssertExpectations(t)
+}
+
+func (m *MockVoucherRepository) UpdateFields(context.Context, *models.Voucher, ...string) error {
+	return nil
 }

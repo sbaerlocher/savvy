@@ -31,13 +31,42 @@ const (
 	OAuthRefreshTTL = 30 * 24 * time.Hour
 )
 
-// Scopes. cards:write includes cards:read.
+// Scopes. The write scope of a resource includes its read scope.
 const (
-	ScopeCardsRead  = "cards:read"
-	ScopeCardsWrite = "cards:write"
+	ScopeCardsRead      = "cards:read"
+	ScopeCardsWrite     = "cards:write"
+	ScopeVouchersRead   = "vouchers:read"
+	ScopeVouchersWrite  = "vouchers:write"
+	ScopeGiftCardsRead  = "gift_cards:read"
+	ScopeGiftCardsWrite = "gift_cards:write"
 	// ScopeOfflineAccess is accepted and changes nothing: a refresh token is always issued.
 	ScopeOfflineAccess = "offline_access"
 )
+
+// SupportedScopes returns all scopes a client can be granted, in canonical order.
+func SupportedScopes() []string {
+	return []string{
+		ScopeCardsRead, ScopeCardsWrite,
+		ScopeVouchersRead, ScopeVouchersWrite,
+		ScopeGiftCardsRead, ScopeGiftCardsWrite,
+	}
+}
+
+// ReadScopes returns the read scopes among canonical scopes.
+func ReadScopes(scopes []string) []string {
+	var out []string
+	for _, s := range scopes {
+		if !isWriteScope(s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// HasWriteScope reports whether one of the scopes allows changes.
+func HasWriteScope(scopes []string) bool { return slices.ContainsFunc(scopes, isWriteScope) }
+
+func isWriteScope(scope string) bool { return strings.HasSuffix(scope, ":write") }
 
 // OAuth error codes (RFC 6749 §4.1.2.1 and §5.2, RFC 7591 §3.2.2).
 const (
@@ -122,7 +151,7 @@ type AuthorizeRequest struct {
 	RedirectURI string
 	State       string
 	// Scope is the canonical scope the client asked for, the most the user can
-	// grant: "cards:read" or "cards:read cards:write".
+	// grant, for example "cards:read cards:write vouchers:read".
 	Scope string
 	// Scopes is Scope split into its parts.
 	Scopes []string
@@ -313,19 +342,18 @@ func (s *OAuthService) validateAuthorize(ctx context.Context, p AuthorizeParams)
 		return nil, nil, redirectableErr(OAuthErrInvalidRequest, "code_challenge is malformed")
 	}
 
-	read, write := parseScopes(p.Scope)
-	if !read && !write {
-		// No known scope requested: offer both.
-		write = true
+	scopes := parseScopes(p.Scope)
+	if len(scopes) == 0 {
+		// No known scope requested: offer everything.
+		scopes = SupportedScopes()
 	}
-	scope := canonicalScope(write)
 	return client, &AuthorizeRequest{
 		ClientID:    client.ClientID,
 		ClientName:  client.ClientName,
 		RedirectURI: p.RedirectURI,
 		State:       p.State,
-		Scope:       scope,
-		Scopes:      strings.Fields(scope),
+		Scope:       strings.Join(scopes, " "),
+		Scopes:      scopes,
 	}, nil
 }
 
@@ -402,11 +430,11 @@ func (s *OAuthService) IssueCode(ctx context.Context, userID uuid.UUID, p Author
 		return "", err
 	}
 
-	read, write := parseScopes(grantedScope)
-	if !read && !write {
+	granted := parseScopes(grantedScope)
+	if len(granted) == 0 {
 		return "", redirectableErr(OAuthErrInvalidScope, "no scope granted")
 	}
-	if write && !slices.Contains(req.Scopes, ScopeCardsWrite) {
+	if !containsAll(req.Scopes, granted) {
 		return "", redirectableErr(OAuthErrInvalidScope, "granted scope exceeds the requested scope")
 	}
 
@@ -421,7 +449,7 @@ func (s *OAuthService) IssueCode(ctx context.Context, userID uuid.UUID, p Author
 		UserID:        userID,
 		RedirectURI:   req.RedirectURI,
 		CodeChallenge: p.CodeChallenge,
-		Scope:         canonicalScope(write),
+		Scope:         strings.Join(granted, " "),
 		ExpiresAt:     now.Add(OAuthCodeTTL),
 		CreatedAt:     now,
 	})
@@ -510,7 +538,7 @@ func (s *OAuthService) Refresh(ctx context.Context, clientID, refreshToken, scop
 	if grant.OAuthClientID != client.ID || !now.Before(grant.RefreshExpiresAt) {
 		return nil, oauthErr(OAuthErrInvalidGrant, "invalid refresh token")
 	}
-	if _, write := parseScopes(scope); write && !slices.Contains(strings.Fields(grant.Scope), ScopeCardsWrite) {
+	if !containsAll(strings.Fields(grant.Scope), parseScopes(scope)) {
 		return nil, oauthErr(OAuthErrInvalidScope, "requested scope exceeds the granted scope")
 	}
 	valid, err := s.userStillAuthorized(ctx, grant)
@@ -711,26 +739,22 @@ func newOAuthToken() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// parseScopes reads the known scopes from a space-separated list; unknown ones
-// and offline_access are ignored. write implies read.
-func parseScopes(raw string) (read, write bool) {
-	for _, s := range strings.Fields(raw) {
-		switch s {
-		case ScopeCardsRead:
-			read = true
-		case ScopeCardsWrite:
-			read, write = true, true
+// parseScopes returns the known scopes of a space-separated list in canonical
+// order; unknown ones and offline_access are ignored. write implies read.
+func parseScopes(raw string) []string {
+	requested := strings.Fields(raw)
+	var out []string
+	for _, s := range SupportedScopes() {
+		if slices.Contains(requested, s) ||
+			slices.Contains(requested, strings.TrimSuffix(s, ":read")+":write") {
+			out = append(out, s)
 		}
 	}
-	return read, write
+	return out
 }
 
-// canonicalScope is the stored and returned scope string.
-func canonicalScope(write bool) string {
-	if write {
-		return ScopeCardsRead + " " + ScopeCardsWrite
-	}
-	return ScopeCardsRead
+func containsAll(have, want []string) bool {
+	return !slices.ContainsFunc(want, func(s string) bool { return !slices.Contains(have, s) })
 }
 
 // validS256Challenge checks that the challenge is a base64url SHA-256 digest.

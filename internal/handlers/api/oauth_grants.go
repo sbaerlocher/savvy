@@ -85,6 +85,7 @@ type OAuthGrantResponse struct {
 	ID         string     `json:"id"`
 	ClientName string     `json:"client_name"`
 	Access     string     `json:"access"`
+	Scopes     []string   `json:"scopes"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`
 }
@@ -129,7 +130,7 @@ func (h *OAuthGrantsHandler) AuthorizeInfo(c *echo.Context) error {
 		host = u.Host
 	}
 	access := []string{oauthAccessRead}
-	if slices.Contains(req.Scopes, services.ScopeCardsWrite) {
+	if services.HasWriteScope(req.Scopes) {
 		access = append(access, oauthAccessWrite)
 	}
 
@@ -204,15 +205,15 @@ func (h *OAuthGrantsHandler) Decision(c *echo.Context) error {
 	var scope string
 	switch body.Access {
 	case oauthAccessRead:
-		scope = services.ScopeCardsRead
+		scope = strings.Join(services.ReadScopes(req.Scopes), " ")
 	case oauthAccessWrite:
-		if !slices.Contains(req.Scopes, services.ScopeCardsWrite) {
+		if !services.HasWriteScope(req.Scopes) {
 			return c.JSON(http.StatusBadRequest, ErrorResponse{
 				Error:   services.OAuthErrInvalidScope,
 				Message: "The client did not request write access",
 			})
 		}
-		scope = services.ScopeCardsRead + " " + services.ScopeCardsWrite
+		scope = strings.Join(req.Scopes, " ")
 	default:
 		return c.JSON(http.StatusBadRequest, ErrorResponse{Error: "invalid_access", Message: "access must be read or write"})
 	}
@@ -289,13 +290,15 @@ func (h *OAuthGrantsHandler) ListGrants(c *echo.Context) error {
 	out := make([]OAuthGrantResponse, 0, len(grants))
 	for _, g := range grants {
 		access := oauthAccessRead
-		if slices.Contains(strings.Fields(g.Scope), services.ScopeCardsWrite) {
+		scopes := strings.Fields(g.Scope)
+		if services.HasWriteScope(scopes) {
 			access = oauthAccessWrite
 		}
 		out = append(out, OAuthGrantResponse{
 			ID:         g.ID.String(),
 			ClientName: oauthClientDisplayName(c, g.ClientName),
 			Access:     access,
+			Scopes:     scopes,
 			CreatedAt:  g.CreatedAt,
 			LastUsedAt: g.LastUsedAt,
 		})

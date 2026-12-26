@@ -9,7 +9,8 @@ const { listGrants, revokeGrant, toastError, revoked } = vi.hoisted(() => ({
 	revoked: { store: null as unknown as import('svelte/store').Writable<number> }
 }));
 
-vi.mock('#lib/api/oauth.js', () => ({
+vi.mock('#lib/api/oauth.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/api/oauth.js')>()),
 	oauthApi: { listGrants, revokeGrant },
 	get oauthGrantsRevoked() {
 		return revoked.store;
@@ -26,6 +27,7 @@ const GRANT = {
 	id: 'g1',
 	client_name: 'Hermes',
 	access: 'read',
+	scopes: ['cards:read', 'gift_cards:read'],
 	created_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
 	last_used_at: null
 };
@@ -78,6 +80,7 @@ describe('ConnectedClients', () => {
 
 		expect(await screen.findByText('Hermes')).toBeTruthy();
 		expect(screen.getByText('Nur lesen')).toBeTruthy();
+		expect(screen.getByText('Kundenkarten, Geschenkkarten')).toBeTruthy();
 		expect(screen.getByText(/Verbunden: vor 2 Tag/)).toBeTruthy();
 		expect(screen.getByText(/Zuletzt verwendet: noch nie/)).toBeTruthy();
 	});
@@ -89,6 +92,23 @@ describe('ConnectedClients', () => {
 		render(ConnectedClients);
 
 		expect(await screen.findByText('Lesen und bearbeiten')).toBeTruthy();
+	});
+
+	it('marks resources that stay read-only in a write grant', async () => {
+		listGrants.mockResolvedValue({
+			grants: [
+				{
+					...GRANT,
+					access: 'write',
+					scopes: ['cards:read', 'vouchers:read', 'vouchers:write']
+				}
+			]
+		});
+		render(ConnectedClients);
+
+		expect(
+			await screen.findByText('Kundenkarten (Nur lesen), Gutscheine')
+		).toBeTruthy();
 	});
 
 	it('shows the empty state with the MCP URL', async () => {

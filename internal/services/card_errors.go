@@ -6,10 +6,20 @@ import (
 	"github.com/google/uuid"
 )
 
-// Sentinels for the card use cases. ErrForbidden lives in authz_service.go.
+// Sentinels for the card, voucher and gift card use cases. ErrForbidden lives in authz_service.go.
 var (
 	// ErrCardNotFound is returned when the card cannot be loaded.
 	ErrCardNotFound = errors.New("card not found")
+	// ErrVoucherNotFound is returned when the voucher cannot be loaded.
+	ErrVoucherNotFound = errors.New("voucher not found")
+	// ErrGiftCardNotFound is returned when the gift card cannot be loaded.
+	ErrGiftCardNotFound = errors.New("gift card not found")
+	// ErrDuplicate means the user already has a voucher with this code or a
+	// gift card with this number, active or deleted.
+	ErrDuplicate = errors.New("duplicate")
+	// ErrBalanceAddedNotLoaded means a top-up is stored, but the gift card could
+	// not be read afterwards. Repeating the call would add the amount again.
+	ErrBalanceAddedNotLoaded = errors.New("balance added but gift card not loaded")
 	// ErrMerchantNotFound is wrapped by a ValidationError for an unknown merchant ID.
 	ErrMerchantNotFound = errors.New("merchant not found")
 	// ErrInvalidMerchantID is wrapped by a ValidationError for a malformed merchant ID.

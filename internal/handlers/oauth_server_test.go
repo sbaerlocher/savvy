@@ -65,7 +65,7 @@ func TestOAuthServer_AuthorizationServerMetadata(t *testing.T) {
 	assert.Equal(t, []any{"authorization_code", "refresh_token"}, body["grant_types_supported"])
 	assert.Equal(t, []any{"S256"}, body["code_challenge_methods_supported"])
 	assert.Equal(t, []any{"none"}, body["token_endpoint_auth_methods_supported"])
-	assert.Equal(t, []any{"cards:read", "cards:write"}, body["scopes_supported"])
+	assert.Equal(t, []any{"cards:read", "cards:write", "vouchers:read", "vouchers:write", "gift_cards:read", "gift_cards:write"}, body["scopes_supported"])
 }
 
 func TestOAuthServer_ProtectedResourceMetadata(t *testing.T) {
@@ -81,7 +81,7 @@ func TestOAuthServer_ProtectedResourceMetadata(t *testing.T) {
 			body := decodeJSON(t, rec)
 			assert.Equal(t, oauthTestIssuer+"/mcp", body["resource"])
 			assert.Equal(t, []any{oauthTestIssuer}, body["authorization_servers"])
-			assert.Equal(t, []any{"cards:read", "cards:write"}, body["scopes_supported"])
+			assert.Equal(t, []any{"cards:read", "cards:write", "vouchers:read", "vouchers:write", "gift_cards:read", "gift_cards:write"}, body["scopes_supported"])
 			assert.Equal(t, []any{"header"}, body["bearer_methods_supported"])
 		})
 	}

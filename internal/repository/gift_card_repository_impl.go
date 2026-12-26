@@ -80,6 +80,23 @@ func (r *GormGiftCardRepository) Update(ctx context.Context, giftCard *models.Gi
 	return r.db.WithContext(ctx).Save(giftCard).Error
 }
 
+// UpdateFields writes only the given columns (updated_at follows them).
+func (r *GormGiftCardRepository) UpdateFields(ctx context.Context, giftCard *models.GiftCard, columns ...string) error {
+	return r.db.WithContext(ctx).Model(giftCard).Select(columns).Updates(giftCard).Error
+}
+
+// AddBalance raises both balances atomically; current_balance stays
+// initial_balance minus the sum of the transactions.
+func (r *GormGiftCardRepository) AddBalance(ctx context.Context, id uuid.UUID, amount, maxBalance float64) (bool, error) {
+	res := r.db.WithContext(ctx).Model(&models.GiftCard{}).
+		Where("id = ? AND initial_balance + CAST(? AS numeric) <= ?", id, amount, maxBalance).
+		Updates(map[string]any{
+			"initial_balance": gorm.Expr("initial_balance + CAST(? AS numeric)", amount),
+			"current_balance": gorm.Expr("current_balance + CAST(? AS numeric)", amount),
+		})
+	return res.RowsAffected > 0, res.Error
+}
+
 // Delete soft-deletes a gift card from the database.
 func (r *GormGiftCardRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	return r.db.WithContext(ctx).Delete(&models.GiftCard{}, "id = ?", id).Error

@@ -27,46 +27,29 @@ type VoucherServiceInterface interface {
 	CheckDuplicate(ctx context.Context, voucherCode string, userID uuid.UUID, excludeID *uuid.UUID) (*models.Voucher, error)
 	FindDeletedDuplicate(ctx context.Context, code string, userID uuid.UUID) (*models.Voucher, error)
 	RestoreVoucher(ctx context.Context, id uuid.UUID, userID uuid.UUID) (*models.Voucher, error)
+
+	// Use cases with authorization and validation; see voucher_usecases.go.
+	GetForUser(ctx context.Context, userID, voucherID uuid.UUID) (*models.Voucher, *ResourcePermissions, error)
+	CreateForUser(ctx context.Context, userID uuid.UUID, in VoucherCreateInput) (*models.Voucher, error)
+	UpdateForUser(ctx context.Context, userID, voucherID uuid.UUID, in VoucherUpdateInput) (*models.Voucher, *ResourcePermissions, error)
 }
 
 // VoucherService implements VoucherServiceInterface.
 type VoucherService struct {
-	repo repository.VoucherRepository
+	repo      repository.VoucherRepository
+	merchants MerchantServiceInterface
+	authz     AuthzServiceInterface
 }
 
 // NewVoucherService creates a new voucher service.
-func NewVoucherService(repo repository.VoucherRepository) VoucherServiceInterface {
-	return &VoucherService{repo: repo}
+func NewVoucherService(repo repository.VoucherRepository, merchants MerchantServiceInterface, authz AuthzServiceInterface) VoucherServiceInterface {
+	return &VoucherService{repo: repo, merchants: merchants, authz: authz}
 }
 
 // CreateVoucher creates a new voucher.
 func (s *VoucherService) CreateVoucher(ctx context.Context, voucher *models.Voucher) error {
-	if voucher.MerchantName == "" {
-		return errors.New("merchant name is required")
-	}
-
-	if voucher.Code == "" {
-		return errors.New("voucher code is required")
-	}
-
-	if voucher.Type == "" {
-		return errors.New("voucher type is required")
-	}
-
-	if validation.VoucherValueRequired(voucher.Type) {
-		if voucher.Value <= 0 {
-			return errors.New("voucher value must be positive")
-		}
-	} else {
-		// Free vouchers are gratis; enforce the value-0 invariant server-side
-		// so a client or import cannot persist a hidden non-zero value.
-		voucher.Value = 0
-	}
-
-	if !voucher.ValidFrom.IsZero() && !voucher.ValidUntil.IsZero() {
-		if voucher.ValidFrom.After(voucher.ValidUntil) {
-			return errors.New("valid_from must be before valid_until")
-		}
+	if err := checkVoucherForSave(voucher); err != nil {
+		return err
 	}
 
 	if err := s.repo.Create(ctx, voucher); err != nil {
@@ -113,32 +96,8 @@ func (s *VoucherService) GetUserVouchersPaginated(ctx context.Context, userID uu
 
 // UpdateVoucher updates a voucher.
 func (s *VoucherService) UpdateVoucher(ctx context.Context, voucher *models.Voucher) error {
-	if voucher.MerchantName == "" {
-		return errors.New("merchant name is required")
-	}
-
-	if voucher.Code == "" {
-		return errors.New("voucher code is required")
-	}
-
-	if voucher.Type == "" {
-		return errors.New("voucher type is required")
-	}
-
-	if validation.VoucherValueRequired(voucher.Type) {
-		if voucher.Value <= 0 {
-			return errors.New("voucher value must be positive")
-		}
-	} else {
-		// Free vouchers are gratis; enforce the value-0 invariant server-side
-		// so a client or import cannot persist a hidden non-zero value.
-		voucher.Value = 0
-	}
-
-	if !voucher.ValidFrom.IsZero() && !voucher.ValidUntil.IsZero() {
-		if voucher.ValidFrom.After(voucher.ValidUntil) {
-			return errors.New("valid_from must be before valid_until")
-		}
+	if err := checkVoucherForSave(voucher); err != nil {
+		return err
 	}
 
 	if err := s.repo.Update(ctx, voucher); err != nil {
@@ -220,4 +179,36 @@ func (s *VoucherService) CheckDuplicate(ctx context.Context, voucherCode string,
 
 	// Duplicate found
 	return existing, nil
+}
+
+// checkVoucherForSave holds the rules every stored voucher meets.
+func checkVoucherForSave(voucher *models.Voucher) error {
+	if voucher.MerchantName == "" {
+		return errors.New("merchant name is required")
+	}
+
+	if voucher.Code == "" {
+		return errors.New("voucher code is required")
+	}
+
+	if voucher.Type == "" {
+		return errors.New("voucher type is required")
+	}
+
+	if validation.VoucherValueRequired(voucher.Type) {
+		if voucher.Value <= 0 {
+			return errors.New("voucher value must be positive")
+		}
+	} else {
+		// Free vouchers are gratis; enforce the value-0 invariant server-side
+		// so a client or import cannot persist a hidden non-zero value.
+		voucher.Value = 0
+	}
+
+	if !voucher.ValidFrom.IsZero() && !voucher.ValidUntil.IsZero() {
+		if voucher.ValidFrom.After(voucher.ValidUntil) {
+			return errors.New("valid_from must be before valid_until")
+		}
+	}
+	return nil
 }

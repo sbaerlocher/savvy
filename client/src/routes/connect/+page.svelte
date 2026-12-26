@@ -6,6 +6,7 @@
 	import {
 		oauthApi,
 		parseAuthorizeQuery,
+		scopeResourceKeys,
 		type AuthorizeInfo,
 		type AuthorizeParams,
 		type OAuthAccess
@@ -89,6 +90,13 @@
 			<div class="space-y-2 break-words">
 				<p class="text-text">
 					{$t('connect.request', { client: info.client_name })}
+				</p>
+				<p class="text-sm font-medium text-text">
+					{$t('connect.resources', {
+						resources: scopeResourceKeys(info.scopes)
+							.map((key) => $t(key))
+							.join(', ')
+					})}
 				</p>
 				<p class="text-sm text-text-muted">
 					{$t('connect.redirect', { host: info.redirect_uri_host })}

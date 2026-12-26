@@ -6,6 +6,11 @@ async function approveAndExpectCode(page: Page) {
 	await expect(page).toHaveURL(/\/connect\?/);
 	await expect(page.getByText('E2E MCP Client')).toBeVisible();
 	await expect(page.getByText('127.0.0.1:8765')).toBeVisible();
+	await expect(
+		page.getByText(
+			/Kundenkarten, Gutscheine, Geschenkkarten|Cards, Vouchers, Gift Cards|Cartes, Bons, Cartes-cadeaux/
+		)
+	).toBeVisible();
 	await expect(page.locator('input[value="read"]')).toBeChecked();
 	await expect(page.locator('input[value="write"]')).not.toBeChecked();
 

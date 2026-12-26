@@ -24,7 +24,7 @@ type RouteConfig struct {
 	OAuthProvider    *oauth.Provider
 	EmailService     email.ServiceInterface
 	HealthService    services.HealthCheckServiceInterface
-	// MCPToolCalls backs the create_card rate limit of /mcp (ENABLE_MCP only).
+	// MCPToolCalls backs the per-tool rate limit of /mcp (ENABLE_MCP only).
 	MCPToolCalls services.MCPToolCallServiceInterface
 }
 
@@ -598,12 +598,17 @@ func registerMCPRoutes(e *echo.Echo, cfg *config.Config, serviceContainer *servi
 		return
 	}
 	opts := mcp.Options{
-		OAuthService: serviceContainer.OAuthService,
-		CardService:  serviceContainer.CardService,
-		AuthzService: serviceContainer.AuthzService,
-		ToolCalls:    toolCalls,
-		EnableCards:  cfg.EnableCards,
-		Version:      cfg.ServiceVersion,
+		OAuthService:    serviceContainer.OAuthService,
+		CardService:     serviceContainer.CardService,
+		VoucherService:  serviceContainer.VoucherService,
+		GiftCardService: serviceContainer.GiftCardService,
+		AuthzService:    serviceContainer.AuthzService,
+		ToolCalls:       toolCalls,
+		EnableCards:     cfg.EnableCards,
+		EnableVouchers:  cfg.EnableVouchers,
+		EnableGiftCards: cfg.EnableGiftCards,
+		Location:        cfg.Location,
+		Version:         cfg.ServiceVersion,
 	}
 	var limit []echo.MiddlewareFunc
 	if rateLimiters != nil {

@@ -98,7 +98,7 @@ func (s *CardService) CreateForUser(ctx context.Context, userID uuid.UUID, in Ca
 	var merchantID *uuid.UUID
 	var merchantName string
 	if in.MerchantID != nil && *in.MerchantID != "" {
-		merchant, err := s.existingMerchant(ctx, *in.MerchantID, "Invalid merchant ID")
+		merchant, err := existingMerchant(ctx, s.merchants, *in.MerchantID, "Invalid merchant ID")
 		if err != nil {
 			if errors.Is(err, ErrInvalidMerchantID) {
 				slog.WarnContext(ctx, "failed to parse merchant ID")
@@ -232,7 +232,7 @@ func (s *CardService) applyCardUpdate(ctx context.Context, card *models.Card, in
 	if in.MerchantID != nil {
 		card.MerchantID, card.MerchantName = nil, ""
 		if *in.MerchantID != "" {
-			merchant, err := s.existingMerchant(ctx, *in.MerchantID, "Invalid merchant ID format")
+			merchant, err := existingMerchant(ctx, s.merchants, *in.MerchantID, "Invalid merchant ID format")
 			if err != nil {
 				return nil, err
 			}
@@ -244,13 +244,9 @@ func (s *CardService) applyCardUpdate(ctx context.Context, card *models.Card, in
 		columns = append(columns, "merchant_id", "merchant_name")
 	} else if name := strings.TrimSpace(valueOr(in.NewMerchantName, "")); name != "" {
 		// Lookup only: an update never creates a merchant.
-		merchant, err := s.merchants.GetMerchantByName(ctx, name)
+		merchant, err := merchantByName(ctx, s.merchants, name)
 		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return nil, &ValidationError{Code: "invalid_merchant", Message: "Merchant not found", Err: ErrMerchantNotFound}
-			}
-			slog.ErrorContext(ctx, "failed to load merchant", "name", logsafe.String(name), "error", logsafe.Error(err))
-			return nil, &ServerError{Message: "Failed to load merchant", Err: err}
+			return nil, err
 		}
 		card.MerchantID, card.MerchantName = &merchant.ID, merchant.Name
 		card.Merchant = nil
@@ -285,15 +281,28 @@ func (s *CardService) applyCardUpdate(ctx context.Context, card *models.Card, in
 	return columns, nil
 }
 
-func (s *CardService) existingMerchant(ctx context.Context, rawID, invalidMessage string) (*models.Merchant, error) {
+func existingMerchant(ctx context.Context, merchants MerchantServiceInterface, rawID, invalidMessage string) (*models.Merchant, error) {
 	id, err := uuid.Parse(rawID)
 	if err != nil {
 		return nil, &ValidationError{Code: "invalid_merchant_id", Message: invalidMessage, Err: ErrInvalidMerchantID}
 	}
-	merchant, err := s.merchants.GetMerchantByID(ctx, id)
+	merchant, err := merchants.GetMerchantByID(ctx, id)
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to get merchant", "merchant_id", id, "error", err)
 		return nil, &ValidationError{Code: "invalid_merchant", Message: "Merchant not found", Err: ErrMerchantNotFound}
+	}
+	return merchant, nil
+}
+
+// merchantByName looks up an existing merchant; it never creates one.
+func merchantByName(ctx context.Context, merchants MerchantServiceInterface, name string) (*models.Merchant, error) {
+	merchant, err := merchants.GetMerchantByName(ctx, name)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, &ValidationError{Code: "invalid_merchant", Message: "Merchant not found", Err: ErrMerchantNotFound}
+		}
+		slog.ErrorContext(ctx, "failed to load merchant", "name", logsafe.String(name), "error", logsafe.Error(err))
+		return nil, &ServerError{Message: "Failed to load merchant", Err: err}
 	}
 	return merchant, nil
 }

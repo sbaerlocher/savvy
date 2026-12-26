@@ -534,3 +534,15 @@ func TestFavoriteService_GetFavoriteGiftCards_Success(t *testing.T) {
 func (m *MockCardRepositoryFav) UpdateFields(context.Context, *models.Card, ...string) error {
 	return nil
 }
+
+func (m *MockVoucherRepositoryFav) UpdateFields(context.Context, *models.Voucher, ...string) error {
+	return nil
+}
+
+func (m *MockGiftCardRepositoryFav) UpdateFields(context.Context, *models.GiftCard, ...string) error {
+	return nil
+}
+
+func (m *MockGiftCardRepositoryFav) AddBalance(context.Context, uuid.UUID, float64, float64) (bool, error) {
+	return true, nil
+}

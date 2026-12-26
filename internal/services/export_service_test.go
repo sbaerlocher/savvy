@@ -732,3 +732,15 @@ func TestExportService_ExportUserData_VoucherRepoError(t *testing.T) {
 }
 
 func (m *mockExportCardRepo) UpdateFields(context.Context, *models.Card, ...string) error { return nil }
+
+func (m *mockExportVoucherRepo) UpdateFields(context.Context, *models.Voucher, ...string) error {
+	return nil
+}
+
+func (m *mockExportGiftCardRepo) UpdateFields(context.Context, *models.GiftCard, ...string) error {
+	return nil
+}
+
+func (m *mockExportGiftCardRepo) AddBalance(context.Context, uuid.UUID, float64, float64) (bool, error) {
+	return true, nil
+}

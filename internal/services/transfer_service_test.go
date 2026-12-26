@@ -911,3 +911,15 @@ func TestTransferOwnership_NotesNeverReachNotificationDescription(t *testing.T) 
 func (m *transferMockCardRepo) UpdateFields(context.Context, *models.Card, ...string) error {
 	return nil
 }
+
+func (m *transferMockVoucherRepo) UpdateFields(context.Context, *models.Voucher, ...string) error {
+	return nil
+}
+
+func (m *transferMockGiftCardRepo) UpdateFields(context.Context, *models.GiftCard, ...string) error {
+	return nil
+}
+
+func (m *transferMockGiftCardRepo) AddBalance(context.Context, uuid.UUID, float64, float64) (bool, error) {
+	return true, nil
+}

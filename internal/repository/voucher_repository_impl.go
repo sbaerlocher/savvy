@@ -53,6 +53,11 @@ func (r *GormVoucherRepository) Update(ctx context.Context, voucher *models.Vouc
 	return r.BaseRepository.Update(ctx, voucher)
 }
 
+// UpdateFields writes only the given columns (updated_at follows them).
+func (r *GormVoucherRepository) UpdateFields(ctx context.Context, voucher *models.Voucher, columns ...string) error {
+	return r.db.WithContext(ctx).Model(voucher).Select(columns).Updates(voucher).Error
+}
+
 // Delete soft-deletes a voucher from the database.
 func (r *GormVoucherRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	return r.BaseRepository.Delete(ctx, id)

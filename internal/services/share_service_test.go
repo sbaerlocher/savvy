@@ -1950,3 +1950,15 @@ func TestCreateShare_NotesNeverReachNotificationDescription(t *testing.T) {
 }
 
 func (m *mockCardRepo) UpdateFields(context.Context, *models.Card, ...string) error { return nil }
+
+func (m *mockVoucherRepo) UpdateFields(context.Context, *models.Voucher, ...string) error {
+	return nil
+}
+
+func (m *mockGiftCardRepo) UpdateFields(context.Context, *models.GiftCard, ...string) error {
+	return nil
+}
+
+func (m *mockGiftCardRepo) AddBalance(context.Context, uuid.UUID, float64, float64) (bool, error) {
+	return true, nil
+}

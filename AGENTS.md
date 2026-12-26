@@ -159,15 +159,20 @@ internal/handlers/                    # Other Handlers
 
 internal/mcp/                         # MCP endpoint for AI agents
   ├── server.go                      # Bearer auth, request limits
-  └── tools.go                       # Card tools and output allow-list
+  ├── tools.go                       # Card tools, shared helpers
+  ├── vouchers.go                    # Voucher tools and output allow-list
+  └── gift_cards.go                  # Gift card tools and output allow-list
 
-internal/services/                    # Business Logic (27 files)
+internal/services/                    # Business Logic (30 files)
   ├── card_service.go                # Card business logic
   ├── card_usecases.go               # Card use cases shared by REST and MCP
   ├── card_errors.go                 # Typed card errors
   ├── oauth_service.go               # OAuth authorization server
   ├── voucher_service.go             # Voucher business logic
+  ├── voucher_usecases.go            # Voucher use cases for MCP
   ├── gift_card_service.go           # Gift Card business logic
+  ├── gift_card_usecases.go          # Gift card use cases for MCP
+  ├── usecase_helpers.go             # Merchant and validation helpers of the use cases
   ├── favorite_service.go            # Favorites logic
   ├── merchant_service.go            # Merchant management
   ├── share_service.go               # Sharing logic
@@ -1560,7 +1565,7 @@ that production has no use for, so the route lives behind the same
 ### 14. MCP Endpoint & OAuth Server
 
 Off by default (`ENABLE_MCP=true`, requires `FRONTEND_URL` as an origin without path). AI agents work with a
-user's cards over the Model Context Protocol (Streamable HTTP, stateless). The design covers cards only.
+user's cards, vouchers and gift cards over the Model Context Protocol (Streamable HTTP, stateless).
 
 **OAuth 2.1 authorization server** (in savvy itself, independent of the OIDC login):
 
@@ -1569,7 +1574,10 @@ user's cards over the Model Context Protocol (Streamable HTTP, stateless). The d
   An `http` redirect URI on `127.0.0.1` or `[::1]` matches with any port (RFC 8252 §7.3); `localhost` and all
   other URIs match exactly
 - Authorization code with PKCE `S256`; opaque tokens, stored as SHA-256 hashes
-- Scopes `cards:read` and `cards:write` (includes read); the user picks the access on the consent page
+- Scopes `cards:*`, `vouchers:*` and `gift_cards:*`, each with `read` and `write` (includes read of the same
+  resource); no known scope requested means all of them. The user picks read or write on the consent page: read
+  grants the requested read scopes, write exactly the requested scopes. A grant never widens, so a client has to
+  connect again for a new resource
 - Lifetimes: code 10 min, access token 1 h, refresh token 30 days (sliding)
 - Refresh tokens rotate; reusing the immediately previous refresh token or a redeemed code revokes the grant.
   An older refresh token only gets `invalid_grant`. Two processes that share one refresh token and refresh
@@ -1588,21 +1596,32 @@ user's cards over the Model Context Protocol (Streamable HTTP, stateless). The d
 - `GET /api/v1/oauth/authorize/info`, `POST /api/v1/oauth/authorize/decision`
 - `GET /api/v1/oauth/grants`, `DELETE /api/v1/oauth/grants/:id`
 
-**Tools** (none with `ENABLE_CARDS=false`):
+**Tools** (those of a resource are missing when its `ENABLE_*` toggle is off):
 
-| Tool          | Scope         | Notes                                                |
-| ------------- | ------------- | ---------------------------------------------------- |
-| `list_cards`  | `cards:read`  | Own and shared cards                                 |
-| `get_card`    | `cards:read`  | One card                                             |
-| `create_card` | `cards:write` | May create the merchant                              |
-| `update_card` | `cards:write` | Merchant (existing only), program, status; no delete |
+| Tool                               | Scope              | Notes                                                        |
+| ---------------------------------- | ------------------ | ------------------------------------------------------------ |
+| `list_cards`, `get_card`           | `cards:read`       | Own and shared cards                                         |
+| `create_card`                      | `cards:write`      | May create the merchant                                      |
+| `update_card`                      | `cards:write`      | Merchant (existing only), program, status                    |
+| `list_vouchers`, `get_voucher`     | `vouchers:read`    | Own and shared vouchers                                      |
+| `create_voucher`                   | `vouchers:write`   | May create the merchant                                      |
+| `update_voucher`                   | `vouchers:write`   | Merchant (existing only), type, value, dates; owner only     |
+| `list_gift_cards`, `get_gift_card` | `gift_cards:read`  | Own and shared gift cards with balance                       |
+| `create_gift_card`                 | `gift_cards:write` | May create the merchant; no PIN parameter                    |
+| `update_gift_card`                 | `gift_cards:write` | Merchant (existing only), currency, expiry date              |
+| `add_gift_card_balance`            | `gift_cards:write` | Needs `can_edit` and `can_edit_transactions`; not idempotent |
 
-Output is an allow-list (`CardOutput` in `internal/mcp/tools.go`): ID, merchant, program, status, owner name,
-permissions, `has_notes`. Card number and notes never leave savvy via MCP, also not in errors or logs.
+There is no tool to delete or share. Output is an allow-list per resource (`CardOutput`, `VoucherOutput`,
+`GiftCardOutput` in `internal/mcp/`). Card numbers, voucher codes, PINs, notes and voucher descriptions never
+leave savvy via MCP, also not in errors or logs; agents only see `has_notes`, `has_description` and `has_pin`.
+
+`add_gift_card_balance` raises `initial_balance` and `current_balance` in one UPDATE, like editing the initial
+balance in the app. Transactions only record spending, so a top-up adds no transaction.
 
 **Limits**:
 
-- `create_card`: 10 calls per hour and user, rejected calls included (counted in the database)
+- `create_card`, `create_voucher`, `create_gift_card` and `add_gift_card_balance`: 10 calls per hour, tool and
+  user, rejected calls included (counted in the database)
 - Request body 64 KiB, JSON-RPC batches refused
 - Global per-IP rate limit, plus the per-user limiter of the session API
 - Auth rate limit on register, authorize, token and consent decision; register also 10 per hour and IP
@@ -1615,7 +1634,9 @@ disconnected agent can reconnect with its `client_id`.
 
 **Files**:
 
-- MCP: [internal/mcp/server.go](internal/mcp/server.go), [internal/mcp/tools.go](internal/mcp/tools.go)
+- MCP: [internal/mcp/server.go](internal/mcp/server.go), [internal/mcp/tools.go](internal/mcp/tools.go) (cards and
+  shared helpers), [internal/mcp/vouchers.go](internal/mcp/vouchers.go),
+  [internal/mcp/gift_cards.go](internal/mcp/gift_cards.go)
 - Service: [internal/services/oauth_service.go](internal/services/oauth_service.go)
 - Repositories: [internal/repository/oauth_repository.go](internal/repository/oauth_repository.go),
   [internal/repository/mcp_tool_call_repository.go](internal/repository/mcp_tool_call_repository.go)

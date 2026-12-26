@@ -15,9 +15,6 @@ import (
 	"savvy/internal/services"
 )
 
-// oauthScopesSupported are the scopes savvy's authorization server knows.
-var oauthScopesSupported = []string{services.ScopeCardsRead, services.ScopeCardsWrite}
-
 // OAuthServerHandler serves savvy's OAuth 2.1 authorization server for MCP
 // clients: metadata, dynamic client registration, the authorization endpoint
 // and the token endpoint. The consent decision itself is a session API
@@ -51,7 +48,7 @@ func (h *OAuthServerHandler) AuthorizationServerMetadata(c *echo.Context) error 
 		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported":      []string{"S256"},
 		"token_endpoint_auth_methods_supported": []string{"none"},
-		"scopes_supported":                      oauthScopesSupported,
+		"scopes_supported":                      services.SupportedScopes(),
 	})
 }
 
@@ -62,7 +59,7 @@ func (h *OAuthServerHandler) ProtectedResourceMetadata(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]any{
 		"resource":                 issuer + "/mcp",
 		"authorization_servers":    []string{issuer},
-		"scopes_supported":         oauthScopesSupported,
+		"scopes_supported":         services.SupportedScopes(),
 		"bearer_methods_supported": []string{"header"},
 	})
 }

@@ -25,6 +25,15 @@ type GiftCardRepository interface {
 	// Update updates a gift card
 	Update(ctx context.Context, giftCard *models.GiftCard) error
 
+	// UpdateFields writes only the given columns of a gift card, so a concurrent
+	// change to another column is kept.
+	UpdateFields(ctx context.Context, giftCard *models.GiftCard, columns ...string) error
+
+	// AddBalance raises initial and current balance by amount in one statement,
+	// so a concurrent transaction or top-up is kept. It reports false when no
+	// card matches or the initial balance would exceed maxBalance.
+	AddBalance(ctx context.Context, id uuid.UUID, amount, maxBalance float64) (bool, error)
+
 	// Delete soft-deletes a gift card
 	Delete(ctx context.Context, id uuid.UUID) error
 

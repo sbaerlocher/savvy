@@ -372,12 +372,12 @@ func nextScheduledTime(checkTime string, loc *time.Location) time.Time {
 }
 
 // cleanupMCPToolCalls removes tool call records that no longer count for the
-// create_card limit. toolCalls is nil unless ENABLE_MCP is set.
+// per-tool limit. toolCalls is nil unless ENABLE_MCP is set.
 func cleanupMCPToolCalls(ctx context.Context, toolCalls services.MCPToolCallServiceInterface) {
 	if toolCalls == nil {
 		return
 	}
-	count, err := toolCalls.CleanupOlderThan(ctx, time.Now().Add(-mcp.CreateCardWindow))
+	count, err := toolCalls.CleanupOlderThan(ctx, time.Now().Add(-mcp.LimitWindow))
 	if err != nil {
 		slog.Warn("MCP tool call cleanup failed", "error", err)
 	} else if count > 0 {

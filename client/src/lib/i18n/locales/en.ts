@@ -867,18 +867,20 @@ export const en: TranslationKeys = {
 	},
 	connect: {
 		title: 'Connect application',
-		request: '{client} wants to access your customer cards.',
+		request: '{client} wants to access your data in savvy.',
+		resources: 'Scope: {resources}',
 		redirect: 'After your decision you will be redirected to {host}.',
 		account: 'Signed in as {email}.',
 		access: 'Access',
 		read: {
 			label: 'Read only',
 			description:
-				'View your own and shared customer cards, without card numbers and notes.'
+				'View your own and shared entries, without numbers, codes, PINs and notes.'
 		},
 		write: {
 			label: 'Read and edit',
-			description: 'Also create and change customer cards.'
+			description:
+				'Also create and change entries, and add balance to gift cards.'
 		},
 		approve: 'Allow',
 		deny: 'Deny',

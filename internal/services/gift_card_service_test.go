@@ -124,7 +124,7 @@ var _ repository.GiftCardRepository = (*MockGiftCardRepository)(nil)
 
 func TestGiftCardService_CreateGiftCard_Success(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -146,7 +146,7 @@ func TestGiftCardService_CreateGiftCard_Success(t *testing.T) {
 
 func TestGiftCardService_CreateGiftCard_DefaultCurrency(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -167,7 +167,7 @@ func TestGiftCardService_CreateGiftCard_DefaultCurrency(t *testing.T) {
 
 func TestGiftCardService_CreateGiftCard_MissingMerchantName(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -186,7 +186,7 @@ func TestGiftCardService_CreateGiftCard_MissingMerchantName(t *testing.T) {
 
 func TestGiftCardService_CreateGiftCard_MissingCardNumber(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -204,7 +204,7 @@ func TestGiftCardService_CreateGiftCard_MissingCardNumber(t *testing.T) {
 
 func TestGiftCardService_CreateGiftCard_InvalidBalance(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -223,7 +223,7 @@ func TestGiftCardService_CreateGiftCard_InvalidBalance(t *testing.T) {
 
 func TestGiftCardService_GetGiftCard_Success(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	giftCardID := uuid.New()
@@ -247,7 +247,7 @@ func TestGiftCardService_GetGiftCard_Success(t *testing.T) {
 
 func TestGiftCardService_GetGiftCard_NotFound(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	giftCardID := uuid.New()
@@ -263,7 +263,7 @@ func TestGiftCardService_GetGiftCard_NotFound(t *testing.T) {
 
 func TestGiftCardService_GetUserGiftCards_Success(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -288,7 +288,7 @@ func TestGiftCardService_GetUserGiftCards_Success(t *testing.T) {
 
 func TestGiftCardService_UpdateGiftCard_Success(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	giftCardID := uuid.New()
@@ -310,7 +310,7 @@ func TestGiftCardService_UpdateGiftCard_Success(t *testing.T) {
 
 func TestGiftCardService_DeleteGiftCard_Success(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	giftCardID := uuid.New()
@@ -324,7 +324,7 @@ func TestGiftCardService_DeleteGiftCard_Success(t *testing.T) {
 
 func TestGiftCardService_CountUserGiftCards_Success(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -340,7 +340,7 @@ func TestGiftCardService_CountUserGiftCards_Success(t *testing.T) {
 
 func TestGiftCardService_GetTotalBalance_Success(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -356,7 +356,7 @@ func TestGiftCardService_GetTotalBalance_Success(t *testing.T) {
 
 func TestGiftCardService_GetCurrentBalance_Success(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	giftCardID := uuid.New()
@@ -377,7 +377,7 @@ func TestGiftCardService_GetCurrentBalance_Success(t *testing.T) {
 
 func TestGiftCardService_CanUserAccessGiftCard_Owner(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	giftCardID := uuid.New()
@@ -404,7 +404,7 @@ func TestGiftCardService_CanUserAccessGiftCard_Owner(t *testing.T) {
 
 func TestGiftCardService_CreateTransaction_Success(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	transaction := &models.GiftCardTransaction{
@@ -423,7 +423,7 @@ func TestGiftCardService_CreateTransaction_Success(t *testing.T) {
 
 func TestGiftCardService_CreateTransaction_InvalidAmount(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	transaction := &models.GiftCardTransaction{
@@ -441,7 +441,7 @@ func TestGiftCardService_CreateTransaction_InvalidAmount(t *testing.T) {
 
 func TestGiftCardService_CreateTransaction_ZeroAmount(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	transaction := &models.GiftCardTransaction{
@@ -459,7 +459,7 @@ func TestGiftCardService_CreateTransaction_ZeroAmount(t *testing.T) {
 
 func TestGiftCardService_GetTransaction_Success(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	transactionID := uuid.New()
@@ -482,7 +482,7 @@ func TestGiftCardService_GetTransaction_Success(t *testing.T) {
 
 func TestGiftCardService_GetTransaction_NotFound(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	transactionID := uuid.New()
@@ -500,7 +500,7 @@ func TestGiftCardService_GetTransaction_NotFound(t *testing.T) {
 
 func TestGiftCardService_DeleteTransaction_Success(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	transactionID := uuid.New()
@@ -515,7 +515,7 @@ func TestGiftCardService_DeleteTransaction_Success(t *testing.T) {
 
 func TestGiftCardService_DeleteTransaction_Error(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	transactionID := uuid.New()
@@ -533,7 +533,7 @@ func TestGiftCardService_DeleteTransaction_Error(t *testing.T) {
 // Tests for GetCurrentBalance error path
 func TestGiftCardService_GetCurrentBalance_NotFound(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	giftCardID := uuid.New()
@@ -550,7 +550,7 @@ func TestGiftCardService_GetCurrentBalance_NotFound(t *testing.T) {
 // Tests for CanUserAccessGiftCard error paths
 func TestGiftCardService_CanUserAccessGiftCard_NotFound(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	giftCardID := uuid.New()
@@ -567,7 +567,7 @@ func TestGiftCardService_CanUserAccessGiftCard_NotFound(t *testing.T) {
 
 func TestGiftCardService_CanUserAccessGiftCard_NotOwner(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	giftCardID := uuid.New()
@@ -594,7 +594,7 @@ func TestGiftCardService_CanUserAccessGiftCard_NotOwner(t *testing.T) {
 // Tests for GetUserGiftCards error paths
 func TestGiftCardService_GetUserGiftCards_OwnedError(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -611,7 +611,7 @@ func TestGiftCardService_GetUserGiftCards_OwnedError(t *testing.T) {
 
 func TestGiftCardService_GetUserGiftCards_SharedError(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -633,7 +633,7 @@ func TestGiftCardService_GetUserGiftCards_SharedError(t *testing.T) {
 // Tests for UpdateGiftCard validation and error paths
 func TestGiftCardService_UpdateGiftCard_ValidationMissingMerchant(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	giftCard := &models.GiftCard{
@@ -652,7 +652,7 @@ func TestGiftCardService_UpdateGiftCard_ValidationMissingMerchant(t *testing.T) 
 
 func TestGiftCardService_UpdateGiftCard_ValidationMissingCardNumber(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	giftCard := &models.GiftCard{
@@ -671,7 +671,7 @@ func TestGiftCardService_UpdateGiftCard_ValidationMissingCardNumber(t *testing.T
 
 func TestGiftCardService_UpdateGiftCard_ValidationNegativeBalance(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	giftCard := &models.GiftCard{
@@ -694,7 +694,7 @@ func TestGiftCardService_UpdateGiftCard_ValidationNegativeBalance(t *testing.T) 
 
 func TestGiftCardService_CheckDuplicate_DuplicateFound(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -718,7 +718,7 @@ func TestGiftCardService_CheckDuplicate_DuplicateFound(t *testing.T) {
 
 func TestGiftCardService_CheckDuplicate_NoDuplicate(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -734,7 +734,7 @@ func TestGiftCardService_CheckDuplicate_NoDuplicate(t *testing.T) {
 
 func TestGiftCardService_CheckDuplicate_ExcludeSameGiftCard(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -759,7 +759,7 @@ func TestGiftCardService_CheckDuplicate_ExcludeSameGiftCard(t *testing.T) {
 
 func TestGiftCardService_CheckDuplicate_ExcludeDifferentGiftCard(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -786,7 +786,7 @@ func TestGiftCardService_CheckDuplicate_ExcludeDifferentGiftCard(t *testing.T) {
 
 func TestGiftCardService_CheckDuplicate_RepositoryError(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -808,7 +808,7 @@ func TestGiftCardService_CheckDuplicate_RepositoryError(t *testing.T) {
 
 func TestGiftCardService_GetUserGiftCardsPaginated_Success(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -840,7 +840,7 @@ func TestGiftCardService_GetUserGiftCardsPaginated_Success(t *testing.T) {
 
 func TestGiftCardService_GetUserGiftCardsPaginated_EmptyResult(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -866,7 +866,7 @@ func TestGiftCardService_GetUserGiftCardsPaginated_EmptyResult(t *testing.T) {
 
 func TestGiftCardService_GetUserGiftCardsPaginated_RepositoryError(t *testing.T) {
 	mockRepo := new(MockGiftCardRepository)
-	service := NewGiftCardService(mockRepo)
+	service := NewGiftCardService(mockRepo, nil, nil)
 	ctx := context.Background()
 
 	userID := uuid.New()
@@ -881,4 +881,12 @@ func TestGiftCardService_GetUserGiftCardsPaginated_RepositoryError(t *testing.T)
 	assert.Nil(t, result)
 	assert.Contains(t, err.Error(), "get paginated gift cards")
 	mockRepo.AssertExpectations(t)
+}
+
+func (m *MockGiftCardRepository) UpdateFields(context.Context, *models.GiftCard, ...string) error {
+	return nil
+}
+
+func (m *MockGiftCardRepository) AddBalance(context.Context, uuid.UUID, float64, float64) (bool, error) {
+	return true, nil
 }

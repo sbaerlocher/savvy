@@ -2125,3 +2125,15 @@ func TestReminderService_GiftCardShare_NilSharedWithUser(t *testing.T) {
 	assert.NoError(t, err)
 	giftCardShareRepo.AssertExpectations(t)
 }
+
+func (m *mockVoucherRepoForReminder) UpdateFields(context.Context, *models.Voucher, ...string) error {
+	return nil
+}
+
+func (m *mockGiftCardRepoForReminder) UpdateFields(context.Context, *models.GiftCard, ...string) error {
+	return nil
+}
+
+func (m *mockGiftCardRepoForReminder) AddBalance(context.Context, uuid.UUID, float64, float64) (bool, error) {
+	return true, nil
+}

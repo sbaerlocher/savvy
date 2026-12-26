@@ -17,8 +17,8 @@ import (
 
 func TestSendMailWithClientUsesSenderDomainForEHLOWithoutTLS(t *testing.T) {
 	clientConn, serverConn := net.Pipe()
-	defer clientConn.Close()
-	defer serverConn.Close()
+	defer func() { _ = clientConn.Close() }()
+	defer func() { _ = serverConn.Close() }()
 
 	commands := make(chan string, 8)
 	serverErr := make(chan error, 1)
@@ -82,7 +82,7 @@ func TestSendMailWithClientUsesSenderDomainForEHLOWithoutTLS(t *testing.T) {
 	service := &SMTPEmailService{config: SMTPConfig{Host: "relay.test"}, ehloHost: "example.com"}
 	err = service.sendMailWithClient(client, nil, "sender@example.com", "recipient@example.com", []byte("Subject: test\r\n\r\nbody"), false)
 	assert.NoError(t, err)
-	clientConn.Close()
+	_ = clientConn.Close()
 	assert.Equal(t, "EHLO example.com", receiveSMTPCommand(t, commands))
 	assert.Equal(t, "MAIL FROM:<sender@example.com>", receiveSMTPCommand(t, commands))
 	assert.Equal(t, "RCPT TO:<recipient@example.com>", receiveSMTPCommand(t, commands))
@@ -96,7 +96,7 @@ func TestSendMailWithClientUsesSTARTTLSBeforeAuthWhenAvailable(t *testing.T) {
 	commands := make(chan string, 2)
 	go func() {
 		defer close(commands)
-		defer serverConn.Close()
+		defer func() { _ = serverConn.Close() }()
 		reader := bufio.NewReader(serverConn)
 		_, _ = serverConn.Write([]byte("220 relay.test ESMTP\r\n"))
 		line, _ := reader.ReadString('\n')
@@ -109,12 +109,12 @@ func TestSendMailWithClientUsesSTARTTLSBeforeAuthWhenAvailable(t *testing.T) {
 
 	client, err := smtp.NewClient(clientConn, "relay.test")
 	if !assert.NoError(t, err) {
-		clientConn.Close()
+		_ = clientConn.Close()
 		return
 	}
 	service := &SMTPEmailService{config: SMTPConfig{Host: "relay.test"}, ehloHost: "example.com"}
 	err = service.sendMailWithClient(client, smtp.PlainAuth("", "user", "secret", "relay.test"), "sender@example.com", "recipient@example.com", nil, false)
-	clientConn.Close()
+	_ = clientConn.Close()
 	assert.ErrorContains(t, err, "STARTTLS failed")
 	assert.Equal(t, "EHLO example.com", receiveSMTPCommand(t, commands))
 	assert.Equal(t, "STARTTLS", receiveSMTPCommand(t, commands))
@@ -125,7 +125,7 @@ func TestSendMailWithClientReportsMissingAUTHExtension(t *testing.T) {
 	commands := make(chan string, 1)
 	go func() {
 		defer close(commands)
-		defer serverConn.Close()
+		defer func() { _ = serverConn.Close() }()
 		reader := bufio.NewReader(serverConn)
 		_, _ = serverConn.Write([]byte("220 relay.test ESMTP\r\n"))
 		line, _ := reader.ReadString('\n')
@@ -135,12 +135,12 @@ func TestSendMailWithClientReportsMissingAUTHExtension(t *testing.T) {
 
 	client, err := smtp.NewClient(clientConn, "relay.test")
 	if !assert.NoError(t, err) {
-		clientConn.Close()
+		_ = clientConn.Close()
 		return
 	}
 	service := &SMTPEmailService{config: SMTPConfig{Host: "relay.test"}, ehloHost: "example.com"}
 	err = service.sendMailWithClient(client, smtp.PlainAuth("", "user", "secret", "relay.test"), "sender@example.com", "recipient@example.com", nil, false)
-	clientConn.Close()
+	_ = clientConn.Close()
 	assert.EqualError(t, err, "smtp: server doesn't support AUTH")
 	assert.Equal(t, "EHLO example.com", receiveSMTPCommand(t, commands))
 }
