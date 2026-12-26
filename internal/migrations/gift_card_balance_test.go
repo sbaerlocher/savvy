@@ -36,4 +36,12 @@ func TestMigrations_AddBalanceSurvivesTransactions(t *testing.T) {
 	require.NoError(t, db.First(&found, "id = ?", card.ID).Error)
 	assert.InDelta(t, 120.05, found.InitialBalance, 0.0001)
 	assert.InDelta(t, 80.05, found.CurrentBalance, 0.0001)
+
+	set, err := repo.SetInitialBalance(context.Background(), card, 50)
+	require.NoError(t, err)
+	require.True(t, set)
+	spend(5)
+	require.NoError(t, db.First(&found, "id = ?", card.ID).Error)
+	assert.InDelta(t, 50, found.InitialBalance, 0.0001)
+	assert.InDelta(t, 5, found.CurrentBalance, 0.0001)
 }

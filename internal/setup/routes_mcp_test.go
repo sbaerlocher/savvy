@@ -331,10 +331,11 @@ func TestMCP_ToolSchemas(t *testing.T) {
 		props, _ := schema["properties"].(map[string]any)
 		return props
 	}
-	assert.Contains(t, inputProps("create_card"), "card_number")
-	assert.NotContains(t, inputProps("create_card"), "notes")
-	assert.NotContains(t, inputProps("update_card"), "card_number")
-	assert.NotContains(t, inputProps("update_card"), "notes")
+	for _, name := range []string{"create_card", "update_card"} {
+		for _, field := range []string{"merchant_id", "merchant_name", "program", "status", "card_number", "barcode_type", "notes"} {
+			assert.Contains(t, inputProps(name), field, name)
+		}
+	}
 
 	// update_card replaces values, so it is not "additive only".
 	require.NotNil(t, byName["update_card"].Annotations.DestructiveHint)
@@ -507,9 +508,13 @@ func TestMCP_UpdateKeepsOmittedFields(t *testing.T) {
 	res = callTool(t, session, "update_card", map[string]any{"card_id": card.ID.String(), "merchant_name": "  Neu ", "program": "  "})
 	require.False(t, res.IsError, resultText(t, res))
 
-	// Unknown parameters such as notes are rejected by the schema.
-	res = callTool(t, session, "update_card", map[string]any{"card_id": card.ID.String(), "notes": secretNotes})
+	// Unknown parameters are rejected by the schema.
+	res = callTool(t, session, "update_card", map[string]any{"card_id": card.ID.String(), "pin": secretNotes})
 	assert.True(t, res.IsError)
+	res = callTool(t, session, "update_card", map[string]any{"card_id": card.ID.String(), "barcode_type": secretNumber})
+	assert.True(t, res.IsError)
+	res = callTool(t, session, "update_card", map[string]any{"card_id": card.ID.String(), "card_number": " "})
+	assert.Equal(t, "card_number darf nicht leer sein.", resultText(t, res))
 	res = callTool(t, session, "update_card", map[string]any{"card_id": card.ID.String(), "merchant_id": uuid.NewString(), "merchant_name": "x"})
 	assert.True(t, res.IsError)
 	res = callTool(t, session, "update_card", map[string]any{"card_id": card.ID.String(), "status": secretNumber})
@@ -559,7 +564,7 @@ func TestMCP_NoNumberOrNotesAnywhere(t *testing.T) {
 	res := callTool(t, session, "create_card", map[string]any{"merchant_name": "Migros", "card_number": 4711081599})
 	assert.True(t, res.IsError)
 	assert.Equal(t, "Ungültige Parameter. Bitte das Eingabeschema des Tools prüfen.", resultText(t, res))
-	res = callTool(t, session, "create_card", map[string]any{"merchant_name": "Migros", "card_number": "1", "notes": secretNotes})
+	res = callTool(t, session, "create_card", map[string]any{"merchant_name": "Migros", "card_number": "1", "pin": secretNotes})
 	assert.True(t, res.IsError)
 	assert.Equal(t, "Ungültige Parameter. Bitte das Eingabeschema des Tools prüfen.", resultText(t, res))
 	callTool(t, session, "get_card", map[string]any{"card_id": card.ID.String()})

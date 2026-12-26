@@ -754,6 +754,24 @@ func (_m *MockGiftCardRepository) AddBalance(ctx context.Context, id uuid.UUID, 
 	return ret.Bool(0), ret.Error(1)
 }
 
+// SetInitialBalance provides a mock function with given fields: ctx, giftCard, balance, columns
+func (_m *MockGiftCardRepository) SetInitialBalance(ctx context.Context, giftCard *models.GiftCard, balance float64, columns ...string) (bool, error) {
+	_va := make([]interface{}, len(columns))
+	for _i := range columns {
+		_va[_i] = columns[_i]
+	}
+	var _ca []interface{}
+	_ca = append(_ca, ctx, giftCard, balance)
+	_ca = append(_ca, _va...)
+	ret := _m.Called(_ca...)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetInitialBalance")
+	}
+
+	return ret.Bool(0), ret.Error(1)
+}
+
 // NewMockGiftCardRepository creates a new instance of MockGiftCardRepository. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockGiftCardRepository(t interface {

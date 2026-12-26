@@ -546,3 +546,7 @@ func (m *MockGiftCardRepositoryFav) UpdateFields(context.Context, *models.GiftCa
 func (m *MockGiftCardRepositoryFav) AddBalance(context.Context, uuid.UUID, float64, float64) (bool, error) {
 	return true, nil
 }
+
+func (m *MockGiftCardRepositoryFav) SetInitialBalance(context.Context, *models.GiftCard, float64, ...string) (bool, error) {
+	return true, nil
+}

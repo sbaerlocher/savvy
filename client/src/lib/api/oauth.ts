@@ -24,7 +24,8 @@ export function scopeResourceKeys(scopes: string[]): string[] {
 	const keys: Record<string, string> = {
 		cards: 'nav.cards',
 		vouchers: 'nav.vouchers',
-		gift_cards: 'nav.giftCards'
+		gift_cards: 'nav.giftCards',
+		shares: 'connect.sharing'
 	};
 	const resources = new Set(scopes.map((scope) => scope.split(':')[0]));
 	return Object.keys(keys)

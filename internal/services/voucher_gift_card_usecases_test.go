@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,8 @@ func TestVoucherService_CreateForUser_Rejects(t *testing.T) {
 		"type":             {func(in *VoucherCreateInput) { in.Type = code }, "invalid_type"},
 		"currency":         {func(in *VoucherCreateInput) { in.Currency = ptr(code) }, "invalid_currency"},
 		"usage limit":      {func(in *VoucherCreateInput) { in.UsageLimitType = ptr(code) }, "invalid_usage_limit_type"},
+		"barcode type":     {func(in *VoucherCreateInput) { in.BarcodeType = ptr(code) }, "invalid_barcode_type"},
+		"description":      {func(in *VoucherCreateInput) { in.Description = ptr(strings.Repeat(code, 1000)) }, "field_too_long"},
 		"zero value":       {func(in *VoucherCreateInput) { in.Value = 0 }, "invalid_value"},
 		"value too high":   {func(in *VoucherCreateInput) { in.Value = 1_000_001 }, "invalid_amount"},
 		"negative minimum": {func(in *VoucherCreateInput) { in.MinPurchaseAmount = new(-1.0) }, "invalid_amount"},

@@ -163,7 +163,8 @@ func (s *CardService) CreateForUser(ctx context.Context, userID uuid.UUID, in Ca
 }
 
 // UpdateForUser applies a partial update to a card the user may edit.
-// Errors: ErrForbidden, ErrCardNotFound, *ValidationError, *ServerError.
+// Errors: ErrForbidden, ErrCardNotFound, *ValidationError, *ServerError. The
+// *ServerError wraps ErrDuplicate if the owner already has a card with the number.
 func (s *CardService) UpdateForUser(ctx context.Context, userID, cardID uuid.UUID, in CardUpdateInput) (*CardUpdateResult, error) {
 	perms, err := s.authz.CheckCardAccess(ctx, userID, cardID)
 	if err != nil {
@@ -210,6 +211,9 @@ func (s *CardService) UpdateForUser(ctx context.Context, userID, cardID uuid.UUI
 		err = checkCardForSave(card)
 		if err == nil {
 			err = s.repo.UpdateFields(ctx, card, columns...)
+		}
+		if database.IsDuplicateError(err) {
+			err = fmt.Errorf("%w: %w", ErrDuplicate, err)
 		}
 		if err != nil {
 			slog.ErrorContext(ctx, "failed to update card", "card_id", cardID, "error", err)

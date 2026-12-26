@@ -9,7 +9,7 @@ vi.mock('./client', () => ({
 	api: { get: apiGet, post: apiPost }
 }));
 
-import { oauthApi, parseAuthorizeQuery } from './oauth';
+import { oauthApi, parseAuthorizeQuery, scopeResourceKeys } from './oauth';
 
 const KNOWN = {
 	response_type: 'code',
@@ -31,6 +31,14 @@ describe('parseAuthorizeQuery', () => {
 		const extra = '&Client_ID=evil&Access=write&access=write&approve=true&x=1';
 
 		expect(parseAuthorizeQuery(SEARCH + extra)).toEqual(KNOWN);
+	});
+});
+
+describe('scopeResourceKeys', () => {
+	it('names the resources and sharing', () => {
+		expect(
+			scopeResourceKeys(['shares:write', 'cards:read', 'cards:write'])
+		).toEqual(['nav.cards', 'connect.sharing']);
 	});
 });
 

@@ -830,7 +830,8 @@ export type TranslationKeys = {
 		account: string;
 		access: string;
 		read: { label: string; description: string };
-		write: { label: string; description: string };
+		write: { label: string; description: string; sharing: string };
+		sharing: string;
 		approve: string;
 		deny: string;
 		invalid: string;

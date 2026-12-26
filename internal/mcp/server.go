@@ -31,8 +31,11 @@ type Options struct {
 	VoucherService  services.VoucherServiceInterface
 	GiftCardService services.GiftCardServiceInterface
 	AuthzService    services.AuthzServiceInterface
-	// ToolCalls backs the rate limit of the create tools and
-	// add_gift_card_balance. Without it they fail.
+	// ShareService and UserService back the share tools, which are missing
+	// without them.
+	ShareService services.ShareServiceInterface
+	UserService  services.UserServiceInterface
+	// ToolCalls backs the rate limits of the tools. Without it a limited call fails.
 	ToolCalls services.MCPToolCallServiceInterface
 	// UserLimiter limits requests per token user (same budget as the user's
 	// session API traffic). Nil disables the per-user limit.
@@ -134,6 +137,9 @@ func newServer(opts Options) *sdk.Server {
 	}
 	if opts.EnableGiftCards {
 		registerGiftCardTools(server, &giftCardTools{giftCards: opts.GiftCardService, authz: opts.AuthzService, toolCalls: opts.ToolCalls})
+	}
+	if shares := newShareTools(opts); shares != nil {
+		registerShareTools(server, shares)
 	}
 	return server
 }

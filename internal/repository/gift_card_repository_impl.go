@@ -97,6 +97,30 @@ func (r *GormGiftCardRepository) AddBalance(ctx context.Context, id uuid.UUID, a
 	return res.RowsAffected > 0, res.Error
 }
 
+// SetInitialBalance replaces the initial balance; current_balance stays
+// initial_balance minus the sum of the transactions. Balance and columns are
+// written together or not at all.
+func (r *GormGiftCardRepository) SetInitialBalance(ctx context.Context, giftCard *models.GiftCard, balance float64, columns ...string) (bool, error) {
+	changed := false
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		res := tx.Model(&models.GiftCard{}).
+			Where("id = ? AND current_balance - initial_balance + CAST(? AS numeric) >= 0", giftCard.ID, balance).
+			Updates(map[string]any{
+				"initial_balance": balance,
+				"current_balance": gorm.Expr("current_balance - initial_balance + CAST(? AS numeric)", balance),
+			})
+		if res.Error != nil || res.RowsAffected == 0 {
+			return res.Error
+		}
+		changed = true
+		if len(columns) == 0 {
+			return nil
+		}
+		return tx.Model(giftCard).Select(columns).Updates(giftCard).Error
+	})
+	return changed && err == nil, err
+}
+
 // Delete soft-deletes a gift card from the database.
 func (r *GormGiftCardRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	return r.db.WithContext(ctx).Delete(&models.GiftCard{}, "id = ?", id).Error

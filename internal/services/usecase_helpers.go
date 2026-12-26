@@ -84,6 +84,14 @@ func rejectDuplicate[T any](ctx context.Context, lookups ...func() (*T, error)) 
 	return nil
 }
 
+// requireText checks a number or code, which an entry cannot do without.
+func requireText(value, field string) error {
+	if strings.TrimSpace(value) == "" {
+		return &ValidationError{Code: "missing_fields", Message: field + " is required"}
+	}
+	return nil
+}
+
 func requireEnum(value string, allowed map[string]bool, field string) error {
 	if !allowed[value] {
 		return &ValidationError{Code: "invalid_" + field, Message: "Invalid " + field + " value"}

@@ -906,8 +906,11 @@ export const fr: TranslationKeys = {
 		write: {
 			label: 'Lecture et modification',
 			description:
-				'Créer et modifier aussi des éléments, et ajouter du solde aux cartes-cadeaux.'
+				'Créer et modifier aussi des éléments, et ajouter du solde aux cartes-cadeaux.',
+			sharing:
+				'Partager aussi des éléments avec d’autres personnes, qui voient alors le numéro, le code, le PIN et les notes.'
 		},
+		sharing: 'Partage',
 		approve: 'Autoriser',
 		deny: 'Refuser',
 		invalid:

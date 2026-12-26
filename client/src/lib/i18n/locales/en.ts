@@ -880,8 +880,11 @@ export const en: TranslationKeys = {
 		write: {
 			label: 'Read and edit',
 			description:
-				'Also create and change entries, and add balance to gift cards.'
+				'Also create and change entries, and add balance to gift cards.',
+			sharing:
+				'Also share entries with other people, who then see the number, code, PIN and notes.'
 		},
+		sharing: 'Sharing',
 		approve: 'Allow',
 		deny: 'Deny',
 		invalid:
